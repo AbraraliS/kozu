@@ -1,0 +1,18 @@
+{
+  // Kosh: app + encrypted sync server in one Worker.
+  // Self-hosting: `npx wrangler d1 create kosh`, put the id below, `npm run db:init`, `npm run deploy`.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kosh",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "kosh", "database_id": "REPLACE_WITH_D1_ID" }
+  ],
+  "observability": { "enabled": true }
+}
