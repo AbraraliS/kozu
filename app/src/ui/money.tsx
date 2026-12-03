@@ -1,0 +1,94 @@
+// Money pieces shared by Today, Khata and the review sheet.
+import { router } from "expo-router";
+import { View } from "react-native";
+import { Account, Txn, catOf, kindOf, whoseMoney } from "../lib/money";
+import { CATEGORY_ICON, Icon, KIND_ICON } from "./Icon";
+import { Amount, Press, T, usePrivacy, rupees } from "./kit";
+import { radius, space, useTheme } from "./theme";
+
+export function txnLook(t: Pick<Txn, "kind" | "category" | "from" | "to" | "note">, accounts: Account[]) {
+  const name = (id?: string) => (id?.startsWith("new:") ? id.slice(4) : accounts.find((a) => a.id === id)?.name || "—");
+  const acc = (id?: string) => accounts.find((a) => a.id === id);
+  if (t.kind === "transfer") {
+    const party = [acc(t.from), acc(t.to)].find((a) => a && kindOf(a.kind).party) || (t.to?.startsWith("new:") ? { kind: "person" } : t.from?.startsWith("new:") ? { kind: "person" } : null);
+    return {
+      icon: party ? KIND_ICON[party.kind] : ("move" as const),
+      tint: party ? kindOf(party.kind as any).tint : "#0A84FF",
+      title: t.note || `${name(t.from)} → ${name(t.to)}`,
+      sub: `${name(t.from)} → ${name(t.to)}`,
+    };
+  }
+  const [cat, , tint] = catOf(t.kind, t.category);
+  return {
+    icon: CATEGORY_ICON[cat] || "other",
+    tint,
+    title: t.note || cat,
+    sub: t.kind === "expense" ? `${cat} · ${name(t.from)}` : `${cat} · into ${name(t.to)}`,
+  };
+}
+
+export function EntryRow({ t, accounts, last, onPress, showDate, testID }: { t: Txn; accounts: Account[]; last?: boolean; onPress?: () => void; showDate?: boolean; testID?: string }) {
+  const th = useTheme();
+  const look = txnLook(t, accounts);
+  const color = t.kind === "income" ? "green" : t.kind === "expense" ? "label" : "label2";
+  return (
+    <Press testID={testID} onPress={onPress ?? (() => router.push({ pathname: "/entry", params: { id: t.id } }))} scaleTo={0.985}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.l, gap: space.m }}>
+        <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: look.tint + "22", alignItems: "center", justifyContent: "center" }}>
+          <Icon name={look.icon as any} size={20} color={look.tint} />
+        </View>
+        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingRight: space.l, borderBottomWidth: last ? 0 : 0.5, borderColor: th.sep, gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <T v="callout" lines={1}>{look.title}</T>
+            <T v="footnote" c="label2" lines={1}>{showDate ? `${t.date.slice(8)}/${t.date.slice(5, 7)} · ` : t.time ? `${t.time} · ` : ""}{look.sub}</T>
+          </View>
+          <Amount value={t.kind === "expense" ? -t.amount : t.amount} sign={t.kind !== "transfer"} c={color} style={{ fontFamily: "Inter_600SemiBold" }} />
+        </View>
+      </View>
+    </Press>
+  );
+}
+
+const PALETTE = ["#E8C36A", "#FF9F0A", "#BF5AF2", "#30B0C7", "#FF6B3D", "#5E5CE6", "#34C759"];
+
+/** "In hand ₹84,750: mine ₹61,350 · Shop ₹18,000 · Akbar ₹5,400" as one bar. */
+export function WhoseBar({ accounts, bal }: { accounts: Account[]; bal: Record<string, number> }) {
+  const th = useTheme();
+  const hide = usePrivacy((s) => s.hide);
+  const w = whoseMoney(accounts, bal);
+  const parts = [{ name: "Mine", amount: Math.max(0, w.mine), color: th.accent }, ...w.others.slice(0, 5).map((o, i) => ({ name: o.account.name, amount: o.amount, color: PALETTE[(i + 1) % PALETTE.length] }))];
+  const total = parts.reduce((s, p) => s + p.amount, 0) || 1;
+  if (w.others.length === 0) return null;
+  return (
+    <View style={{ marginTop: space.l }}>
+      <View style={{ flexDirection: "row", height: 8, borderRadius: 4, overflow: "hidden", gap: 2 }}>
+        {parts.map((p) => (p.amount > 0 ? <View key={p.name} style={{ flex: p.amount / total, backgroundColor: p.color }} /> : null))}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 10 }}>
+        {parts.map((p) => (
+          <View key={p.name} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.color }} />
+            <T v="footnote" c="label2">{p.name}</T>
+            <T v="footnote" num style={{ fontFamily: "Inter_600SemiBold" }}>{hide ? "••••" : rupees(p.amount)}</T>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export function PlaceTile({ a, value, onPress }: { a: Account; value: number; onPress?: () => void }) {
+  const th = useTheme();
+  const k = kindOf(a.kind);
+  return (
+    <Press onPress={onPress ?? (() => router.push({ pathname: "/page/[id]", params: { id: a.id } }))} style={{ width: 132, padding: 14, borderRadius: radius.l, backgroundColor: th.surface, gap: 10 }}>
+      <View style={{ width: 32, height: 32, borderRadius: 11, backgroundColor: (a.color || k.tint) + "22", alignItems: "center", justifyContent: "center" }}>
+        <Icon name={KIND_ICON[a.kind]} size={18} color={a.color || k.tint} />
+      </View>
+      <View>
+        <T v="footnote" c="label2" lines={1}>{a.name}</T>
+        <Amount value={value} v="headline" c={value < 0 ? "red" : "label"} short />
+      </View>
+    </Press>
+  );
+}

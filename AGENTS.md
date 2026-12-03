@@ -1,23 +1,30 @@
 # Kosh: agent context
 
-The owner's personal app: an end-to-end encrypted wallet (cards, IDs), money-flow book and notebook,
-with free on-device or self-hosted AI. Mobile-first PWA; one Cloudflare Worker serves the app and the
-encrypted sync API. Planned to go open source (MIT) and later to work with Crizo.
+The owner's personal Android app: a money diary (day page + khata pages for places and people), an
+encrypted wallet for cards and IDs, and notes, with free AI on the owner's own server. Planned to go
+open source (MIT) and later to work with Crizo.
 
-- Stack: React + Vite + Tailwind 4 + Konsta UI (iOS theme) in `src/`; Hono Worker + D1 in `worker/`.
-- Crypto lives only in `src/lib/crypto.js` (AES-256-GCM, Argon2id via hash-wasm, HKDF, WebAuthn PRF in
-  `biometric.js`). Never send plaintext or keys to the server; never add card/ID data to AI prompts
-  (`src/lib/context.js`).
-- Design rules: Apple HIG (skills `apple-hig`, `apple-design`, `emil-design-eng`). Glass only on the
-  floating layer (tab bar, nav bars, sheets); content is opaque; follow system light/dark; 17px body,
-  44px targets; reduced motion and transparency honoured.
+- `app/`: Expo SDK 58 / React Native 0.88 (New Architecture), expo-router (routes in `app/src/app`),
+  NativeTabs, Reanimated 4, Inter fonts, SF/Material Symbols via expo-symbols (`src/ui/Icon.tsx`).
+- `worker/`: sync server (Hono + D1). Same "k1" crypto format and `/api/v1` protocol as the app.
+- `src/` at the root: the first PWA version, kept for reference only. Do not develop it further.
 
-## Commands
-- `npm run dev`, `npm test` (unit), `npm run build`.
-- Full end-to-end check: see README "Run it" (`tests/e2e.mjs` against `wrangler dev`). Run it before
-  every release; it covers onboarding, lock, recovery, every screen, sync between devices, backup,
-  fingerprint unlock, offline and the "no plaintext at rest / on server" checks.
-- Deploy: `npm run deploy` (needs the D1 id in `wrangler.jsonc`).
+## Rules
+- Crypto lives only in `app/src/lib/crypto.ts` (@noble AES-GCM, Argon2id, HKDF). Only ciphertext is
+  stored (`lib/db.ts`) or synced. Never put card/ID numbers in an AI prompt (`lib/context.ts`).
+- Money logic is pure and tested: `lib/money.ts`, `lib/parse.ts` (Hinglish/Gujarati diary parser),
+  `lib/scan.ts` (cards, IDs, Aadhaar QR, screenshots, bills), `lib/sms.ts`.
+- Offline first: the parser answers instantly; AI (`lib/ai.ts`, Ollama, model `gemma4:e4b`) is a
+  fallback for unclear text and always goes through the review screen.
+- Design: Apple HIG feel on Android (skills `apple-hig`, `animate-expo`, `emil-design-eng`). Few
+  words on screen, 44 px targets, light and dark, no animation on high-frequency actions.
+- SMS is read by our own Expo module `app/modules/kosh-sms` (Kotlin).
+
+## Commands (in `app/`)
+- `npm test` (vitest), `npx tsc --noEmit`.
+- Build: `npx expo prebuild -p android` then `android/gradlew assembleDebug|assembleRelease`
+  (JDK 17, `android/local.properties` with `sdk.dir=C:/Android/sdk`).
+- E2E: `maestro test .maestro` on the `kosh` emulator. Run before every release.
 
 ## Workspace
 - Rules (no AI attribution in commits, owner is the only author): `E:\CrizaLabs\CLAUDE.md`

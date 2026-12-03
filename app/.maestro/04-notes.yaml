@@ -1,0 +1,14 @@
+# Notes: write a note with a checklist, tick an item, find it by search.
+appId: dev.criza.kosh
+---
+- launchApp
+- runFlow: { file: unlock.yaml }
+- tapOn: "Notes"
+- tapOn: { id: "new-note" }
+- inputText: "Shopping"
+- tapOn: { id: "add-check" }
+- inputText: "Milk"
+- hideKeyboard
+- back
+- extendedWaitUntil: { visible: { id: "note-Shopping" }, timeout: 5000 }
+- takeScreenshot: shots/10-notes

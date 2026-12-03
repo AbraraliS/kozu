@@ -1,0 +1,24 @@
+# Khata pages: Rahul owes 2000; settle it; count cash and match the book.
+appId: dev.criza.kosh
+---
+- launchApp
+- runFlow: { file: unlock.yaml }
+- tapOn: "Khata"
+- extendedWaitUntil: { visible: { id: "khata" }, timeout: 5000 }
+- takeScreenshot: shots/04-khata
+- tapOn: "People"
+- tapOn: { id: "person-Rahul" }
+- assertVisible: "Rahul owes you"
+- assertVisible: "₹2,000"
+- tapOn: { id: "settle" }
+- assertVisible: "All settled"
+- takeScreenshot: shots/05-person-page
+- back
+- tapOn: "Today"
+- tapOn: "Count cash"
+- tapOn: { id: "denom-500" }
+- inputText: "3"
+- hideKeyboard
+- assertVisible: { id: "count-diff" }
+- takeScreenshot: shots/06-count
+- tapOn: { id: "count-match" }

@@ -1,0 +1,141 @@
+// Review what Kosh understood before it goes in the book. Tap an entry to fix it; one button adds all.
+import { router } from "expo-router";
+import { useState } from "react";
+import { ScrollView, TextInput, View, Pressable } from "react-native";
+import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useDraft } from "../lib/draft";
+import { saveProposals, useAccounts, useDiary } from "../lib/hooks";
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, TxnKind } from "../lib/money";
+import type { Proposal } from "../lib/parse";
+import { parseAmount } from "../lib/parse";
+import { savePhoto, useVault } from "../lib/vault";
+import { AccountPicker } from "../features/AccountPicker";
+import { CATEGORY_ICON, Icon } from "../ui/Icon";
+import { Button, Card, Chip, IconButton, Segmented, T, haptic, Amount } from "../ui/kit";
+import { txnLook } from "../ui/money";
+import { toast } from "../ui/toast";
+import { font, radius, space, useTheme } from "../ui/theme";
+
+export default function Review() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const draft = useDraft();
+  const accounts = useAccounts();
+  const [list, setList] = useState<Proposal[]>(draft.proposals);
+  const [open, setOpen] = useState<number | null>(list.length === 1 ? 0 : null);
+  const [busy, setBusy] = useState(false);
+  const diary = useDiary(draft.proposals[0]?.date || useDraft.getState().day);
+  const update = (i: number, p: Partial<Proposal>) => setList((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const ready = list.filter((p) => p.amount > 0 && (p.kind === "income" ? p.to : p.kind === "expense" ? p.from : p.from && p.to));
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      let photoId: string | undefined;
+      if (draft.photo) photoId = await savePhoto(draft.photo);
+      const saved = await saveProposals(ready.map((p) => ({ ...p })), draft.source === "diary" ? "diary" : draft.source);
+      if (photoId) for (const s of saved) await useVault.getState().put("txn", { ...s, photoId });
+      // Words that were not money stay as the day's diary text.
+      if (draft.source === "diary" || draft.source === "voice") {
+        const date = list[0]?.date || useDraft.getState().day;
+        const keep = draft.words.join(". ");
+        if (keep) await useVault.getState().put("diary", { ...(diary || {}), date, text: [diary?.text, keep].filter(Boolean).join("\n") });
+      }
+      for (const id of draft.pendingIds) await useVault.getState().remove("pending", id);
+      haptic.success();
+      const ids = saved.map((s) => s.id);
+      toast(ids.length === 1 ? "Added" : `${ids.length} entries added`, {
+        action: { label: "Undo", run: async () => { for (const id of ids) await useVault.getState().remove("txn", id); } },
+      });
+      router.back();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
+        <T v="title">{list.length ? (list.length === 1 ? "1 entry" : `${list.length} entries`) : "No money found"}</T>
+        {draft.text ? <T v="sub" c="label2" style={{ marginTop: 4 }} lines={3}>“{draft.text}”</T> : null}
+        <View style={{ gap: 10, marginTop: space.l }}>
+          {list.map((p, i) => (
+            <Animated.View key={i} layout={LinearTransition.duration(200)} entering={FadeIn.delay(i * 40)}>
+              <ProposalCard p={p} accounts={accounts} open={open === i} onToggle={() => setOpen(open === i ? null : i)} onChange={(x) => update(i, x)} onRemove={() => { setList((l) => l.filter((_, j) => j !== i)); setOpen(null); }} testID={`proposal-${i}`} />
+            </Animated.View>
+          ))}
+        </View>
+        {draft.words.length ? (
+          <View style={{ marginTop: space.l, flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+            <Icon name="today" size={18} color={t.label2} />
+            <T v="footnote" c="label2" style={{ flex: 1 }}>Kept in today's diary: {draft.words.join(". ")}</T>
+          </View>
+        ) : null}
+        <Button title="Add another" kind="secondary" icon="add" small style={{ alignSelf: "flex-start", marginTop: space.l }}
+          onPress={() => { setList((l) => [...l, { kind: "expense", amount: 0, from: accounts.find((a) => a.kind === "cash")?.id, category: "Other", note: "", date: list[0]?.date || useDraft.getState().day, confidence: "high", text: "" }]); setOpen(list.length); }} />
+      </ScrollView>
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.l, paddingBottom: insets.bottom + space.l, backgroundColor: t.bg }}>
+        <Button testID="review-save" title={ready.length ? (ready.length === 1 ? "Add to book" : `Add ${ready.length} to book`) : "Save diary"} loading={busy}
+          disabled={!ready.length && !draft.words.length} onPress={save} />
+      </View>
+    </View>
+  );
+}
+
+function ProposalCard({ p, accounts, open, onToggle, onChange, onRemove, testID }: { p: Proposal; accounts: any[]; open: boolean; onToggle: () => void; onChange: (p: Partial<Proposal>) => void; onRemove: () => void; testID?: string }) {
+  const t = useTheme();
+  const look = txnLook(p, accounts);
+  const cats = p.kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  const missing = p.kind === "income" ? !p.to : p.kind === "expense" ? !p.from : !p.from || !p.to;
+  return (
+    <Card pad={false} style={{ borderWidth: missing || p.confidence === "low" ? 1.5 : 0, borderColor: t.orange }}>
+      <Pressable testID={testID} onPress={() => { haptic.tap(); onToggle(); }} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14 }}>
+        <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: look.tint + "22", alignItems: "center", justifyContent: "center" }}>
+          <Icon name={look.icon as any} size={20} color={look.tint} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <T v="callout" lines={1}>{look.title}</T>
+          <T v="footnote" c={missing ? "orange" : "label2"} lines={1}>{missing ? "Pick where it came from or went" : look.sub}</T>
+        </View>
+        <Amount value={p.kind === "expense" ? -p.amount : p.amount} sign={p.kind !== "transfer"} c={p.kind === "income" ? "green" : "label"} style={{ fontFamily: font.semibold }} />
+        <Icon name={open ? "down" : "right"} size={16} color={t.label3} />
+      </Pressable>
+      {open ? (
+        <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
+          <Segmented<TxnKind> value={p.kind} options={[["expense", "Spent"], ["income", "Got"], ["transfer", "Moved"]]} onChange={(k) => onChange({ kind: k, category: k === "transfer" ? undefined : (k === "income" ? "Other" : p.category || "Other") })} />
+          <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14, gap: 4 }}>
+            <T v="title" c="label2">₹</T>
+            <TextInput
+              testID="amount"
+              keyboardType="decimal-pad"
+              defaultValue={p.amount ? String(p.amount) : ""}
+              onChangeText={(s) => onChange({ amount: parseAmount(s)?.value || 0 })}
+              placeholder="0"
+              placeholderTextColor={t.label3}
+              style={{ flex: 1, fontFamily: font.bold, fontSize: 32, color: t.label, padding: 0, fontVariant: ["tabular-nums"] }}
+            />
+          </View>
+          {p.kind !== "income" ? <AccountPicker label={p.kind === "transfer" ? "From" : "Paid from"} value={p.from} accounts={accounts} onChange={(id) => onChange({ from: id })} /> : null}
+          {p.kind !== "expense" ? <AccountPicker label={p.kind === "transfer" ? "To" : "Into"} value={p.to} accounts={accounts} onChange={(id) => onChange({ to: id })} /> : null}
+          {p.kind !== "transfer" ? (
+            <View style={{ marginTop: space.m }}>
+              <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 2 }}>Category</T>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {cats.map(([name]) => <Chip key={name} label={name} icon={CATEGORY_ICON[name]} active={p.category === name} onPress={() => onChange({ category: name })} />)}
+              </View>
+            </View>
+          ) : null}
+          <TextInput
+            defaultValue={p.note}
+            onChangeText={(s) => onChange({ note: s })}
+            placeholder="Note"
+            placeholderTextColor={t.label3}
+            style={{ marginTop: space.m, height: 46, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 14, color: t.label, fontFamily: font.regular, fontSize: 16 }}
+          />
+          <Button title="Remove" kind="danger" icon="trash" small onPress={onRemove} style={{ alignSelf: "flex-start", marginTop: space.m }} />
+        </View>
+      ) : null}
+    </Card>
+  );
+}

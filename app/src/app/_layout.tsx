@@ -1,0 +1,97 @@
+import "../lib/polyfills";
+import { Stack } from "expo-router";
+import * as ScreenCapture from "expo-screen-capture";
+import { StatusBar } from "expo-status-bar";
+import * as SystemUI from "expo-system-ui";
+import { useEffect, useRef } from "react";
+import { AppState, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { sqliteStore } from "../lib/db";
+import { startAutoSync } from "../lib/sync";
+import { setStore, useVault } from "../lib/vault";
+import { useSettings } from "../lib/hooks";
+import Lock from "../features/Lock";
+import RecoverySheet from "../features/RecoverySheet";
+import { ToastHost } from "../ui/toast";
+import { useTheme } from "../ui/theme";
+
+setStore(sqliteStore);
+
+export default function Root() {
+  const t = useTheme();
+  const status = useVault((s) => s.status);
+  const recovery = useVault((s) => s.recoveryToShow);
+
+  useEffect(() => {
+    useVault.getState().init();
+  }, []);
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(t.bg).catch(() => {});
+  }, [t.bg]);
+  useEffect(() => {
+    // Cards and IDs must not show up in screenshots or the recent-apps preview.
+    ScreenCapture.preventScreenCaptureAsync("kosh").catch(() => {});
+  }, []);
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
+      <SafeAreaProvider>
+        <KeyboardProvider>
+          <StatusBar style={t.dark ? "light" : "dark"} />
+          {status === "open" ? (
+            <Open />
+          ) : (
+            <Lock />
+          )}
+          {status === "open" && recovery ? <RecoverySheet code={recovery} /> : null}
+          <ToastHost />
+        </KeyboardProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+function Open() {
+  const t = useTheme();
+  const settings = useSettings();
+  useAutoLock(settings.autoLockMin ?? 1);
+  useEffect(() => startAutoSync(), []);
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: t.bg },
+          animation: "default",
+        }}
+      >
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="capture" options={{ presentation: "formSheet", sheetAllowedDetents: [0.62, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.surface } }} />
+        <Stack.Screen name="review" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="entry" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="count" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="page-edit" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="card-new" options={{ presentation: "formSheet", sheetAllowedDetents: [0.7, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="card-edit" options={{ presentation: "modal" }} />
+        <Stack.Screen name="qr" options={{ presentation: "fullScreenModal", animation: "fade" }} />
+      </Stack>
+    </View>
+  );
+}
+
+// Lock after the app has been in the background for a while (and immediately on "0").
+function useAutoLock(minutes: number) {
+  const left = useRef<number | null>(null);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "background") left.current = Date.now();
+      if (s === "active" && left.current) {
+        if (Date.now() - left.current >= minutes * 60_000) useVault.getState().lock();
+        left.current = null;
+      }
+    });
+    return () => sub.remove();
+  }, [minutes]);
+}

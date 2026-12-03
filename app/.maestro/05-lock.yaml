@@ -1,0 +1,12 @@
+# Lock: wrong password is refused, right one opens.
+appId: dev.criza.kosh
+---
+- launchApp
+- tapOn: { id: "settings" }
+- tapOn: "Lock now"
+- tapOn: { id: "unlock-pw" }
+- inputText: "nope-wrong"
+- tapOn: { id: "unlock" }
+- extendedWaitUntil: { visible: { id: "wrong" }, timeout: 20000 }
+- runFlow: { file: unlock.yaml }
+- assertVisible: { id: "today" }

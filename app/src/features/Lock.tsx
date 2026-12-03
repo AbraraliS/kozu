@@ -1,0 +1,272 @@
+// First run, unlock, recovery and joining from another phone.
+import { LinearGradient } from "expo-linear-gradient";
+import { useEffect, useRef, useState } from "react";
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View, type TextInputInstance } from "react-native";
+import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { strength } from "../lib/crypto";
+import { biometricAvailable, biometricEnabled, biometricKey } from "../lib/biometric";
+import { joinVault, parseLinkCode } from "../lib/sync";
+import { useVault } from "../lib/vault";
+import { Icon } from "../ui/Icon";
+import { Button, Field, T, haptic } from "../ui/kit";
+import { font, radius, space, useTheme } from "../ui/theme";
+
+type Mode = "welcome" | "create" | "unlock" | "recover" | "join";
+
+export default function Lock() {
+  const status = useVault((s) => s.status);
+  const [mode, setMode] = useState<Mode>("welcome");
+  useEffect(() => {
+    if (status === "locked") setMode("unlock");
+    if (status === "new") setMode("welcome");
+  }, [status]);
+  if (status === "loading") return <Shell><View /></Shell>;
+  return (
+    <Shell>
+      {mode === "welcome" && <Welcome onCreate={() => setMode("create")} onJoin={() => setMode("join")} />}
+      {mode === "create" && <Create onBack={() => setMode("welcome")} />}
+      {mode === "unlock" && <Unlock onRecover={() => setMode("recover")} />}
+      {mode === "recover" && <Recover onBack={() => setMode("unlock")} />}
+      {mode === "join" && <Join onBack={() => setMode("welcome")} onJoined={() => useVault.getState().init()} />}
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, backgroundColor: t.bg }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }}>
+        {children}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+export function Mark({ size = 72 }: { size?: number }) {
+  return (
+    <LinearGradient colors={["#F6DFA0", "#C9972F", "#8A6114"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+      style={{ width: size, height: size, borderRadius: size * 0.28, alignItems: "center", justifyContent: "center", boxShadow: "0 10px 30px rgba(201,151,47,0.35)" }}>
+      <T style={{ fontFamily: font.bold, fontSize: size * 0.5, lineHeight: size * 0.62, color: "#1A1407", letterSpacing: -1 }}>K</T>
+    </LinearGradient>
+  );
+}
+
+function Welcome({ onCreate, onJoin }: { onCreate: () => void; onJoin: () => void }) {
+  const t = useTheme();
+  const points: [Parameters<typeof Icon>[0]["name"], string, string][] = [
+    ["today", "Money diary", "Speak or write your day. Kosh books it."],
+    ["wallet", "Wallet", "Cards and IDs, scanned and filled for you."],
+    ["lock", "Only yours", "Encrypted on this phone. No one else can read it."],
+  ];
+  return (
+    <View style={{ flex: 1, justifyContent: "space-between" }}>
+      <Animated.View entering={FadeIn.duration(400)} style={{ gap: 18 }}>
+        <Mark />
+        <T v="hero" style={{ marginTop: 12 }}>Kosh</T>
+        <View style={{ gap: 22, marginTop: 18 }}>
+          {points.map(([icon, title, sub], i) => (
+            <Animated.View key={title} entering={FadeInDown.delay(120 + i * 70).duration(350)} style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
+              <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center" }}>
+                <Icon name={icon} size={22} color={t.accent} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T v="headline">{title}</T>
+                <T v="sub" c="label2">{sub}</T>
+              </View>
+            </Animated.View>
+          ))}
+        </View>
+      </Animated.View>
+      <View style={{ gap: 10, marginTop: 40 }}>
+        <Button testID="setup" title="Set up Kosh" onPress={onCreate} />
+        <Button testID="join" title="I use Kosh on another phone" kind="plain" onPress={onJoin} />
+      </View>
+    </View>
+  );
+}
+
+function Progress({ p }: { p: number }) {
+  const t = useTheme();
+  return (
+    <View style={{ height: 4, borderRadius: 2, backgroundColor: t.fill, overflow: "hidden", marginTop: 12 }}>
+      <View style={{ width: `${Math.round(p * 100)}%`, height: 4, backgroundColor: t.accent }} />
+    </View>
+  );
+}
+
+function Create({ onBack }: { onBack: () => void }) {
+  const t = useTheme();
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [p, setP] = useState(0);
+  const [err, setErr] = useState("");
+  const s = strength(pw);
+  const ok = pw.length >= 10 && pw === pw2;
+  const go = async () => {
+    if (!ok) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await useVault.getState().createVault(pw, setP);
+      haptic.success();
+    } catch (e: any) {
+      setErr(e.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ flex: 1 }}>
+      <Back onPress={onBack} />
+      <T v="largeTitle" style={{ marginTop: 16 }}>Master password</T>
+      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>It opens your vault. Kosh cannot reset it.</T>
+      <Field testID="pw" placeholder="At least 10 characters" secureTextEntry value={pw} onChangeText={setPw} autoFocus autoCapitalize="none" />
+      <View style={{ flexDirection: "row", gap: 6, marginTop: -4, marginBottom: 14, paddingHorizontal: 4 }}>
+        {[0, 1, 2, 3].map((i) => (
+          <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i < s ? [t.red, t.orange, t.green, t.green][s - 1] : t.fill }} />
+        ))}
+      </View>
+      <Field testID="pw2" placeholder="Type it again" secureTextEntry value={pw2} onChangeText={setPw2} autoCapitalize="none" onSubmitEditing={go} />
+      {pw2.length > 0 && pw !== pw2 ? <T v="footnote" c="red" style={{ marginLeft: 4 }}>The two don't match.</T> : null}
+      {err ? <T v="footnote" c="red">{err}</T> : null}
+      <View style={{ flex: 1 }} />
+      {busy ? <Progress p={p} /> : null}
+      <Button testID="create" title={busy ? "Locking it up…" : "Create vault"} onPress={go} disabled={!ok || busy} style={{ marginTop: 16 }} />
+    </View>
+  );
+}
+
+function Shake({ n, children }: { n: number; children: React.ReactNode }) {
+  const x = useSharedValue(0);
+  useEffect(() => {
+    if (n) x.set(withSequence(withTiming(-10, { duration: 50 }), withTiming(10, { duration: 50 }), withTiming(-6, { duration: 50 }), withTiming(0, { duration: 50 })));
+  }, [n]);
+  const a = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  return <Animated.View style={a}>{children}</Animated.View>;
+}
+
+function Unlock({ onRecover }: { onRecover: () => void }) {
+  const t = useTheme();
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [p, setP] = useState(0);
+  const [bad, setBad] = useState(0);
+  const [bio, setBio] = useState(false);
+  const input = useRef<TextInputInstance>(null);
+  const tryBio = async () => {
+    const key = await biometricKey();
+    if (!key) return input.current?.focus();
+    try {
+      await useVault.getState().unlockKey(key);
+      haptic.success();
+    } catch {
+      input.current?.focus();
+    }
+  };
+  useEffect(() => {
+    (async () => {
+      const on = (await biometricEnabled()) && (await biometricAvailable());
+      setBio(on);
+      if (on) tryBio();
+    })();
+  }, []);
+  const go = async () => {
+    if (!pw) return;
+    setBusy(true);
+    try {
+      await useVault.getState().unlockPassword(pw, setP);
+      haptic.success();
+    } catch {
+      haptic.error();
+      setBad((b) => b + 1);
+      setBusy(false);
+      setP(0);
+    }
+  };
+  return (
+    <View style={{ flex: 1, alignItems: "center" }}>
+      <Mark size={64} />
+      <T v="title" style={{ marginTop: 20 }}>Kosh is locked</T>
+      <View style={{ flex: 1, minHeight: 40 }} />
+      <View style={{ alignSelf: "stretch" }}>
+        <Shake n={bad}>
+          <Field testID="unlock-pw" ref={input} placeholder="Master password" secureTextEntry value={pw} onChangeText={setPw} onSubmitEditing={go} autoCapitalize="none" returnKeyType="go" />
+        </Shake>
+        {bad ? <T testID="wrong" v="footnote" c="red" style={{ marginLeft: 4, marginTop: -4 }}>Wrong password. Try again.</T> : null}
+        {busy ? <Progress p={p} /> : null}
+        <Button testID="unlock" title={busy ? "Opening…" : "Unlock"} onPress={go} disabled={!pw || busy} style={{ marginTop: 14 }} />
+        {bio ? <Button title="Use fingerprint" kind="secondary" icon="fingerprint" onPress={tryBio} style={{ marginTop: 10 }} /> : null}
+        <Button title="Forgot password? Use recovery key" kind="plain" onPress={onRecover} style={{ marginTop: 6 }} />
+      </View>
+    </View>
+  );
+}
+
+function Recover({ onBack }: { onBack: () => void }) {
+  const [code, setCode] = useState("");
+  const [pw, setPw] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      await useVault.getState().unlockRecovery(code, pw);
+      haptic.success();
+    } catch (e: any) {
+      setErr(e.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ flex: 1 }}>
+      <Back onPress={onBack} />
+      <T v="largeTitle" style={{ marginTop: 16 }}>Recovery key</T>
+      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>The 40 letters and numbers you saved. Then choose a new password.</T>
+      <Field placeholder="XXXXX-XXXXX-…" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} multiline style={{ fontFamily: "monospace", minHeight: 80 }} />
+      <Field placeholder="New master password" secureTextEntry value={pw} onChangeText={setPw} autoCapitalize="none" />
+      {err ? <T v="footnote" c="red">{err}</T> : null}
+      <View style={{ flex: 1 }} />
+      <Button title={busy ? "Opening…" : "Open vault"} onPress={go} disabled={code.length < 40 || pw.length < 10 || busy} />
+    </View>
+  );
+}
+
+function Join({ onBack, onJoined }: { onBack: () => void; onJoined: () => void }) {
+  const [code, setCode] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    const link = parseLinkCode(code);
+    if (!link) return setErr("That is not a Kosh link code. Find it in Settings › Sync on your other phone.");
+    setBusy(true);
+    try {
+      await joinVault(link.url, link.vaultId);
+      onJoined();
+    } catch (e: any) {
+      setErr(e.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ flex: 1 }}>
+      <Back onPress={onBack} />
+      <T v="largeTitle" style={{ marginTop: 16 }}>Link this phone</T>
+      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>On your other phone: Settings › Sync › Link a phone. Paste the code here, then unlock with your password.</T>
+      <Field placeholder="kosh:https://…" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} multiline />
+      {err ? <T v="footnote" c="red">{err}</T> : null}
+      <View style={{ flex: 1 }} />
+      <Button title={busy ? "Linking…" : "Link"} onPress={go} disabled={!code || busy} />
+    </View>
+  );
+}
+
+function Back({ onPress }: { onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Button title="Back" kind="plain" icon="back" small onPress={onPress} style={{ alignSelf: "flex-start", marginLeft: -12, paddingHorizontal: 12 }} />
+  );
+}

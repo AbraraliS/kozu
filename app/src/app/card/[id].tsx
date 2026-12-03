@@ -1,0 +1,142 @@
+// One wallet item: the card, quick actions (show code, copy number, photos), every field with copy
+// and reveal, expiry, edit and delete. Opening it moves it to the front of the stack.
+import * as Clipboard from "expo-clipboard";
+import { Image } from "expo-image";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
+import { Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { expiries, fmtDate, typeOf } from "../../lib/cards";
+import type { Card } from "../../lib/hooks";
+import { loadPhoto, useVault, deletePhoto } from "../../lib/vault";
+import { Icon } from "../../ui/Icon";
+import { Barcode, isSquare } from "../../ui/Barcode";
+import { Button, Card as Box, IconButton, Press, T, haptic } from "../../ui/kit";
+import { toast } from "../../ui/toast";
+import { radius, space, useTheme } from "../../ui/theme";
+import { WalletCard } from "../../ui/WalletCard";
+
+async function copy(label: string, value: string) {
+  await Clipboard.setStringAsync(value);
+  haptic.light();
+  toast(`${label} copied. Clears in 45 s.`);
+  setTimeout(async () => {
+    if ((await Clipboard.getStringAsync()) === value) Clipboard.setStringAsync("");
+  }, 45_000);
+}
+
+export default function CardDetail() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const c = useVault((s) => s.data.card[id] as Card | undefined);
+  const [reveal, setReveal] = useState(false);
+  const [shown, setShown] = useState<Record<string, boolean>>({});
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [big, setBig] = useState<"code" | string | null>(null);
+  const [del, setDel] = useState(false);
+
+  useEffect(() => {
+    if (c) useVault.getState().put("card", { ...c, usedAt: Date.now() });
+  }, [id]);
+  useEffect(() => {
+    (async () => setPhotos(((await Promise.all((c?.photos || []).map(loadPhoto))) as string[]).filter(Boolean)))();
+  }, [c?.photos?.join()]);
+  if (!c) return null;
+  const ty = typeOf(c.cardType);
+  const exp = expiries(c);
+  const filled = ty.fields.filter((f) => c[f.key]);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <ScrollView contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: space.l }}>
+          <IconButton icon="back" label="Back" onPress={() => router.back()} />
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <IconButton testID="reveal" icon={reveal ? "eyeOff" : "eye"} label={reveal ? "Hide number" : "Show number"} onPress={() => { haptic.tap(); setReveal(!reveal); }} />
+            <IconButton testID="card-edit" icon="edit" label="Edit" onPress={() => router.push({ pathname: "/card-edit", params: { id: c.id } })} />
+          </View>
+        </View>
+        <Pressable onPress={() => setReveal(!reveal)}>
+          <WalletCard testID="card-face" c={c} width={width - space.l * 2} reveal={reveal} />
+        </Pressable>
+
+        <View style={{ flexDirection: "row", gap: 10, marginTop: space.l }}>
+          {c.barcode ? <Action icon="qr" label="Show code" onPress={() => setBig("code")} /> : null}
+          {c.number ? <Action testID="copy-number" icon="copy" label="Copy number" onPress={() => copy(ty.fields.find((f) => f.key === "number")?.label || "Number", String(c.number).replace(/\s/g, ""))} /> : null}
+          {photos.length ? <Action icon="photo" label="Photos" onPress={() => setBig(photos[0])} /> : null}
+        </View>
+
+        {exp.length ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: space.l, padding: 14, borderRadius: radius.l, backgroundColor: exp[0].days <= 30 ? t.orange + "22" : t.surface }}>
+            <Icon name="calendar" size={20} color={exp[0].days <= 30 ? t.orange : t.label2} />
+            <T v="callout" style={{ flex: 1 }}>{exp[0].label} {fmtDate(String(exp[0].value).length > 5 ? exp[0].value : "") || exp[0].value}</T>
+            <T v="label" c={exp[0].days <= 30 ? "orange" : "label2"}>{exp[0].days < 0 ? "Expired" : `${exp[0].days} days`}</T>
+          </View>
+        ) : null}
+
+        <Box pad={false} style={{ marginTop: space.l }}>
+          {filled.map((f, i) => {
+            const v = String(c[f.key]);
+            const hidden = f.secret && !shown[f.key];
+            return (
+              <View key={f.key} style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.l, paddingRight: 8, minHeight: 64, borderBottomWidth: i === filled.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
+                <View style={{ flex: 1, paddingVertical: 10 }}>
+                  <T v="caption" c="label2">{f.label}</T>
+                  <T v="callout" selectable={!hidden} style={{ marginTop: 2 }}>{hidden ? "••••••" : f.date ? fmtDate(v) : v}</T>
+                </View>
+                {f.secret ? <IconButton icon={hidden ? "eye" : "eyeOff"} label={`${hidden ? "Show" : "Hide"} ${f.label}`} bg="transparent" tint={t.label2} onPress={() => setShown((s) => ({ ...s, [f.key]: !s[f.key] }))} /> : null}
+                <IconButton icon="copy" label={`Copy ${f.label}`} bg="transparent" tint={t.label2} onPress={() => copy(f.label, v.replace(f.mask ? /\s/g : /^$/, ""))} />
+              </View>
+            );
+          })}
+        </Box>
+        {c.note ? <Box style={{ marginTop: space.m }}><T v="caption" c="label2">Note</T><T v="callout" style={{ marginTop: 4 }}>{c.note}</T></Box> : null}
+
+        {photos.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: space.l }} contentContainerStyle={{ gap: 10 }}>
+            {photos.map((p) => (
+              <Pressable key={p} onPress={() => setBig(p)}>
+                <Image source={{ uri: p }} style={{ width: 150, height: 95, borderRadius: radius.m }} contentFit="cover" />
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
+
+        <Button testID="card-delete" title={del ? "Tap again to delete" : "Remove from wallet"} kind="danger" icon="trash" small style={{ alignSelf: "center", marginTop: space.xxl }}
+          onPress={async () => {
+            if (!del) return setDel(true);
+            for (const p of c.photos || []) await deletePhoto(p);
+            await useVault.getState().remove("card", c.id);
+            toast("Removed");
+            router.back();
+          }} />
+      </ScrollView>
+
+      <Modal visible={!!big} transparent animationType="fade" onRequestClose={() => setBig(null)} statusBarTranslucent>
+        <Pressable onPress={() => setBig(null)} style={{ flex: 1, backgroundColor: big === "code" ? "#fff" : "rgba(0,0,0,0.94)", alignItems: "center", justifyContent: "center", padding: 24 }}>
+          {big === "code" && c.barcode ? (
+            <>
+              <Barcode value={c.barcode.value} format={c.barcode.format} width={isSquare(c.barcode.format) ? Math.min(width - 64, 320) : width - 48} />
+              <T v="headline" style={{ color: "#000", marginTop: 24 }}>{c.bank || c.store || c.org || c.title || ty.label}</T>
+              <T v="sub" style={{ color: "#555", marginTop: 4 }}>Tap anywhere to close</T>
+            </>
+          ) : big ? (
+            <Image source={{ uri: big }} style={{ width: width - 24, height: (width - 24) / 1.4 }} contentFit="contain" />
+          ) : null}
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
+function Action({ icon, label, onPress, testID }: { icon: any; label: string; onPress: () => void; testID?: string }) {
+  const t = useTheme();
+  return (
+    <Press testID={testID} onPress={onPress} style={{ flex: 1, height: 72, borderRadius: radius.l, backgroundColor: t.surface, alignItems: "center", justifyContent: "center", gap: 6 }}>
+      <Icon name={icon} size={22} color={t.accent} />
+      <T v="caption">{label}</T>
+    </Press>
+  );
+}

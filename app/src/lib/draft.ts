@@ -1,0 +1,27 @@
+// Hand-off between capture, review and the day page (kept in memory only).
+import { create } from "zustand";
+import type { Proposal } from "./parse";
+import { today } from "./money";
+
+type Draft = {
+  day: string;
+  setDay(d: string): void;
+  proposals: Proposal[];
+  words: string[];
+  text: string;
+  source: "diary" | "voice" | "scan" | "sms";
+  photo?: string; // base64 of a bill to keep with the entry
+  pendingIds: string[];
+  set(p: Partial<Omit<Draft, "set" | "setDay">>): void;
+};
+
+export const useDraft = create<Draft>((set) => ({
+  day: today(),
+  setDay: (day) => set({ day }),
+  proposals: [],
+  words: [],
+  text: "",
+  source: "diary",
+  pendingIds: [],
+  set: (p) => set(p),
+}));

@@ -1,77 +1,65 @@
 # Your own AI server for Kosh (Oracle Cloud Always Free)
 
-Kosh's "My server" option talks to [Ollama](https://ollama.com). Ollama has no login of its own, so
-it is put behind Caddy, which adds HTTPS, an access token and the CORS headers the app needs.
+Kosh reads most things on the phone without AI. It asks your own [Ollama](https://ollama.com)
+server only for unclear diary lines, photos of bills, note tidying and questions. Nothing goes to a
+paid service.
 
-## 1. A machine
+## The machine
 
-Oracle Cloud Always Free gives 4 Ampere (ARM) cores and 24 GB RAM in total across your VMs. A 4B
-model needs about 4 GB of RAM and answers at a few words per second on 2 to 4 cores.
+An Oracle Cloud Always Free Ampere VM (ARM). Kosh's reference server has 2 cores and 12 GB RAM.
+On 2 CPU cores a 4–9B model answers a full diary paragraph in about 1.5–4 minutes, so the app
+always tries its offline parser first and the AI works in the background.
 
-If the free allowance already runs something else (for example ERPNext), either give the AI its own
-small VM from what is left, or keep the model small (`qwen3:1.7b`, `gemma3:1b`) so the other app
-keeps its memory.
+Measured on 2 OCPU / 12 GB, one 5-entry Hinglish paragraph:
 
-Open ports 80 and 443 in the VM's security list and in its firewall:
+| Model | Time | Entries right |
+| --- | --- | --- |
+| `gemma4:e4b` (default) | 98 s | 3/5, reads images too |
+| `qwen3.5:4b` | 102 s | 3/5 |
+| `qwen3.5:9b` | 260 s | 5/5 |
 
-```bash
-sudo iptables -I INPUT -p tcp --dport 80 -j ACCEPT
-sudo iptables -I INPUT -p tcp --dport 443 -j ACCEPT
-sudo netfilter-persistent save
-```
+Pick `qwen3.5:9b` in Settings when accuracy matters more than speed.
 
-Point a DNS name at the VM's public IP, for example `ai.example.com`. (A Cloudflare Tunnel works
-too and needs no open ports; then skip Caddy's TLS and let the tunnel serve HTTPS.)
-
-## 2. Ollama
+## 1. Ollama, listening only on localhost
 
 ```bash
 curl -fsSL https://ollama.com/install.sh | sh
-ollama pull qwen3:4b          # or gemma3:4b, llama3.2:3b, qwen3:1.7b
+sudo systemctl edit ollama
 ```
 
-Ollama listens on 127.0.0.1:11434 only, which is what we want: Caddy is the only way in.
-
-## 3. Caddy with a token
-
-```bash
-sudo apt install -y caddy
-openssl rand -hex 24          # this is your token; paste it into Kosh later
-```
-
-`/etc/caddy/Caddyfile` (replace the two addresses and the token):
-
-```
-ai.example.com {
-	@preflight method OPTIONS
-	header {
-		Access-Control-Allow-Origin "https://kosh.example.com"
-		Access-Control-Allow-Headers "authorization, content-type"
-		Access-Control-Allow-Methods "GET, POST, OPTIONS"
-		Access-Control-Max-Age "86400"
-		-Server
-	}
-	respond @preflight 204
-
-	@denied not header Authorization "Bearer PASTE_YOUR_TOKEN_HERE"
-	respond @denied 401
-
-	reverse_proxy 127.0.0.1:11434 {
-		header_up Host localhost:11434
-	}
-}
+```ini
+[Service]
+Environment="OLLAMA_HOST=127.0.0.1:11434"
+Environment="OLLAMA_KEEP_ALIVE=-1"
+Environment="OLLAMA_NUM_PARALLEL=1"
+Environment="OLLAMA_MAX_LOADED_MODELS=1"
+Environment="OLLAMA_FLASH_ATTENTION=1"
+Environment="OLLAMA_KV_CACHE_TYPE=q8_0"
 ```
 
 ```bash
-sudo systemctl reload caddy
-curl -H "Authorization: Bearer PASTE_YOUR_TOKEN_HERE" https://ai.example.com/api/tags
+sudo systemctl restart ollama
+ollama pull gemma4:e4b
 ```
 
-## 4. In Kosh
+## 2. A token in front of it (nginx)
 
-Home › Settings › AI › My server: address `https://ai.example.com`, model `qwen3:4b`, token as
-above, then Test connection.
+Ollama has no login. `app/server/nginx-kosh-ai.conf` is an nginx site on `127.0.0.1:8090` that
+lets a request through only with `Authorization: Bearer <token>`. Make a long random token, keep it
+in a root-only file on the server and in your password manager, put it in the config in place of
+`KOSH_AI_TOKEN`, and reload nginx. Never commit the real token.
 
-What reaches the server: your question, recent chat lines, and a summary of balances, recent
-entries and notes. Card numbers, ID numbers, CVVs, PINs and photos are never included. Ollama keeps
-nothing after answering unless you turn on its logging.
+```bash
+openssl rand -hex 32 | sudo tee /etc/kosh-ai.token
+sudo chmod 600 /etc/kosh-ai.token
+```
+
+## 3. HTTPS without open ports (Cloudflare Tunnel)
+
+Add a hostname to the tunnel, for example `ai.example.com → http://127.0.0.1:8090`, and route its
+DNS through the tunnel. No firewall ports need opening.
+
+## 4. In the app
+
+Settings → Your AI: server address `https://ai.example.com`, the token, model `gemma4:e4b`.
+"Save and test" checks the connection.

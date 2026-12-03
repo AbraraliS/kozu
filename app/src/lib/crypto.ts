@@ -1,0 +1,237 @@
+// Kosh encryption. Everything is encrypted here, on the phone, before it is stored or synced.
+// The sync server only ever sees what these functions return: ciphertext, wrapped keys, salts and
+// KDF settings. Same "k1" format as the first (web) version of Kosh, so old backups and the
+// existing sync server keep working.
+//
+// Keys
+//   vault key  random 256-bit AES-GCM key, made once when the vault is created; encrypts every record.
+//   KEK        key that wraps the vault key:
+//              - from the master password with Argon2id,
+//              - from the printable recovery key with HKDF (200 random bits).
+//              Daily unlock uses the fingerprint: the vault key sits in the Android Keystore
+//              (expo-secure-store with requireAuthentication), never in plain storage.
+//   sync token random 256-bit secret, encrypted with the vault key inside the key info, so any
+//              device that can open the vault can also sign in to the sync server.
+// Records are AES-256-GCM with a fresh 96-bit IV per write; the record id is additional data, so
+// a blob cannot be moved to another record.
+//
+// Audited pure-JS primitives from @noble (MIT): AES-GCM, Argon2id, HKDF, PBKDF2, SHA-256.
+
+import { gcm } from "@noble/ciphers/aes.js";
+import { argon2idAsync } from "@noble/hashes/argon2.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { pbkdf2Async } from "@noble/hashes/pbkdf2.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+export const FORMAT = "k1";
+/** Phone default: Argon2id 32 MiB, 3 passes (between OWASP's minimum and the web version's 64 MiB). */
+export const ARGON2_PHONE = Object.freeze({ alg: "argon2id", m: 32768, t: 3, p: 1 }) as Kdf;
+
+export type Kdf = { alg: "argon2id"; m: number; t: number; p: number } | { alg: "pbkdf2-sha256"; i: number };
+export type PasswordRecord = { salt: string; kdf: Kdf; wrapped: string };
+export type SaltedRecord = { salt: string; wrapped: string };
+export type VaultKey = Uint8Array;
+
+export class VaultError extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+// ---------- Bytes ----------
+export const randomBytes = (n: number) => globalThis.crypto.getRandomValues(new Uint8Array(n));
+
+export function toB64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+export function fromB64(s: string): Uint8Array {
+  const bin = atob(String(s));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+export const toB64url = (b: Uint8Array) => toB64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const fromB64url = (s: string) =>
+  fromB64(String(s).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(s).length + 3) % 4));
+
+const aadOf = (parts: string[]) => enc.encode(JSON.stringify(["kosh", FORMAT, ...parts]));
+const pack = (iv: Uint8Array, ct: Uint8Array) => `${FORMAT}.${toB64(iv)}.${toB64(ct)}`;
+function unpack(blob: string) {
+  const [v, iv, ct] = String(blob || "").split(".");
+  if (v !== FORMAT || !iv || !ct) throw new VaultError("format", "This data is not in a format Kosh understands.");
+  return { iv: fromB64(iv), ct: fromB64(ct) };
+}
+
+function seal(key: Uint8Array, plain: Uint8Array, aad: Uint8Array) {
+  const iv = randomBytes(12);
+  return pack(iv, gcm(key, iv, aad).encrypt(plain));
+}
+function open(key: Uint8Array, blob: string, aad: Uint8Array) {
+  const { iv, ct } = unpack(blob);
+  return gcm(key, iv, aad).decrypt(ct);
+}
+
+// ---------- Vault key ----------
+export const generateVaultKey = (): VaultKey => randomBytes(32);
+
+function unwrap(blob: string, kek: Uint8Array, aad: Uint8Array, code = "wrong_secret", msg = "That did not open the vault.") {
+  try {
+    const key = open(kek, blob, aad);
+    if (key.length !== 32) throw new Error("size");
+    return key;
+  } catch {
+    throw new VaultError(code, msg);
+  } finally {
+    kek.fill(0);
+  }
+}
+
+// ---------- Master password ----------
+const normalizePassword = (p: string) => String(p ?? "").normalize("NFKC");
+
+function checkKdf(kdf: Kdf) {
+  if (kdf?.alg === "argon2id" && Number.isInteger(kdf.m) && kdf.m >= 8 && kdf.m <= 1048576 && kdf.t >= 1 && kdf.t <= 20 && kdf.p >= 1 && kdf.p <= 8) return;
+  if (kdf?.alg === "pbkdf2-sha256" && Number.isInteger(kdf.i) && kdf.i >= 100000 && kdf.i <= 10_000_000) return;
+  throw new VaultError("kdf", "Unknown key settings.");
+}
+
+export async function passwordKek(password: string, salt: Uint8Array, kdf: Kdf, onProgress?: (p: number) => void) {
+  checkKdf(kdf);
+  const pw = enc.encode(normalizePassword(password));
+  try {
+    if (kdf.alg === "argon2id") {
+      return await argon2idAsync(pw, salt, { t: kdf.t, m: kdf.m, p: kdf.p, dkLen: 32, asyncTick: 16, maxmem: 2 ** 31, onProgress });
+    }
+    return await pbkdf2Async(sha256, pw, salt, { c: kdf.i, dkLen: 32, asyncTick: 16 });
+  } finally {
+    pw.fill(0);
+  }
+}
+
+export async function wrapForPassword(vaultKey: VaultKey, password: string, kdf: Kdf = ARGON2_PHONE, onProgress?: (p: number) => void): Promise<PasswordRecord> {
+  const salt = randomBytes(16);
+  const kek = await passwordKek(password, salt, kdf, onProgress);
+  try {
+    return { salt: toB64(salt), kdf, wrapped: seal(kek, vaultKey, aadOf(["password"])) };
+  } finally {
+    kek.fill(0);
+  }
+}
+
+export async function unwrapWithPassword(record: PasswordRecord, password: string, onProgress?: (p: number) => void) {
+  const kek = await passwordKek(password, fromB64(record.salt), record.kdf, onProgress);
+  return unwrap(record.wrapped, kek, aadOf(["password"]), "wrong_password", "Wrong master password.");
+}
+
+// ---------- Recovery key (Crockford base32, shown once) ----------
+const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+export function encodeCode(bytes: Uint8Array, group: number) {
+  let bits = 0;
+  let value = 0;
+  let out = "";
+  for (const b of bytes) {
+    value = ((value << 8) | b) & 0xffff;
+    bits += 8;
+    while (bits >= 5) {
+      out += CROCKFORD[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += CROCKFORD[(value << (5 - bits)) & 31];
+  return out.match(new RegExp(`.{1,${group}}`, "g"))!.join("-");
+}
+export function decodeCode(text: string, length: number) {
+  const clean = String(text || "").toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+  const out: number[] = [];
+  let bits = 0;
+  let value = 0;
+  for (const ch of clean) {
+    const v = CROCKFORD.indexOf(ch);
+    if (v < 0) throw new VaultError("bad_code", "That code has a character that is not used in codes.");
+    value = ((value << 5) | v) & 0xffff;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  if (out.length !== length) throw new VaultError("bad_code", "That code is not the right length.");
+  return new Uint8Array(out);
+}
+
+const hkdfKek = (secret: Uint8Array, salt: Uint8Array, purpose: string) =>
+  hkdf(sha256, secret, salt, enc.encode(`kosh/${FORMAT}/${purpose}`), 32);
+
+export const RECOVERY_BYTES = 25;
+export function createRecovery(vaultKey: VaultKey) {
+  const bytes = randomBytes(RECOVERY_BYTES);
+  const salt = randomBytes(16);
+  const kek = hkdfKek(bytes, salt, "recovery");
+  const record: SaltedRecord = { salt: toB64(salt), wrapped: seal(kek, vaultKey, aadOf(["recovery"])) };
+  kek.fill(0);
+  const code = encodeCode(bytes, 5);
+  bytes.fill(0);
+  return { code, record };
+}
+export function unwrapWithRecovery(record: SaltedRecord, code: string) {
+  const bytes = decodeCode(code, RECOVERY_BYTES);
+  try {
+    return unwrap(record.wrapped, hkdfKek(bytes, fromB64(record.salt), "recovery"), aadOf(["recovery"]), "wrong_recovery", "That recovery key does not open this vault.");
+  } finally {
+    bytes.fill(0);
+  }
+}
+
+// ---------- Records ----------
+export function encryptJson(vaultKey: VaultKey, id: string, value: unknown) {
+  return seal(vaultKey, enc.encode(JSON.stringify(value)), aadOf(["record", String(id)]));
+}
+export function decryptJson<T = any>(vaultKey: VaultKey, id: string, blob: string): T {
+  let plain: Uint8Array;
+  try {
+    plain = open(vaultKey, blob, aadOf(["record", String(id)]));
+  } catch (e) {
+    if (e instanceof VaultError) throw e;
+    throw new VaultError("tampered", "A record could not be decrypted: it was changed or does not belong to this vault.");
+  }
+  return JSON.parse(dec.decode(plain));
+}
+
+/** Encrypt raw bytes (photos). Same envelope, different additional data. */
+export function encryptBytes(vaultKey: VaultKey, id: string, bytes: Uint8Array) {
+  return seal(vaultKey, bytes, aadOf(["file", String(id)]));
+}
+export function decryptBytes(vaultKey: VaultKey, id: string, blob: string) {
+  try {
+    return open(vaultKey, blob, aadOf(["file", String(id)]));
+  } catch {
+    throw new VaultError("tampered", "A file could not be decrypted.");
+  }
+}
+
+export const sha256B64 = (bytes: Uint8Array) => toB64(sha256(bytes));
+
+export function newId(): string {
+  const b = randomBytes(16);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+// Password strength (0..4), cheap estimate for the setup screen.
+export function strength(p: string) {
+  let s = 0;
+  if (p.length >= 10) s++;
+  if (p.length >= 14) s++;
+  if (/[a-z]/.test(p) && /[A-Z0-9]/.test(p)) s++;
+  if (/[^a-zA-Z0-9]/.test(p) || p.split(/\s+/).length >= 3) s++;
+  return Math.min(4, s);
+}

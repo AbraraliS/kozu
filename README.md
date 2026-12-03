@@ -1,117 +1,72 @@
 # Kosh
 
-A private wallet, money-flow book and notebook for your phone. Cards, government IDs, notes and every
-rupee's movement live in one place, encrypted on your device. Optional free AI runs on the phone itself
-or on your own server, and optional sync goes through your own Cloudflare Worker, which only ever sees
-ciphertext.
+A private money diary, wallet and notebook for Android. Write or say your day the way you would in a
+notebook ("salary 50,000 in bank, petrol 500 cash, Rahul ko 2000 udhar diye"), and Kosh books each
+line into the right khata page: cash, bank, UPI, cards, and the people whose money you hold or who
+owe you. Cards and government IDs sit in a wallet you can scan into. Everything is encrypted on the
+phone; AI is free and runs on your own server.
 
 Kosh (कोश) means treasury.
 
 ## What it does
 
+**Today: the day page**
+- Type or speak (English, Hindi, Gujarati) in plain words. Kosh splits it into entries offline;
+  your own AI server is asked only when a line is unclear. You check and add them with one tap.
+- "In hand" shows how much money you have right now and whose it is (yours, held for others).
+- Opening and closing balance for the day, and a cash count by notes (₹500 × 3 …) that shows the
+  difference from the book and can book it.
+- Bank and UPI SMS are read on the phone and wait in an inbox for one tap. OTPs are skipped.
+- Scan a bill or pick a payment screenshot (GPay, PhonePe, Paytm…): amount, person and date are filled in.
+
+**Khata: places and people**
+- A page for each place money sits (cash, bank, UPI, card, loan, investment, gold) and each person
+  or business. Running balance on every page, "settle in cash" for people.
+- What is mine after dues and others' money, what others owe me, what I owe.
+- The month: in, out, kept, where it went, and how money moved between pages.
+
 **Wallet**
-- Card stack like a phone wallet; the card you used last sits in front.
-- Bank cards (number check, VISA/Mastercard/RuPay/AMEX detection, CVV and PIN hidden until asked),
-  Aadhaar, PAN, driving licence, passport, voter ID, vehicle RC, insurance, loyalty and membership
-  cards, tickets, and anything else with custom fields.
-- Front and back photos (shrunk, then encrypted), barcodes and QR codes (scan from a photo, show
-  full-screen for the shop scanner), expiry reminders on Wallet and Home.
-- Tap any field to copy it; the clipboard is cleared after 45 seconds.
+- A card stack. One "Scan" button reads bank cards (number check, network, expiry), Aadhaar
+  (including the secure QR), PAN, driving licence, passport (MRZ), voter ID, RC, bank accounts.
+- Loyalty cards, tickets, insurance, warranty and anything else, with photos and barcodes shown
+  full-screen for the shop scanner. Expiry list. Copied numbers clear from the clipboard after 45 s.
 
-**Money flows** (where money is and how it moves, not a budget app)
-- Accounts for banks, cash, UPI wallets, credit cards, loans, investments, gold, a business till and
-  people. Each can say who holds it ("with Mom", "shop counter") and which group it belongs to
-  (Personal, Family, Business).
-- Three kinds of entry: Spent, Received, Moved. Lending to a person, paying a card bill or putting
-  money into an FD is a Moved entry, so balances and "who owes whom" stay right.
-- Net worth, what others owe you, cards and loans, month in/out, spending by category, a Sankey
-  money-flow chart, search, filters and CSV export.
+**Notes**: checklists, colours, pins, search. AI turns a messy note into a checklist or summary.
 
-**Notes**
-- Rich notes with checklists, headings, pins and colours (TipTap editor). AI can tidy a note, turn
-  it into a checklist or add a summary, with Undo.
+**Ask**: chat with your own AI about your money and notes. Card and ID numbers never go into a prompt.
 
-**Ask**
-- Type like you talk: `450 petrol from hdfc`, `got 25k salary in sbi`, `lent 2000 to rahul`,
-  `note: call the bank`, `todo renew insurance`. Entries are understood offline, no AI needed.
-- Questions ("where did my money go this month?", "who owes me?") go to your free AI with a
-  summary of your money and notes. Card numbers and ID numbers are never sent to any model.
+## Privacy and security
 
-**Everywhere**
-- Installs as an app (PWA), works offline, follows the phone's light/dark setting, privacy mode
-  hides all amounts, global search across cards, notes and money.
+- Every record is encrypted with AES-256-GCM under a random vault key before it is written to the
+  phone's database. The vault key is wrapped by your password (Argon2id) and by a recovery code.
+- Fingerprint unlock keeps the vault key in the Android Keystore behind biometric authentication.
+- Screenshots and screen recording are blocked; the app locks itself after a minute in the background.
+- Optional sync uses your own Cloudflare Worker (`worker/`), which stores only ciphertext.
+- AI: your own Ollama server (see `docs/AI-SERVER.md`). No paid or third-party AI service.
 
-## Security
+## Layout
 
-| Piece | How |
-| --- | --- |
-| Encryption | AES-256-GCM per record with a fresh IV; the record id is bound as additional data |
-| Vault key | Random 256-bit key made on the device; never leaves it unwrapped |
-| Master password | Argon2id (64 MiB, 3 passes) turns it into the key that wraps the vault key |
-| Recovery key | 200 random bits, shown once, wraps the vault key a second way |
-| Fingerprint unlock | A passkey with the WebAuthn PRF extension wraps the vault key for one device |
-| At rest | IndexedDB holds only ciphertext; locking drops the key from memory; auto-lock |
-| Sync | The server stores ciphertext, change times and the wrapped key; it never sees a key |
-| AI | On-device model, or your own Ollama server; wallet secrets are excluded from prompts |
-
-What the sync server can see: how many records you have, their sizes, when they change, and which
-ones are photos (ids start with `p_`). It cannot read any of them. Lose the master password and the
-recovery key and the data is gone: there is no reset, by design.
+```
+app/       the Android app (Expo SDK 58, React Native, TypeScript)
+worker/    the sync server (Hono on Cloudflare Workers + D1), stores only ciphertext
+docs/      AI server setup
+src/ …     the first web version (PWA), kept for reference; same encryption format and sync protocol
+```
 
 ## Run it
 
 ```bash
+cd app
 npm install
-npm run dev          # http://localhost:5173 (no sync)
-npm test             # crypto, money and card unit tests
+npm test                 # unit tests: diary parser, money maths, scanners, SMS, crypto
+npx tsc --noEmit         # typecheck
+npx expo prebuild -p android
+cd android && ./gradlew assembleRelease   # APK in android/app/build/outputs/apk/release
 ```
 
-Full check (all flows, two extra devices, sync, backup, fingerprint unlock, offline, light/dark):
-
-```bash
-npm run build
-npx wrangler d1 execute kosh --local --file=worker/schema.sql -y
-npx wrangler dev --port 8787            # app + sync API
-node tests/e2e.mjs http://localhost:8787 test-results
-```
-
-Set `PW_CHANNEL=msedge` or `PW_CHANNEL=chrome` to use an installed browser.
-
-## Host your own (free)
-
-Kosh is one Cloudflare Worker (static app + sync API) with one D1 database. The free plan is plenty
-for one person or a family.
-
-```bash
-npx wrangler login
-npx wrangler d1 create kosh             # copy the database_id into wrangler.jsonc
-npm run db:init
-npx wrangler secret put INVITE_CODE     # optional: only people with this code can create a vault
-npm run deploy
-```
-
-Open the Worker's address on your phone, add it to the home screen, then Settings › Sync › Turn on
-sync. To add another device, open Settings › Sync › Link another device and paste the link code on
-the new device.
-
-## Free AI
-
-Settings › AI has three choices:
-
-- **Off.** Quick entries and notes still work.
-- **This phone.** A small model (Qwen 2.5 1.5B by default, about 1 GB) runs in the browser on the
-  phone's GPU through WebLLM. It needs Chrome on Android 12+ (WebGPU). Downloaded once over Wi-Fi,
-  then fully offline.
-- **My server.** Your own [Ollama](https://ollama.com) server, for example on Oracle Cloud's Always
-  Free Ampere VM. See [docs/AI-SERVER.md](docs/AI-SERVER.md).
-
-## Stack
-
-React 18, Vite, Tailwind CSS 4, Konsta UI (iOS components), Motion, Dexie (IndexedDB), hash-wasm
-(Argon2id), WebCrypto, Recharts, TipTap, Fuse.js, uqr, JsBarcode, barcode-detector (ZXing), WebLLM,
-Sonner, Lucide icons, Inter; Hono on Cloudflare Workers with D1. Licences in
-[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
+End-to-end tests drive the real app on an emulator with [Maestro](https://maestro.mobile.dev):
+`maestro test app/.maestro` (setup, diary to entries, khata and settle, cash count, wallet, notes, lock).
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See `LICENSE` and `THIRD-PARTY-LICENSES.md`.

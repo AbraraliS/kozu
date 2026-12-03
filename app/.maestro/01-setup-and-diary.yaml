@@ -1,0 +1,31 @@
+# Fresh install: create the vault, save the recovery code, write a day in plain words,
+# check Kosh split it into entries and the cash in hand is right.
+appId: dev.criza.kosh
+---
+- clearState
+- launchApp
+- tapOn: { id: "setup" }
+- tapOn: { id: "pw" }
+- inputText: "kosh-test-pass-1"
+- tapOn: { id: "pw2" }
+- inputText: "kosh-test-pass-1"
+- hideKeyboard
+- tapOn: { id: "create" }
+- extendedWaitUntil: { visible: { id: "recovery-code" }, timeout: 30000 }
+- tapOn: { id: "saved-check" }
+- tapOn: { id: "recovery-done" }
+- runFlow:
+    when: { visible: "Not now" }
+    commands: [ { tapOn: "Not now" } ]
+- extendedWaitUntil: { visible: { id: "today" }, timeout: 10000 }
+- takeScreenshot: shots/01-today-empty
+- tapOn: { id: "composer" }
+- inputText: "Got salary 50000 in bank. Petrol 500 cash. Rahul ko 2000 udhar diye cash"
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil: { visible: { id: "review-save" }, timeout: 15000 }
+- assertVisible: "3 entries"
+- takeScreenshot: shots/02-review
+- tapOn: { id: "review-save" }
+- extendedWaitUntil: { visible: { id: "entry-0" }, timeout: 5000 }
+- assertVisible: { id: "entry-2" }
+- takeScreenshot: shots/03-today-filled

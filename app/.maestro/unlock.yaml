@@ -1,0 +1,10 @@
+appId: dev.criza.kosh
+---
+- runFlow:
+    when: { visible: { id: "unlock-pw" } }
+    commands:
+      - tapOn: { id: "unlock-pw" }
+      - eraseText
+      - inputText: "kosh-test-pass-1"
+      - tapOn: { id: "unlock" }
+      - extendedWaitUntil: { visible: { id: "today" }, timeout: 20000 }

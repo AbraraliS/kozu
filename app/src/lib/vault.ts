@@ -1,0 +1,266 @@
+// The open vault: the key, decrypted records in memory and every change that is saved.
+// The vault key lives only in this module while unlocked; locking drops it. Fingerprint unlock
+// keeps a copy in the Android Keystore through expo-secure-store (see biometric.ts), never here.
+import { create } from "zustand";
+import * as C from "./crypto";
+import type { Store, Row } from "./store";
+import { memoryStore } from "./store";
+
+let store: Store = memoryStore();
+export const setStore = (s: Store) => (store = s);
+export const getStore = () => store;
+
+let vaultKey: C.VaultKey | null = null;
+const photoCache = new Map<string, string>();
+
+export const TYPES = ["account", "txn", "card", "note", "diary", "count", "pending", "settings"] as const;
+export type RecType = (typeof TYPES)[number];
+export type Rec = { id: string; type: RecType; createdAt: number; updatedAt: number; [k: string]: any };
+type Data = Record<RecType, Record<string, Rec>>;
+
+const emptyData = (): Data => Object.fromEntries(TYPES.map((t) => [t, {}])) as Data;
+/** Fixed id for the one settings record (ids must be UUIDs for the sync server). */
+export const SETTINGS_ID = "00000000-0000-4000-8000-000000000001";
+export const isPhotoId = (id: string) => id.startsWith("p_");
+
+export type KeyInfo = {
+  v: 1;
+  vaultId: string;
+  password: C.PasswordRecord;
+  recovery: C.SaltedRecord;
+  syncToken: string;
+  createdAt: number;
+  changedAt?: number;
+};
+
+type State = {
+  status: "loading" | "new" | "locked" | "open";
+  data: Data;
+  version: number;
+  recoveryToShow: string | null;
+  init(): Promise<void>;
+  createVault(password: string, onProgress?: (p: number) => void): Promise<string>;
+  unlockPassword(password: string, onProgress?: (p: number) => void): Promise<void>;
+  unlockRecovery(code: string, newPassword: string): Promise<void>;
+  unlockKey(key: C.VaultKey): Promise<void>;
+  changePassword(oldPassword: string, newPassword: string): Promise<void>;
+  newRecoveryKey(password: string): Promise<string>;
+  lock(): void;
+  put<T extends Partial<Rec>>(type: RecType, value: T): Promise<Rec & T>;
+  putMany(type: RecType, values: Partial<Rec>[]): Promise<Rec[]>;
+  remove(type: RecType, id: string): Promise<void>;
+  reload(): Promise<void>;
+  clearRecovery(): void;
+};
+
+export const useVault = create<State>((set, get) => ({
+  status: "loading",
+  data: emptyData(),
+  version: 0,
+  recoveryToShow: null,
+
+  async init() {
+    const info = await store.getMeta("keyinfo");
+    set({ status: info ? "locked" : "new" });
+  },
+
+  async createVault(password, onProgress) {
+    const key = C.generateVaultKey();
+    const pw = await C.wrapForPassword(key, password, C.ARGON2_PHONE, onProgress);
+    const { code, record: recovery } = C.createRecovery(key);
+    const info: KeyInfo = {
+      v: 1,
+      vaultId: C.newId(),
+      password: pw,
+      recovery,
+      syncToken: C.encryptJson(key, "sync-token", C.toB64(C.randomBytes(32))),
+      createdAt: Date.now(),
+    };
+    await store.setMeta("keyinfo", info);
+    await openWith(key, set);
+    await seedDefaults();
+    set({ recoveryToShow: code });
+    return code;
+  },
+
+  async unlockPassword(password, onProgress) {
+    const info = await store.getMeta<KeyInfo>("keyinfo");
+    if (!info) throw new C.VaultError("no_vault", "No vault on this phone.");
+    await openWith(await C.unwrapWithPassword(info.password, password, onProgress), set);
+  },
+
+  async unlockRecovery(code, newPassword) {
+    const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
+    const key = C.unwrapWithRecovery(info.recovery, code);
+    info.password = await C.wrapForPassword(key, newPassword);
+    info.changedAt = Date.now();
+    await store.setMeta("keyinfo", info);
+    await openWith(key, set);
+  },
+
+  async unlockKey(key) {
+    // A key from the Keystore must still open this vault's records (checked with the sync token).
+    const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
+    C.decryptJson(key, "sync-token", info.syncToken);
+    await openWith(key, set);
+  },
+
+  async changePassword(oldPassword, newPassword) {
+    const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
+    const key = await C.unwrapWithPassword(info.password, oldPassword);
+    info.password = await C.wrapForPassword(key, newPassword);
+    info.changedAt = Date.now();
+    key.fill(0);
+    await store.setMeta("keyinfo", info);
+    changed();
+  },
+
+  async newRecoveryKey(password) {
+    const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
+    const key = await C.unwrapWithPassword(info.password, password);
+    const { code, record } = C.createRecovery(key);
+    key.fill(0);
+    info.recovery = record;
+    info.changedAt = Date.now();
+    await store.setMeta("keyinfo", info);
+    changed();
+    return code;
+  },
+
+  lock() {
+    vaultKey?.fill(0);
+    vaultKey = null;
+    photoCache.clear();
+    set({ status: "locked", data: emptyData(), recoveryToShow: null });
+  },
+
+  async put(type, value) {
+    if (!vaultKey) throw new Error("Vault is locked");
+    const now = Date.now();
+    const rec = { ...value, type, id: value.id || C.newId(), createdAt: value.createdAt || now, updatedAt: now } as Rec;
+    await store.put({ id: rec.id, updatedAt: now, deleted: 0, dirty: 1, blob: C.encryptJson(vaultKey, rec.id, rec) });
+    set((s) => ({ data: { ...s.data, [type]: { ...s.data[type], [rec.id]: rec } }, version: s.version + 1 }));
+    changed();
+    return rec as any;
+  },
+
+  async putMany(type, values) {
+    if (!vaultKey) throw new Error("Vault is locked");
+    const now = Date.now();
+    const recs = values.map((v, i) => ({ ...v, type, id: v.id || C.newId(), createdAt: v.createdAt || now + i, updatedAt: now }) as Rec);
+    await store.putMany(recs.map((r) => ({ id: r.id, updatedAt: now, deleted: 0, dirty: 1, blob: C.encryptJson(vaultKey!, r.id, r) })));
+    set((s) => ({ data: { ...s.data, [type]: { ...s.data[type], ...Object.fromEntries(recs.map((r) => [r.id, r])) } }, version: s.version + 1 }));
+    changed();
+    return recs;
+  },
+
+  async remove(type, id) {
+    await store.put({ id, updatedAt: Date.now(), deleted: 1, dirty: 1, blob: "" });
+    set((s) => {
+      const next = { ...s.data[type] };
+      delete next[id];
+      return { data: { ...s.data, [type]: next }, version: s.version + 1 };
+    });
+    changed();
+  },
+
+  async reload() {
+    if (!vaultKey) return;
+    set({ data: await decryptAll(vaultKey), version: get().version + 1 });
+  },
+
+  clearRecovery() {
+    set({ recoveryToShow: null });
+  },
+}));
+
+async function openWith(key: C.VaultKey, set: (s: Partial<State>) => void) {
+  vaultKey = key;
+  const data = await decryptAll(key);
+  set({ status: "open", data });
+}
+
+async function decryptAll(key: C.VaultKey) {
+  const data = emptyData();
+  const rows = await store.all();
+  for (const row of rows) {
+    if (row.deleted || isPhotoId(row.id)) continue;
+    try {
+      const rec = C.decryptJson<Rec>(key, row.id, row.blob);
+      if (data[rec.type]) data[rec.type][rec.id] = rec;
+    } catch {
+      // A record that does not decrypt is skipped (and reported by the integrity check in Settings).
+    }
+  }
+  return data;
+}
+
+// ---------- Photos (card fronts/backs, bills) ----------
+export async function savePhoto(base64Jpeg: string) {
+  if (!vaultKey) throw new Error("Vault is locked");
+  const id = "p_" + C.newId();
+  const dataUrl = `data:image/jpeg;base64,${base64Jpeg}`;
+  const now = Date.now();
+  await store.put({ id, updatedAt: now, deleted: 0, dirty: 1, blob: C.encryptJson(vaultKey, id, { type: "photo", id, dataUrl }) });
+  photoCache.set(id, dataUrl);
+  changed();
+  return id;
+}
+export async function loadPhoto(id?: string | null) {
+  if (!id || !vaultKey) return null;
+  if (photoCache.has(id)) return photoCache.get(id)!;
+  const row = await store.get(id);
+  if (!row || row.deleted) return null;
+  const { dataUrl } = C.decryptJson<{ dataUrl: string }>(vaultKey, id, row.blob);
+  photoCache.set(id, dataUrl);
+  return dataUrl;
+}
+export async function deletePhoto(id?: string | null) {
+  if (!id) return;
+  photoCache.delete(id);
+  await store.put({ id, updatedAt: Date.now(), deleted: 1, dirty: 1, blob: "" });
+  changed();
+}
+
+// ---------- For sync, backup and fingerprint ----------
+export const getVaultKey = () => vaultKey;
+export async function keyInfo() {
+  return store.getMeta<KeyInfo>("keyinfo");
+}
+export async function syncTokenB64() {
+  const info = (await keyInfo())!;
+  return C.decryptJson<string>(vaultKey!, "sync-token", info.syncToken);
+}
+export async function integrity() {
+  const rows = (await store.all()).filter((r) => !r.deleted);
+  let bad = 0;
+  for (const r of rows) {
+    try {
+      C.decryptJson(vaultKey!, r.id, r.blob);
+    } catch {
+      bad++;
+    }
+  }
+  return { total: rows.length, bad };
+}
+
+const listeners = new Set<() => void>();
+export const onChange = (fn: () => void) => {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+};
+function changed() {
+  for (const fn of listeners) fn();
+}
+
+async function seedDefaults() {
+  const put = useVault.getState().put;
+  await put("account", { name: "Cash", kind: "cash", opening: 0, aliases: "rokda, nakad, cash in hand" });
+  await put("account", { name: "Bank", kind: "bank", opening: 0 });
+  await put("account", { name: "UPI", kind: "wallet", opening: 0, aliases: "gpay, phonepe, paytm" });
+  await put("settings", { id: SETTINGS_ID, currency: "INR", voiceLang: "en-IN", aiMode: "server" });
+}
+
+export type { Row };

@@ -1,0 +1,79 @@
+// Add to wallet: one big "Scan" that works out what the card is and fills it in, or pick a type.
+import { router } from "expo-router";
+import { useState } from "react";
+import { ScrollView, View } from "react-native";
+import { create } from "zustand";
+import { CARD_TYPES } from "../lib/cards";
+import { jpegBase64, readQr, readText, scanDocuments } from "../lib/capture";
+import { readAadhaarQr, readIdText, readPaymentCard } from "../lib/scan";
+import { CARD_ICON, Icon } from "../ui/Icon";
+import { Press, T, haptic } from "../ui/kit";
+import { toast } from "../ui/toast";
+import { radius, space, useTheme } from "../ui/theme";
+
+export type CardDraft = { cardType: string; fields: Record<string, string>; photos: string[]; barcode?: { value: string; format: string }; found: string[] };
+export const useCardDraft = create<{ d: CardDraft | null; set(d: CardDraft | null): void }>((set) => ({ d: null, set: (d) => set({ d }) }));
+
+/** Scan one or two sides and work out what it is. Exported for tests of the flow. */
+export async function scanCard(): Promise<CardDraft | null> {
+  const uris = await scanDocuments(2);
+  if (!uris.length) return null;
+  const texts = await Promise.all(uris.map(readText));
+  const text = texts.join("\n");
+  const qrs = (await Promise.all(uris.map(readQr))).filter(Boolean) as { value: string; format: string }[];
+  const photos = await Promise.all(uris.map((u) => jpegBase64(u, 1400, 0.85)));
+  // Aadhaar secure QR has everything, even when the print is hard to read.
+  for (const q of qrs) {
+    const a = readAadhaarQr(q.value);
+    if (a) {
+      const fromText = readIdText(text);
+      return { cardType: "aadhaar", fields: { ...a.fields, ...(fromText.cardType === "aadhaar" && fromText.fields.number ? { number: fromText.fields.number } : {}) }, photos, found: a.found };
+    }
+  }
+  const pay = readPaymentCard(text);
+  if (pay.fields.number) return { cardType: "payment", fields: pay.fields, photos, found: pay.found };
+  const id = readIdText(text);
+  const barcode = qrs[0];
+  return { cardType: id.cardType || "other", fields: id.fields, photos, found: id.found, barcode: barcode && !["aadhaar", "pan"].includes(id.cardType || "") ? barcode : undefined };
+}
+
+export default function CardNew() {
+  const t = useTheme();
+  const [busy, setBusy] = useState(false);
+  const scan = async () => {
+    setBusy(true);
+    try {
+      const d = await scanCard();
+      if (!d) return setBusy(false);
+      haptic.success();
+      useCardDraft.getState().set(d);
+      router.replace("/card-edit");
+    } catch (e: any) {
+      toast(e.message, { error: true });
+      setBusy(false);
+    }
+  };
+  return (
+    <ScrollView contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 40 }}>
+      <Press testID="scan-any" onPress={scan} disabled={busy} style={{ borderRadius: radius.xl, backgroundColor: t.accent, padding: 22, flexDirection: "row", alignItems: "center", gap: 16 }}>
+        <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.12)", alignItems: "center", justifyContent: "center" }}>
+          <Icon name="scan" size={30} color={t.accentInk} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <T v="title3" style={{ color: t.accentInk }}>{busy ? "Reading…" : "Scan a card"}</T>
+          <T v="sub" style={{ color: t.accentInk, opacity: 0.75 }}>Front, then back. Kosh fills the rest.</T>
+        </View>
+      </Press>
+      <T v="title3" style={{ marginTop: space.xxl, marginBottom: space.m, marginLeft: 4 }}>Or choose</T>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+        {CARD_TYPES.map((ty) => (
+          <Press key={ty.id} testID={`type-${ty.id}`} onPress={() => { useCardDraft.getState().set({ cardType: ty.id, fields: {}, photos: [], found: [] }); router.replace("/card-edit"); }}
+            style={{ width: "31.4%", aspectRatio: 1.15, borderRadius: radius.l, backgroundColor: t.surface, alignItems: "center", justifyContent: "center", gap: 8 }}>
+            <Icon name={CARD_ICON[ty.id] || "folder"} size={26} color={t.accent} />
+            <T v="caption" center>{ty.label}</T>
+          </Press>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}

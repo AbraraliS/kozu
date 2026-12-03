@@ -1,0 +1,167 @@
+// Fill or fix a wallet item: live card preview, finish, fields, photos and barcode.
+import { Image } from "expo-image";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
+import { ScrollView, useWindowDimensions, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { STYLES, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES } from "../lib/cards";
+import { jpegBase64, readQr, scanDocuments } from "../lib/capture";
+import type { Card } from "../lib/hooks";
+import { loadPhoto, savePhoto, useVault, deletePhoto } from "../lib/vault";
+import { useCardDraft } from "./card-new";
+import { useQrResult } from "./qr";
+import { Icon } from "../ui/Icon";
+import { Button, Chip, Field, IconButton, Press, T, haptic } from "../ui/kit";
+import { toast } from "../ui/toast";
+import { radius, space, useTheme } from "../ui/theme";
+import { WalletCard } from "../ui/WalletCard";
+
+export default function CardEdit() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const existing = useVault((s) => (id ? (s.data.card[id] as Card) : null));
+  const draft = useCardDraft((s) => s.d);
+  const [c, setC] = useState<Partial<Card>>(() => existing || { cardType: draft?.cardType || "other", ...(draft?.fields || {}), barcode: draft?.barcode });
+  const [newPhotos, setNewPhotos] = useState<string[]>(draft && !existing ? draft.photos : []);
+  const [oldPhotos, setOldPhotos] = useState<{ id: string; uri: string }[]>([]);
+  const found = new Set(existing ? [] : draft?.found || []);
+  const qr = useQrResult((s) => s.r);
+  const ty = typeOf(c.cardType);
+
+  useEffect(() => {
+    (async () => {
+      if (!existing?.photos) return;
+      const list = [];
+      for (const pid of existing.photos) {
+        const uri = await loadPhoto(pid);
+        if (uri) list.push({ id: pid, uri });
+      }
+      setOldPhotos(list);
+    })();
+  }, [existing?.id]);
+  useEffect(() => {
+    if (qr) {
+      setC((x) => ({ ...x, barcode: qr }));
+      useQrResult.getState().set(null);
+    }
+  }, [qr]);
+
+  const set = (k: string, v: any) => setC((x) => ({ ...x, [k]: v }));
+  const save = async () => {
+    const photos = [...oldPhotos.map((p) => p.id)];
+    for (const b64 of newPhotos) photos.push(await savePhoto(b64));
+    await useVault.getState().put("card", { ...c, photos, usedAt: Date.now() } as any);
+    useCardDraft.getState().set(null);
+    haptic.success();
+    toast(existing ? "Saved" : "Added to wallet");
+    router.back();
+  };
+
+  const warn = (k: string) => {
+    const v = String((c as any)[k] || "");
+    if (!v) return "";
+    if (c.cardType === "payment" && k === "number" && v.replace(/\D/g, "").length >= 12 && !luhnOk(v)) return "This number doesn't pass the card check. Look again.";
+    if (c.cardType === "aadhaar" && k === "number" && v.replace(/\D/g, "").length === 12 && !verhoeffOk(v)) return "This Aadhaar number doesn't pass the check. Look again.";
+    if (c.cardType === "pan" && k === "number" && !/^[A-Z]{5}\d{4}[A-Z]$/.test(v)) return "PAN looks like ABCDE1234F.";
+    return "";
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingTop: insets.top + 8, paddingHorizontal: space.l, paddingBottom: 8, gap: 12 }}>
+        <IconButton icon="close" label="Cancel" onPress={() => router.back()} />
+        <T v="headline" style={{ flex: 1, textAlign: "center" }}>{existing ? "Edit" : ty.label}</T>
+        <Button testID="card-save" title="Save" small onPress={save} />
+      </View>
+      <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 60 }}>
+        <WalletCard c={c} width={width - space.l * 2} reveal />
+        {found.size ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: space.m, padding: 12, borderRadius: radius.m, backgroundColor: t.accentSoft }}>
+            <Icon name="ask" size={18} color={t.accent} />
+            <T v="footnote" style={{ flex: 1 }}>Filled {found.size} {found.size === 1 ? "field" : "fields"} from the scan. Check them once.</T>
+          </View>
+        ) : null}
+        {!existing ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginTop: space.l }}>
+            {CARD_TYPES.map((x) => <Chip key={x.id} label={x.label} active={c.cardType === x.id} onPress={() => set("cardType", x.id)} />)}
+          </ScrollView>
+        ) : null}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }} style={{ marginTop: space.l, marginBottom: space.l }}>
+          {Object.entries(STYLES).map(([k, s]) => (
+            <Press key={k} onPress={() => { haptic.tap(); set("style", k); }} accessibilityLabel={`Finish ${k}`}
+              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: s.c[0], borderWidth: 3, borderColor: (c.style || ty.style) === k ? t.accent : t.surface }} />
+          ))}
+        </ScrollView>
+        {ty.fields.map((f) => (
+          <View key={f.key}>
+            {f.options ? (
+              <View style={{ marginBottom: space.m }}>
+                <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 4 }}>{f.label}</T>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {f.options.map((o) => <Chip key={o} label={o} active={(c as any)[f.key] === o} onPress={() => set(f.key, (c as any)[f.key] === o ? "" : o)} />)}
+                </View>
+              </View>
+            ) : (
+              <Field
+                testID={`f-${f.key}`}
+                label={f.label + (found.has(f.key) ? "  ·  scanned" : "")}
+                placeholder={f.placeholder || (f.date ? "YYYY-MM-DD" : "")}
+                value={String((c as any)[f.key] || "")}
+                onChangeText={(v) => set(f.key, f.upper ? v.toUpperCase() : f.mask ? v.replace(/[^\d\s]/g, "") : v)}
+                keyboardType={f.numeric || f.mask ? "number-pad" : "default"}
+                autoCapitalize={f.upper ? "characters" : f.key === "holder" || f.key === "bank" ? "words" : "none"}
+                secureTextEntry={f.secret}
+                multiline={f.multiline}
+              />
+            )}
+            {warn(f.key) ? <T v="footnote" c="orange" style={{ marginTop: -6, marginBottom: 10, marginLeft: 4 }}>{warn(f.key)}</T> : null}
+            {f.key === "number" && c.cardType === "payment" && network(c.number) ? <T v="footnote" c="label2" style={{ marginTop: -6, marginBottom: 10, marginLeft: 4 }}>{network(c.number)}</T> : null}
+          </View>
+        ))}
+        <Field label="Note" value={c.note || ""} onChangeText={(v) => set("note", v)} multiline />
+
+        <T v="title3" style={{ marginTop: space.l, marginBottom: space.s }}>Photos</T>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+          {oldPhotos.map((p) => (
+            <Thumb key={p.id} uri={p.uri} onRemove={() => { deletePhoto(p.id); setOldPhotos((x) => x.filter((y) => y.id !== p.id)); }} />
+          ))}
+          {newPhotos.map((b, i) => (
+            <Thumb key={i} uri={`data:image/jpeg;base64,${b}`} onRemove={() => setNewPhotos((x) => x.filter((_, j) => j !== i))} />
+          ))}
+          <Press onPress={async () => {
+            const uris = await scanDocuments(2).catch(() => []);
+            const b = await Promise.all(uris.map((u) => jpegBase64(u, 1400, 0.85)));
+            setNewPhotos((x) => [...x, ...b]);
+            if (!c.barcode) for (const u of uris) { const q = await readQr(u); if (q) { set("barcode", q); break; } }
+          }} style={{ width: 120, height: 76, borderRadius: radius.m, backgroundColor: t.fill, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="camera" size={24} color={t.label2} />
+          </Press>
+        </ScrollView>
+
+        <T v="title3" style={{ marginTop: space.xl, marginBottom: space.s }}>Barcode</T>
+        {c.barcode ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <T v="sub" c="label2" style={{ flex: 1 }} lines={1}>{c.barcode.format.toUpperCase()} · {c.barcode.value}</T>
+            <Button title="Remove" kind="secondary" small onPress={() => set("barcode", undefined)} />
+          </View>
+        ) : (
+          <Button title="Scan barcode or QR" kind="secondary" icon="qr" small style={{ alignSelf: "flex-start" }} onPress={() => router.push({ pathname: "/qr", params: { mode: "pick" } })} />
+        )}
+      </KeyboardAwareScrollView>
+    </View>
+  );
+}
+
+function Thumb({ uri, onRemove }: { uri: string; onRemove: () => void }) {
+  return (
+    <View>
+      <Image source={{ uri }} style={{ width: 120, height: 76, borderRadius: radius.m }} contentFit="cover" />
+      <View style={{ position: "absolute", top: 4, right: 4 }}>
+        <IconButton icon="close" label="Remove photo" size={26} onPress={onRemove} bg="rgba(0,0,0,0.6)" tint="#fff" />
+      </View>
+    </View>
+  );
+}

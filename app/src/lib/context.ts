@@ -1,0 +1,28 @@
+// What the AI may see for a question: balances, recent entries and notes. Wallet items are listed by
+// name and expiry only; numbers, CVVs, PINs and photos are never included.
+import { Account, Txn, balances, totals, whoseMoney, periodSummary, monthKey, today } from "./money";
+import type { Card, Note } from "./hooks";
+import { typeOf, expiries } from "./cards";
+
+const r = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
+export function buildContext(accounts: Account[], txns: Txn[], notes: Note[], cards: Card[]) {
+  const bal = balances(accounts, txns);
+  const t = totals(accounts, bal);
+  const w = whoseMoney(accounts, bal);
+  const name = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
+  const m = periodSummary(txns, monthKey(today()));
+  const lines = [
+    `Today: ${today()}`,
+    `In hand (cash+bank+UPI): ${r(t.inHand)}; mine after others' money and dues: ${r(t.mine)}; card/loan dues ${r(t.dues)}; others owe me ${r(t.owedToMe)}; I owe or hold for others ${r(t.iOwe)}.`,
+    `Whose money in hand: mine ${r(w.mine)}${w.others.map((o) => `, ${o.account.name} ${r(o.amount)}`).join("")}.`,
+    `Pages: ${accounts.filter((a) => !a.archived).map((a) => `${a.name} [${a.kind}] ${r(bal[a.id] || 0)}`).join("; ")}`,
+    `This month: in ${r(m.income)}, spent ${r(m.expense)}; top spending ${m.byCat.slice(0, 6).map(([c, v]) => `${c} ${r(v)}`).join(", ")}.`,
+    `Recent entries (newest first):`,
+    ...txns.slice(0, 80).map((x) => `${x.date} ${x.kind} ${r(x.amount)} ${x.from ? "from " + name[x.from] : ""} ${x.to ? "to " + name[x.to] : ""} ${x.category || ""} ${x.note || ""}`.replace(/\s+/g, " ")),
+    `Notes:`,
+    ...notes.slice(0, 25).map((n) => `- ${n.title}: ${n.blocks.map((b) => (b.k === "c" ? `[${b.done ? "x" : " "}] ` : "") + b.text).join(" / ").slice(0, 300)}`),
+    `Wallet (names and expiry only): ${cards.map((c) => `${typeOf(c.cardType).label}${c.bank || c.title || c.store ? " " + (c.bank || c.title || c.store) : ""}${expiries(c)[0] ? ` expires in ${expiries(c)[0].days} days` : ""}`).join("; ")}`,
+  ];
+  return lines.join("\n");
+}

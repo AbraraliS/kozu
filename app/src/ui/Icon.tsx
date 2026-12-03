@@ -1,0 +1,131 @@
+// Platform icons: SF Symbols on iPhone, Material Symbols (Rounded) on Android, via expo-symbols.
+// One name per meaning, so screens never pick raw glyphs.
+import { SymbolView } from "expo-symbols";
+import type { ColorValue, StyleProp, ViewStyle } from "react-native";
+
+const MAP = {
+  today: ["book.pages", "menu_book"],
+  wallet: ["wallet.bifold", "wallet"],
+  khata: ["indianrupeesign.circle", "currency_rupee_circle"],
+  notes: ["note.text", "sticky_note_2"],
+  ask: ["sparkles", "auto_awesome"],
+  add: ["plus", "add"],
+  close: ["xmark", "close"],
+  back: ["chevron.left", "arrow_back"],
+  left: ["chevron.left", "chevron_left"],
+  right: ["chevron.right", "chevron_right"],
+  down: ["chevron.down", "expand_more"],
+  mic: ["mic.fill", "mic"],
+  scan: ["doc.viewfinder", "document_scanner"],
+  camera: ["camera.fill", "photo_camera"],
+  photo: ["photo.on.rectangle", "photo_library"],
+  qr: ["qrcode.viewfinder", "qr_code_scanner"],
+  keyboard: ["keyboard", "keyboard"],
+  settings: ["gearshape.fill", "settings"],
+  search: ["magnifyingglass", "search"],
+  eye: ["eye", "visibility"],
+  eyeOff: ["eye.slash", "visibility_off"],
+  copy: ["doc.on.doc", "content_copy"],
+  edit: ["pencil", "edit"],
+  trash: ["trash", "delete"],
+  check: ["checkmark", "check"],
+  checkCircle: ["checkmark.circle.fill", "check_circle"],
+  circle: ["circle", "radio_button_unchecked"],
+  lock: ["lock.fill", "lock"],
+  fingerprint: ["touchid", "fingerprint"],
+  share: ["square.and.arrow.up", "share"],
+  sync: ["arrow.triangle.2.circlepath", "sync"],
+  cloud: ["icloud", "cloud"],
+  inbox: ["tray.full.fill", "inbox"],
+  sms: ["message.fill", "sms"],
+  bell: ["bell.fill", "notifications"],
+  pin: ["pin.fill", "push_pin"],
+  checklist: ["checklist", "checklist"],
+  star: ["star.fill", "star"],
+  calendar: ["calendar", "calendar_month"],
+  clock: ["clock", "schedule"],
+  info: ["info.circle", "info"],
+  warn: ["exclamationmark.triangle.fill", "warning"],
+  more: ["ellipsis", "more_horiz"],
+  send: ["arrow.up", "arrow_upward"],
+  stop: ["stop.fill", "stop"],
+  undo: ["arrow.uturn.backward", "undo"],
+  download: ["arrow.down.circle", "download"],
+  upload: ["arrow.up.circle", "upload"],
+  // money
+  out: ["arrow.up.right", "arrow_outward"],
+  in: ["arrow.down.left", "south_west"],
+  move: ["arrow.left.arrow.right", "swap_horiz"],
+  cash: ["banknote.fill", "payments"],
+  bank: ["building.columns.fill", "account_balance"],
+  upi: ["iphone.gen3", "smartphone"],
+  card: ["creditcard.fill", "credit_card"],
+  loan: ["doc.text.fill", "receipt_long"],
+  invest: ["chart.line.uptrend.xyaxis", "trending_up"],
+  gold: ["circle.hexagongrid.fill", "toll"],
+  person: ["person.fill", "person"],
+  people: ["person.2.fill", "group"],
+  shop: ["storefront.fill", "storefront"],
+  box: ["shippingbox.fill", "package_2"],
+  count: ["list.number", "calculate"],
+  chart: ["chart.bar.fill", "bar_chart"],
+  flow: ["point.topleft.down.to.point.bottomright.curvepath", "account_tree"],
+  // wallet items
+  id: ["person.text.rectangle.fill", "id_card"],
+  badge: ["person.crop.rectangle.fill", "badge"],
+  car: ["car.fill", "directions_car"],
+  bike: ["bicycle", "two_wheeler"],
+  globe: ["globe.asia.australia.fill", "public"],
+  vote: ["checkmark.seal.fill", "how_to_vote"],
+  shield: ["checkmark.shield.fill", "verified_user"],
+  health: ["heart.text.square.fill", "health_and_safety"],
+  tag: ["tag.fill", "sell"],
+  medal: ["medal.fill", "workspace_premium"],
+  ticket: ["ticket.fill", "confirmation_number"],
+  receipt: ["receipt.fill", "receipt"],
+  folder: ["folder.fill", "folder"],
+  // categories
+  food: ["fork.knife", "restaurant"],
+  cart: ["cart.fill", "shopping_cart"],
+  fuel: ["fuelpump.fill", "local_gas_station"],
+  travel: ["car.fill", "local_taxi"],
+  bolt: ["bolt.fill", "bolt"],
+  home: ["house.fill", "home"],
+  bag: ["bag.fill", "shopping_bag"],
+  medical: ["cross.case.fill", "medical_services"],
+  school: ["graduationcap.fill", "school"],
+  repeat: ["repeat", "autorenew"],
+  family: ["figure.2.and.child.holdinghands", "family_restroom"],
+  heart: ["hands.and.sparkles.fill", "volunteer_activism"],
+  tax: ["building.columns", "gavel"],
+  other: ["ellipsis.circle.fill", "more_horiz"],
+  salary: ["briefcase.fill", "work"],
+  laptop: ["laptopcomputer", "laptop"],
+  percent: ["percent", "percent"],
+  refund: ["arrow.uturn.left.circle.fill", "currency_exchange"],
+  gift: ["gift.fill", "redeem"],
+} as const;
+
+export type IconName = keyof typeof MAP;
+
+export function Icon({ name, size = 22, color, style }: { name: IconName; size?: number; color: ColorValue; style?: StyleProp<ViewStyle> }) {
+  const [ios, android] = MAP[name] || MAP.other;
+  return <SymbolView name={{ ios: ios as any, android: android as any }} size={size} tintColor={color} style={style} />;
+}
+
+// Category and account-kind icon names used by the money model.
+export const CATEGORY_ICON: Record<string, IconName> = {
+  Food: "food", Groceries: "cart", Fuel: "fuel", Travel: "travel", Bills: "bolt", Rent: "home", Shopping: "bag",
+  Health: "medical", Education: "school", EMI: "bank", Subscriptions: "repeat", Family: "family", Business: "shop",
+  Charity: "heart", "Fees & tax": "tax", Other: "other", Salary: "salary", Sales: "shop", Freelance: "laptop",
+  Interest: "percent", Refund: "refund", Gift: "gift",
+};
+export const KIND_ICON: Record<string, IconName> = {
+  cash: "cash", bank: "bank", wallet: "upi", card: "card", loan: "loan", investment: "invest", gold: "gold",
+  person: "person", business: "shop", other: "box",
+};
+export const CARD_ICON: Record<string, IconName> = {
+  payment: "card", account: "bank", aadhaar: "id", pan: "badge", dl: "car", passport: "globe", voter: "vote",
+  rc: "bike", insurance: "shield", health: "health", loyalty: "tag", membership: "medal", ticket: "ticket",
+  warranty: "receipt", other: "folder",
+};

@@ -1,0 +1,261 @@
+// Money as a khata: every place money sits (cash, bank, UPI, card, loan, gold) and every party you
+// deal with (a person, the shop) is a page. An entry moves money from one page to another:
+//   expense   from a page to a spending category            { from, category }
+//   income    from a source category into a page            { to, category }
+//   transfer  between two pages (deposit, lend, settle up)   { from, to }
+// A party page above zero means they owe you; below zero means you owe them, or you are holding
+// their money (the shop's cash in your pocket). "Mine" is everything you hold minus what belongs
+// to others, minus card and loan dues.
+
+export type Kind = "cash" | "bank" | "wallet" | "card" | "loan" | "investment" | "gold" | "person" | "business" | "other";
+export type Account = {
+  id: string;
+  name: string;
+  kind: Kind;
+  opening?: number;
+  openingDate?: string;
+  color?: string;
+  last4?: string;
+  aliases?: string;
+  holder?: string;
+  archived?: boolean;
+  limit?: number;
+  phone?: string;
+  createdAt?: number;
+};
+export type TxnKind = "expense" | "income" | "transfer";
+export type Txn = {
+  id: string;
+  kind: TxnKind;
+  amount: number;
+  from?: string;
+  to?: string;
+  date: string;
+  time?: string;
+  category?: string;
+  note?: string;
+  source?: "manual" | "voice" | "sms" | "scan" | "ai" | "diary";
+  ref?: string;
+  photoId?: string;
+  createdAt?: number;
+};
+export type CashCount = { id: string; date: string; account: string; denoms: Record<string, number>; counted: number; book: number; createdAt?: number };
+
+export const KINDS: { id: Kind; label: string; icon: string; tint: string; liability?: boolean; party?: boolean; place?: boolean }[] = [
+  { id: "cash", label: "Cash", icon: "Money", tint: "#34C759", place: true },
+  { id: "bank", label: "Bank", icon: "Bank", tint: "#0A84FF", place: true },
+  { id: "wallet", label: "UPI / Wallet", icon: "DeviceMobile", tint: "#5E5CE6", place: true },
+  { id: "card", label: "Credit card", icon: "CreditCard", tint: "#FF9F0A", liability: true, place: true },
+  { id: "loan", label: "Loan / EMI", icon: "Receipt", tint: "#FF453A", liability: true, place: true },
+  { id: "investment", label: "Investment", icon: "TrendUp", tint: "#30B0C7", place: true },
+  { id: "gold", label: "Gold", icon: "Coins", tint: "#D4A72C", place: true },
+  { id: "person", label: "Person", icon: "User", tint: "#BF5AF2", party: true },
+  { id: "business", label: "Business", icon: "Storefront", tint: "#FF6B3D", party: true },
+  { id: "other", label: "Other", icon: "Package", tint: "#8E8E93", place: true },
+];
+export const kindOf = (id?: string) => KINDS.find((k) => k.id === id) || KINDS[KINDS.length - 1];
+export const isParty = (a?: Account) => !!a && kindOf(a.kind).party === true;
+export const isLiquid = (a?: Account) => !!a && (a.kind === "cash" || a.kind === "bank" || a.kind === "wallet");
+
+// [name, icon, tint, keywords]
+export type Cat = [string, string, string, string[]];
+export const EXPENSE_CATEGORIES: Cat[] = [
+  ["Food", "ForkKnife", "#FF9F0A", ["food", "lunch", "dinner", "breakfast", "swiggy", "zomato", "restaurant", "hotel", "tea", "chai", "nasta", "snack", "pizza", "cafe", "khana", "jamvanu"]],
+  ["Groceries", "ShoppingCart", "#34C759", ["grocery", "groceries", "vegetable", "sabji", "shak", "milk", "doodh", "dudh", "kirana", "ration", "blinkit", "zepto", "bigbasket", "dmart"]],
+  ["Fuel", "GasPump", "#FF453A", ["petrol", "diesel", "fuel", "cng", "pump"]],
+  ["Travel", "Car", "#0A84FF", ["uber", "ola", "auto", "rickshaw", "rapido", "bus", "train", "flight", "taxi", "metro", "toll", "fastag", "irctc", "bhadu", "travel"]],
+  ["Bills", "Lightning", "#FFD60A", ["electricity", "light bill", "bijli", "bill", "recharge", "wifi", "internet", "broadband", "jio", "airtel", "dth", "gas", "water", "pani"]],
+  ["Rent", "House", "#AC8E68", ["rent", "bhada", "kiraya", "maintenance"]],
+  ["Shopping", "ShoppingBag", "#FF375F", ["amazon", "flipkart", "myntra", "shopping", "clothes", "kapda", "shoes", "meesho", "ajio"]],
+  ["Health", "FirstAid", "#FF453A", ["medicine", "dawa", "dava", "doctor", "hospital", "pharmacy", "medical", "gym", "health", "test", "lab"]],
+  ["Education", "GraduationCap", "#5E5CE6", ["fees", "fee", "school", "college", "course", "book", "tuition", "class"]],
+  ["EMI", "Bank", "#8E8E93", ["emi", "installment", "kist", "hapto"]],
+  ["Subscriptions", "Repeat", "#BF5AF2", ["netflix", "spotify", "prime", "hotstar", "youtube", "subscription", "icloud", "google one", "chatgpt"]],
+  ["Family", "Users", "#FF6B3D", ["family", "ghar", "home", "ammi", "abbu", "mom", "dad", "gift", "bhet"]],
+  ["Business", "Storefront", "#FF9F0A", ["stock", "maal", "supplier", "business", "purchase", "kharidi", "inventory", "dukan"]],
+  ["Charity", "HandHeart", "#30D158", ["zakat", "sadaqah", "sadka", "donation", "daan", "charity", "masjid", "mandir"]],
+  ["Fees & tax", "Scales", "#8E8E93", ["tax", "gst", "charges", "fine", "penalty", "challan"]],
+  ["Other", "DotsThreeCircle", "#8E8E93", []],
+];
+export const INCOME_CATEGORIES: Cat[] = [
+  ["Salary", "Briefcase", "#34C759", ["salary", "pagar", "tankha", "payroll", "stipend"]],
+  ["Sales", "Storefront", "#30D158", ["sale", "sales", "becha", "bechi", "vechan", "vechyu", "galla", "counter", "order", "client", "invoice"]],
+  ["Freelance", "Laptop", "#0A84FF", ["freelance", "project", "gig", "website"]],
+  ["Interest", "Percent", "#30B0C7", ["interest", "byaj", "vyaj", "dividend", "fd"]],
+  ["Refund", "ArrowCounterClockwise", "#5E5CE6", ["refund", "cashback", "reversal", "return"]],
+  ["Gift", "Gift", "#FF375F", ["gift", "shagun", "eidi", "bhet"]],
+  ["Rent", "House", "#AC8E68", ["rent received", "bhada aavyu", "kiraya mila"]],
+  ["Other", "DotsThreeCircle", "#8E8E93", []],
+];
+export const catOf = (kind: TxnKind, name?: string): Cat =>
+  (kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).find(([n]) => n === name) ||
+  (kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).slice(-1)[0];
+
+// ---------- Dates ----------
+const pad = (n: number) => String(n).padStart(2, "0");
+export const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const today = () => dayKey(new Date());
+export const addDays = (key: string, n: number) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return dayKey(new Date(y, m - 1, d + n));
+};
+export const monthKey = (date?: string) => String(date || "").slice(0, 7);
+export const nowTime = () => {
+  const d = new Date();
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+export const byTime = (a: Txn, b: Txn) =>
+  (b.date || "").localeCompare(a.date || "") || (b.time || "").localeCompare(a.time || "") || (b.createdAt || 0) - (a.createdAt || 0);
+
+// ---------- Balances ----------
+/** Balance of every page. With `upTo`, only entries on or before that day (and openings on or before it). */
+export function balances(accounts: Account[], txns: Txn[], upTo?: string, before?: boolean) {
+  const bal: Record<string, number> = {};
+  const inRange = (d?: string) => !upTo || (before ? (d || "") < upTo : (d || "") <= upTo);
+  for (const a of accounts) bal[a.id] = inRange(a.openingDate) ? Number(a.opening) || 0 : 0;
+  for (const t of txns) {
+    if (!inRange(t.date)) continue;
+    const amt = Number(t.amount) || 0;
+    if ((t.kind === "expense" || t.kind === "transfer") && t.from && t.from in bal) bal[t.from] -= amt;
+    if ((t.kind === "income" || t.kind === "transfer") && t.to && t.to in bal) bal[t.to] += amt;
+  }
+  return bal;
+}
+
+export function totals(accounts: Account[], bal: Record<string, number>) {
+  let inHand = 0; // cash + bank + UPI
+  let other = 0; // investments, gold, other assets
+  let dues = 0; // credit cards and loans owed
+  let owedToMe = 0;
+  let iOwe = 0; // to people and businesses (including their money I hold)
+  for (const a of accounts) {
+    if (a.archived) continue;
+    const v = bal[a.id] || 0;
+    const k = kindOf(a.kind);
+    if (k.party) {
+      if (v > 0) owedToMe += v;
+      else iOwe += -v;
+    } else if (k.liability) {
+      if (v < 0) dues += -v;
+      else inHand += v;
+    } else if (isLiquid(a)) inHand += v;
+    else other += v;
+  }
+  const mine = inHand + other + owedToMe - dues - iOwe;
+  return { inHand, other, dues, owedToMe, iOwe, mine };
+}
+
+/** Of the money in hand, whose is it? Parties with a negative page are people whose money you hold. */
+export function whoseMoney(accounts: Account[], bal: Record<string, number>) {
+  const t = totals(accounts, bal);
+  const others = accounts
+    .filter((a) => !a.archived && isParty(a) && (bal[a.id] || 0) < 0)
+    .map((a) => ({ account: a, amount: -(bal[a.id] || 0) }))
+    .sort((a, b) => b.amount - a.amount);
+  const held = others.reduce((s, o) => s + o.amount, 0);
+  return { inHand: t.inHand, mine: t.inHand - held, others };
+}
+
+// ---------- Day page ----------
+export type DayPage = {
+  date: string;
+  entries: Txn[];
+  income: number;
+  expense: number;
+  moved: number;
+  opening: Record<string, number>;
+  closing: Record<string, number>;
+  /** Places whose balance changed today, with opening and closing. */
+  changed: { account: Account; open: number; close: number }[];
+};
+export function dayPage(accounts: Account[], txns: Txn[], date: string): DayPage {
+  const entries = txns.filter((t) => t.date === date).sort((a, b) => (a.time || "").localeCompare(b.time || "") || (a.createdAt || 0) - (b.createdAt || 0));
+  const opening = balances(accounts, txns, date, true);
+  const closing = balances(accounts, txns, date);
+  let income = 0;
+  let expense = 0;
+  let moved = 0;
+  for (const t of entries) {
+    if (t.kind === "income") income += t.amount;
+    else if (t.kind === "expense") expense += t.amount;
+    else moved += t.amount;
+  }
+  const changed = accounts
+    .filter((a) => !a.archived && (opening[a.id] || 0) !== (closing[a.id] || 0))
+    .map((a) => ({ account: a, open: opening[a.id] || 0, close: closing[a.id] || 0 }));
+  return { date, entries, income, expense, moved, opening, closing, changed };
+}
+
+/** Days that have entries, newest first, for the diary timeline. */
+export function activeDays(txns: Txn[]) {
+  return [...new Set(txns.map((t) => t.date))].sort().reverse();
+}
+
+// ---------- Period summary ----------
+export function periodSummary(txns: Txn[], period: string) {
+  let income = 0;
+  let expense = 0;
+  const byCat: Record<string, number> = {};
+  const byDay: Record<string, number> = {};
+  for (const t of txns) {
+    if (period !== "all" && monthKey(t.date) !== period) continue;
+    if (t.kind === "income") income += t.amount;
+    if (t.kind === "expense") {
+      expense += t.amount;
+      byCat[t.category || "Other"] = (byCat[t.category || "Other"] || 0) + t.amount;
+      byDay[t.date] = (byDay[t.date] || 0) + t.amount;
+    }
+  }
+  return {
+    income,
+    expense,
+    kept: income - expense,
+    byCat: Object.entries(byCat).sort((a, b) => b[1] - a[1]),
+    byDay,
+  };
+}
+
+/** Where money came from and went this month: sources -> places -> spending, netted, no loops. */
+export function flows(accounts: Account[], txns: Txn[], period: string) {
+  const acc = Object.fromEntries(accounts.map((a) => [a.id, a]));
+  const edges = new Map<string, number>();
+  const add = (a: string, b: string, v: number) => {
+    if (a === b || v <= 0) return;
+    edges.set(`${a}>${b}`, (edges.get(`${a}>${b}`) || 0) + v);
+  };
+  for (const t of txns) {
+    if (period !== "all" && monthKey(t.date) !== period) continue;
+    if (t.kind === "income" && t.to && acc[t.to]) add(`in:${t.category || "Other"}`, `acc:${t.to}`, t.amount);
+    if (t.kind === "expense" && t.from && acc[t.from]) add(`acc:${t.from}`, `out:${t.category || "Other"}`, t.amount);
+    if (t.kind === "transfer" && t.from && t.to && acc[t.from] && acc[t.to]) add(`acc:${t.from}`, `acc:${t.to}`, t.amount);
+  }
+  for (const [k, v] of [...edges]) {
+    if (!edges.has(k)) continue;
+    const [a, b] = k.split(">");
+    const back = edges.get(`${b}>${a}`);
+    if (!back) continue;
+    edges.delete(k);
+    edges.delete(`${b}>${a}`);
+    if (v > back) edges.set(k, v - back);
+    else if (back > v) edges.set(`${b}>${a}`, back - v);
+  }
+  return [...edges].map(([k, v]) => {
+    const [a, b] = k.split(">");
+    return { from: a, to: b, value: v };
+  }).sort((x, y) => y.value - x.value);
+}
+
+// ---------- Cash count ----------
+export const DENOMS = [500, 200, 100, 50, 20, 10, 5, 2, 1];
+export const countTotal = (denoms: Record<string, number>) =>
+  DENOMS.reduce((s, d) => s + d * (Number(denoms[String(d)]) || 0), 0);
+
+// ---------- Export ----------
+export function toCsv(accounts: Account[], txns: Txn[]) {
+  const name = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
+  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows: unknown[][] = [["Date", "Time", "Type", "Amount", "From", "To", "Category", "Note", "Source"]];
+  for (const t of [...txns].sort(byTime)) rows.push([t.date, t.time || "", t.kind, t.amount, name[t.from!] || "", name[t.to!] || "", t.category || "", t.note || "", t.source || ""]);
+  return rows.map((r) => r.map(esc).join(",")).join("\n");
+}

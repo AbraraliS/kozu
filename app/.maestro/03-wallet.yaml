@@ -1,0 +1,23 @@
+# Wallet: add a PAN card by hand, see it in the stack, open it, reveal and copy.
+appId: dev.criza.kosh
+---
+- launchApp
+- runFlow: { file: unlock.yaml }
+- tapOn: "Wallet"
+- extendedWaitUntil: { visible: { id: "wallet" }, timeout: 5000 }
+- tapOn: { id: "add-card" }
+- tapOn: { id: "type-pan" }
+- tapOn: { id: "f-number" }
+- inputText: "ABCDE1234F"
+- tapOn: { id: "f-holder" }
+- inputText: "Test Person"
+- hideKeyboard
+- takeScreenshot: shots/07-card-edit
+- tapOn: { id: "card-save" }
+- extendedWaitUntil: { visible: { id: "card-pan-0" }, timeout: 5000 }
+- takeScreenshot: shots/08-wallet
+- tapOn: { id: "card-pan-0" }
+- assertVisible: "ABCDE1234F"
+- tapOn: { id: "copy-number" }
+- assertVisible: "copied"
+- takeScreenshot: shots/09-card-detail

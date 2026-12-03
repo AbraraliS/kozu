@@ -1,0 +1,99 @@
+# Builds the Kosh Android app on GitHub's servers.
+# Every push to main: tests, typecheck, then a signed release APK (download it from the run's Artifacts).
+# A tag like v1.2.0 also publishes the APK as a GitHub Release.
+# Every build is signed with the same key (secrets KOSH_KEYSTORE_B64 + KOSH_STORE_PASSWORD), so each
+# new APK installs over the old one and keeps your data. The versionCode is the run number, so it always goes up.
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/android.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install
+        run: npm ci
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Version
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VERSION="${GITHUB_REF#refs/tags/v}"; fi
+          node -e "
+            const fs=require('fs');const j=require('./app.json');
+            j.expo.version='$VERSION';j.expo.android.versionCode=${{ github.run_number }};
+            fs.writeFileSync('app.json',JSON.stringify(j,null,2));"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Native project
+        run: npx expo prebuild -p android --no-install
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KOSH_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Secret KOSH_KEYSTORE_B64 is missing"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kosh.jks"
+
+      - name: Build release APK
+        working-directory: app/android
+        env:
+          ORG_GRADLE_PROJECT_KOSH_STORE_FILE: ${{ runner.temp }}/kosh.jks
+          ORG_GRADLE_PROJECT_KOSH_STORE_PASSWORD: ${{ secrets.KOSH_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_KOSH_KEY_ALIAS: kosh
+          ORG_GRADLE_PROJECT_KOSH_KEY_PASSWORD: ${{ secrets.KOSH_STORE_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+
+      - name: Check signature
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          cp "$APK" "$GITHUB_WORKSPACE/kosh-$VERSION-${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kosh-${{ env.VERSION }}-${{ github.run_number }}
+          path: kosh-*.apk
+          retention-days: 30
+
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" kosh-*.apk --title "Kosh $VERSION" --notes "Signed Android build. Installs over earlier versions."

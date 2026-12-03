@@ -1,0 +1,93 @@
+// Phone-side capture: document scanner (ML Kit), text reading (ML Kit), QR from a photo, SMS inbox.
+// Everything here runs on the phone.
+import TextRecognition from "@react-native-ml-kit/text-recognition";
+import { scanFromURLAsync } from "expo-camera";
+import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
+import * as ImagePicker from "expo-image-picker";
+import { PermissionsAndroid, Platform } from "react-native";
+import DocumentScanner from "react-native-document-scanner-plugin";
+import { listSms } from "../../modules/kosh-sms";
+import type { Account, Txn } from "./money";
+import { today, isParty } from "./money";
+import { readBankSms, matchAccount } from "./sms";
+import type { Proposal } from "./parse";
+import { useVault } from "./vault";
+import { saveSettings, type Settings } from "./hooks";
+
+/** Camera with edge detection and auto-crop. Returns image uris (front, back...) or [] if cancelled. */
+export async function scanDocuments(max = 2): Promise<string[]> {
+  const r = await DocumentScanner.scanDocument({ maxNumDocuments: max, croppedImageQuality: 92 } as any);
+  return (r?.scannedImages || []) as string[];
+}
+
+export async function pickImage(): Promise<string | null> {
+  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
+  return r.canceled ? null : r.assets[0].uri;
+}
+
+export async function readText(uri: string) {
+  const r = await TextRecognition.recognize(uri);
+  return r.text || "";
+}
+
+export async function readQr(uri: string) {
+  try {
+    const found = await scanFromURLAsync(uri, ["qr", "pdf417", "code128", "ean13", "code39", "aztec", "datamatrix"]);
+    return found[0] ? { value: found[0].data, format: String(found[0].type) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Shrink and re-encode as JPEG, returned as base64 (what the vault stores, encrypted). */
+export async function jpegBase64(uri: string, maxWidth = 1400, quality = 0.82) {
+  const r = await manipulateAsync(uri, [{ resize: { width: maxWidth } }], { compress: quality, format: SaveFormat.JPEG, base64: true });
+  return r.base64!;
+}
+
+// ---------- SMS ----------
+export async function smsPermission(ask = true) {
+  if (Platform.OS !== "android") return false;
+  const has = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS);
+  if (has || !ask) return has;
+  return (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_SMS)) === PermissionsAndroid.RESULTS.GRANTED;
+}
+
+/** Read new bank/UPI SMS since the last check and add them to the inbox for one-tap confirm. */
+export async function checkSms(settings: Settings, accounts: Account[], txns: Txn[]) {
+  if (!settings.smsOn || !(await smsPermission(false))) return 0;
+  const since = settings.smsSince || Date.now() - 3 * 86400_000;
+  const list = await listSms(since, 500);
+  const v = useVault.getState();
+  const seen = new Set(Object.values(v.data.pending).map((p: any) => String(p.smsId)));
+  const refs = new Set(txns.map((t) => t.ref).filter(Boolean));
+  const add: any[] = [];
+  let newest = since;
+  for (const m of list) {
+    newest = Math.max(newest, m.date + 1);
+    if (seen.has(String(m._id))) continue;
+    const s = readBankSms(m.body, m.address);
+    if (!s || (s.ref && refs.has(s.ref))) continue;
+    const acc = matchAccount(s, accounts, m.address);
+    const d = new Date(m.date);
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    const party = accounts.find((a) => isParty(a) && s.party && a.name.toLowerCase() === s.party.toLowerCase());
+    const note = s.party ? titleCase(s.party) : s.method === "atm" ? "ATM" : "";
+    let proposal: Proposal;
+    if (s.method === "atm") proposal = { kind: "transfer", amount: s.amount, from: acc?.id, to: accounts.find((a) => a.kind === "cash")?.id, note: "ATM withdrawal", date, time, confidence: "high", text: m.body };
+    else if (party) proposal = s.direction === "out"
+      ? { kind: "transfer", amount: s.amount, from: acc?.id, to: party.id, note, date, time, confidence: "high", text: m.body }
+      : { kind: "transfer", amount: s.amount, from: party.id, to: acc?.id, note, date, time, confidence: "high", text: m.body };
+    else proposal = s.direction === "out"
+      ? { kind: "expense", amount: s.amount, from: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: m.body }
+      : { kind: "income", amount: s.amount, to: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: m.body };
+    add.push({ source: "sms", proposal, raw: m.body, smsId: String(m._id), at: m.date, ref: s.ref });
+  }
+  if (add.length) await v.putMany("pending", add);
+  await saveSettings({ smsSince: newest });
+  return add.length;
+}
+
+const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+export { today };

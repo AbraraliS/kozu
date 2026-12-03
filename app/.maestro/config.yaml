@@ -1,0 +1,10 @@
+flows:
+  - "0*.yaml"
+executionOrder:
+  continueOnFailure: false
+  flowsOrder:
+    - 01-setup-and-diary
+    - 02-khata-and-count
+    - 03-wallet
+    - 04-notes
+    - 05-lock

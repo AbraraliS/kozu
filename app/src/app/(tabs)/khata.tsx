@@ -1,0 +1,157 @@
+// Khata: every page (places and people) with its balance, and the month at a glance.
+import { router } from "expo-router";
+import { useMemo, useState } from "react";
+import { View } from "react-native";
+import { useBalances } from "../../lib/hooks";
+import { Account, catOf, flows, isParty, kindOf, monthKey, periodSummary, today, totals } from "../../lib/money";
+import { CATEGORY_ICON, Icon, KIND_ICON } from "../../ui/Icon";
+import { Amount, Card, IconButton, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
+import { Fab, Screen } from "../../ui/Screen";
+import { font, radius, space, useTheme } from "../../ui/theme";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+export default function Khata() {
+  const t = useTheme();
+  const { accounts, txns, bal } = useBalances();
+  const [tab, setTab] = useState<"places" | "people" | "month">("places");
+  const tot = totals(accounts, bal);
+  const live = accounts.filter((a) => !a.archived);
+  const places = live.filter((a) => !isParty(a));
+  const people = live.filter(isParty).sort((a, b) => Math.abs(bal[b.id] || 0) - Math.abs(bal[a.id] || 0));
+  return (
+    <Screen testID="khata" title="Khata" right={<IconButton icon="add" label="New page" onPress={() => router.push("/page-edit")} />}
+      fab={<Fab label="Add entry" onPress={() => router.push("/capture")} />}>
+      <Card>
+        <T v="footnote" c="label2">Mine, after dues and others' money</T>
+        <Amount testID="mine" value={tot.mine} v="hero" />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: space.l, rowGap: 14 }}>
+          <Mini label="In hand" value={tot.inHand} />
+          <Mini label="Savings & gold" value={tot.other} />
+          <Mini label="Others owe me" value={tot.owedToMe} c="green" />
+          <Mini label="I owe / hold" value={tot.iOwe} c="red" />
+          {tot.dues ? <Mini label="Card & loan dues" value={tot.dues} c="red" /> : null}
+        </View>
+      </Card>
+      <View style={{ marginTop: space.l }}>
+        <Segmented value={tab} options={[["places", "Places"], ["people", "People"], ["month", "Month"]]} onChange={setTab} />
+      </View>
+      {tab === "places" ? (
+        <Card pad={false} style={{ marginTop: space.m }}>
+          {places.map((a, i) => (
+            <Row key={a.id} testID={`page-${a.name}`} icon={KIND_ICON[a.kind]} tint={a.color || kindOf(a.kind).tint} title={a.name} sub={[kindOf(a.kind).label, a.holder ? `with ${a.holder}` : ""].filter(Boolean).join(" · ")}
+              right={<Amount value={bal[a.id] || 0} c={(bal[a.id] || 0) < 0 ? "red" : "label"} style={{ fontFamily: font.semibold }} />} last={i === places.length - 1} chevron
+              onPress={() => router.push({ pathname: "/page/[id]", params: { id: a.id } })} />
+          ))}
+        </Card>
+      ) : null}
+      {tab === "people" ? (
+        people.length ? (
+          <Card pad={false} style={{ marginTop: space.m }}>
+            {people.map((a, i) => <PersonRow key={a.id} a={a} v={bal[a.id] || 0} last={i === people.length - 1} />)}
+          </Card>
+        ) : (
+          <Card style={{ marginTop: space.m }}><Empty icon="people" title="No people yet" sub="Lend, borrow or hold someone's money, and they get a page here. Try: Rahul ko 500 diye" /></Card>
+        )
+      ) : null}
+      {tab === "month" ? <Month accounts={accounts} txns={txns} /> : null}
+    </Screen>
+  );
+}
+
+function Mini({ label, value, c }: { label: string; value: number; c?: "green" | "red" }) {
+  return (
+    <View style={{ width: "50%" }}>
+      <T v="caption" c="label2">{label}</T>
+      <Amount value={value} v="headline" c={value ? c : undefined} />
+    </View>
+  );
+}
+
+function PersonRow({ a, v, last }: { a: Account; v: number; last: boolean }) {
+  const k = kindOf(a.kind);
+  const sub = v > 0 ? "owes you" : v < 0 ? (a.kind === "business" ? "you hold" : "you owe") : "settled";
+  return (
+    <Row testID={`person-${a.name}`} icon={KIND_ICON[a.kind]} tint={a.color || k.tint} title={a.name} sub={sub}
+      right={<Amount value={Math.abs(v)} c={v > 0 ? "green" : v < 0 ? "red" : "label2"} style={{ fontFamily: font.semibold }} />} last={last} chevron
+      onPress={() => router.push({ pathname: "/page/[id]", params: { id: a.id } })} />
+  );
+}
+
+function Month({ accounts, txns }: { accounts: Account[]; txns: any[] }) {
+  const t = useTheme();
+  const hide = usePrivacy((s) => s.hide);
+  const [m, setM] = useState(monthKey(today()));
+  const sum = useMemo(() => periodSummary(txns, m), [txns, m]);
+  const fl = useMemo(() => flows(accounts, txns, m).slice(0, 12), [accounts, txns, m]);
+  const [y, mo] = m.split("-").map(Number);
+  const shift = (n: number) => {
+    const d = new Date(y, mo - 1 + n, 1);
+    setM(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    haptic.tap();
+  };
+  const max = sum.byCat[0]?.[1] || 1;
+  const name = (key: string) => {
+    const [p, rest] = key.split(/:(.*)/s);
+    if (p === "acc") return accounts.find((a) => a.id === rest)?.name || "?";
+    return rest;
+  };
+  const maxFlow = fl[0]?.value || 1;
+  return (
+    <View>
+      <View style={{ flexDirection: "row", alignItems: "center", marginTop: space.l, gap: 8 }}>
+        <IconButton icon="left" label="Previous month" size={34} onPress={() => shift(-1)} />
+        <T v="headline" style={{ flex: 1, textAlign: "center" }}>{MONTHS[mo - 1]} {y}</T>
+        <IconButton icon="right" label="Next month" size={34} onPress={() => m < monthKey(today()) && shift(1)} tint={m < monthKey(today()) ? t.label : t.label3} />
+      </View>
+      <View style={{ flexDirection: "row", gap: 10, marginTop: space.m }}>
+        {([["In", sum.income, "green"], ["Out", sum.expense, "label"], ["Kept", sum.kept, sum.kept < 0 ? "red" : "label"]] as const).map(([l, v, c]) => (
+          <Card key={l} style={{ flex: 1, padding: 14 }}>
+            <T v="caption" c="label2">{l}</T>
+            <Amount value={v} v="headline" c={c as any} short />
+          </Card>
+        ))}
+      </View>
+      <Section title="Where it went">
+        {sum.byCat.length ? (
+          <Card style={{ gap: 14 }}>
+            {sum.byCat.map(([cat, v]) => {
+              const [, , tint] = catOf("expense", cat);
+              return (
+                <View key={cat} style={{ gap: 6 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Icon name={CATEGORY_ICON[cat] || "other"} size={16} color={tint} />
+                    <T v="sub" style={{ flex: 1 }}>{cat}</T>
+                    <T v="sub" num style={{ fontFamily: font.semibold }}>{hide ? "••••" : rupees(v)}</T>
+                  </View>
+                  <View style={{ height: 6, borderRadius: 3, backgroundColor: t.fill }}>
+                    <View style={{ width: `${(v / max) * 100}%`, height: 6, borderRadius: 3, backgroundColor: tint }} />
+                  </View>
+                </View>
+              );
+            })}
+          </Card>
+        ) : <Card><T v="sub" c="label2" center>No spending this month.</T></Card>}
+      </Section>
+      {fl.length ? (
+        <Section title="How money moved">
+          <Card style={{ gap: 12 }}>
+            {fl.map((f) => (
+              <View key={f.from + f.to} style={{ gap: 6 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <T v="footnote" lines={1} style={{ flexShrink: 1 }}>{name(f.from)}</T>
+                  <Icon name="right" size={12} color={t.label3} />
+                  <T v="footnote" lines={1} style={{ flex: 1 }}>{name(f.to)}</T>
+                  <T v="footnote" num c="label2">{hide ? "••••" : rupees(f.value)}</T>
+                </View>
+                <View style={{ height: 4, borderRadius: 2, backgroundColor: t.fill }}>
+                  <View style={{ width: `${(f.value / maxFlow) * 100}%`, height: 4, borderRadius: 2, backgroundColor: f.from.startsWith("in:") ? t.green : f.to.startsWith("out:") ? t.orange : t.blue }} />
+                </View>
+              </View>
+            ))}
+          </Card>
+        </Section>
+      ) : null}
+    </View>
+  );
+}

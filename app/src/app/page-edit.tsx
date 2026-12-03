@@ -1,0 +1,69 @@
+// New page or edit one: a place (cash, bank, UPI, card...) or a party (person, business).
+import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAccounts, useTxns } from "../lib/hooks";
+import { Account, KINDS, Kind, today } from "../lib/money";
+import { useVault } from "../lib/vault";
+import { Icon, KIND_ICON } from "../ui/Icon";
+import { Button, Field, Press, T, haptic } from "../ui/kit";
+import { toast } from "../ui/toast";
+import { radius, space, useTheme } from "../ui/theme";
+
+export default function PageEdit() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const accounts = useAccounts();
+  const txns = useTxns();
+  const existing = accounts.find((a) => a.id === id);
+  const [d, setD] = useState<Partial<Account>>(existing || { kind: "bank", name: "", opening: 0, openingDate: today() });
+  const [del, setDel] = useState(false);
+  const set = (p: Partial<Account>) => setD((x) => ({ ...x, ...p }));
+  const used = existing ? txns.some((x) => x.from === existing.id || x.to === existing.id) : false;
+  const party = d.kind === "person" || d.kind === "business";
+  const save = async () => {
+    await useVault.getState().put("account", { ...d, name: d.name!.trim(), opening: Number(d.opening) || 0 } as any);
+    haptic.success();
+    toast(existing ? "Saved" : `${d.name} added`);
+    router.back();
+  };
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
+        <T v="title" style={{ marginBottom: space.l }}>{existing ? "Edit page" : "New page"}</T>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: space.l }}>
+          {KINDS.map((k) => (
+            <Press key={k.id} onPress={() => { haptic.tap(); set({ kind: k.id as Kind }); }}
+              style={{ width: "31.5%", paddingVertical: 14, borderRadius: radius.m, alignItems: "center", gap: 6, backgroundColor: d.kind === k.id ? k.tint + "26" : t.surface, borderWidth: 1.5, borderColor: d.kind === k.id ? k.tint : "transparent" }}>
+              <Icon name={KIND_ICON[k.id]} size={22} color={k.tint} />
+              <T v="caption" c={d.kind === k.id ? "label" : "label2"}>{k.label}</T>
+            </Press>
+          ))}
+        </View>
+        <Field testID="page-name" label="Name" placeholder={party ? "Rahul" : "SBI savings"} value={d.name} onChangeText={(s) => set({ name: s })} autoFocus={!existing} />
+        <Field label={party ? "Starting balance (+ they owe you, − you owe them)" : d.kind === "card" || d.kind === "loan" ? "Amount owed now (as a minus)" : "Balance now"} keyboardType="numbers-and-punctuation" placeholder="0"
+          value={d.opening ? String(d.opening) : ""} onChangeText={(s) => set({ opening: Number(s.replace(/[^\d.-]/g, "")) || 0 })} />
+        {!party ? <Field label="Card or account ending (matches bank messages)" placeholder="4521" keyboardType="number-pad" maxLength={4} value={d.last4 || ""} onChangeText={(s) => set({ last4: s.replace(/\D/g, "") })} /> : null}
+        <Field label="Other names (comma separated, for speaking and typing)" placeholder={party ? "rahul bhai, rahulbhai" : "state bank, sbi"} value={d.aliases || ""} onChangeText={(s) => set({ aliases: s })} autoCapitalize="none" />
+        {!party ? <Field label="Held by (optional)" placeholder="Me, Ammi, shop counter" value={d.holder || ""} onChangeText={(s) => set({ holder: s })} /> : <Field label="Phone (optional)" keyboardType="phone-pad" value={d.phone || ""} onChangeText={(s) => set({ phone: s })} />}
+        {existing ? (
+          <View style={{ flexDirection: "row", gap: 10, marginTop: space.m }}>
+            <Button title={d.archived ? "Unhide" : "Hide page"} kind="secondary" small onPress={() => set({ archived: !d.archived })} />
+            {!used ? (
+              <Button title={del ? "Tap again to delete" : "Delete"} kind="danger" small onPress={async () => {
+                if (!del) return setDel(true);
+                await useVault.getState().remove("account", existing.id);
+                router.dismissTo("/khata");
+              }} />
+            ) : null}
+          </View>
+        ) : null}
+      </ScrollView>
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.l, paddingBottom: insets.bottom + space.l, backgroundColor: t.bg }}>
+        <Button testID="page-save" title={existing ? "Save" : "Add page"} disabled={!d.name?.trim()} onPress={save} />
+      </View>
+    </View>
+  );
+}
