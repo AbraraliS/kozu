@@ -12,7 +12,7 @@
     "run_worker_first": ["/api/*"]
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "kosh", "database_id": "REPLACE_WITH_D1_ID" }
+    { "binding": "DB", "database_name": "kosh", "database_id": "7af831bb-99e2-45ad-96f8-b055b1c52871" }
   ],
   "observability": { "enabled": true }
 }
