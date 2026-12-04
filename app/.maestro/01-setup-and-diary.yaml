@@ -1,5 +1,5 @@
 # Fresh install: create the vault, save the recovery code, write a day in plain words,
-# check Kosh split it into entries and the cash in hand is right.
+# check Kozu split it into entries and the cash in hand is right.
 appId: dev.criza.kosh
 ---
 - clearState

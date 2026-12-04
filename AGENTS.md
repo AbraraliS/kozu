@@ -1,8 +1,8 @@
-# Kosh: agent context
+# Kozu: agent context
 
 The owner's personal Android app: a money diary (day page + khata pages for places and people), an
 encrypted wallet for cards and IDs, and notes, with free AI on the owner's own server. Planned to go
-open source (MIT) and later to work with Crizo.
+open source (Apache-2.0; the name and logo stay the owner's) and later to work with Crizo.
 
 - `app/`: Expo SDK 58 / React Native 0.88 (New Architecture), expo-router (routes in `app/src/app`),
   swipeable home tabs (react-native-tab-view + pager-view, `src/app/index.tsx`, screens in
@@ -36,9 +36,9 @@ open source (MIT) and later to work with Crizo.
   same bytes as @noble, makes unlock fast), `kosh-nfc` (tap a contactless bank card: number, expiry, network via
   EMV-NFC-Paycard-Enrollment, Apache-2.0).
 - Security: leaving the app locks the vault at once (key wiped); wrap pickers, scanners and share sheets that
-  Kosh opens in `away()` (lib/vault). Deletes go to the recycle bin (`bin` records, 30 days); secrets keep
+  Kozu opens in `away()` (lib/vault). Deletes go to the recycle bin (`bin` records, 30 days); secrets keep
   their old values (`withHistory`, lib/bin). Password items never reach the AI (`isSecretType`).
-- The AI feature is called "Kosh AI" on screen.
+- The AI feature is called "Kozu AI" on screen.
 - E2E: `maestro test .maestro` on the `kosh` emulator. Run before every release.
 
 ## Workspace

@@ -1,4 +1,4 @@
-// Kosh AI: a full chat with your own AI, like ChatGPT but private.
+// Kozu AI: a full chat with your own AI, like ChatGPT but private.
 // - Chats are saved (encrypted, in the vault) with a history drawer: search, pin, delete, start new.
 // - "My data" on: the AI sees a money/notes summary (lib/context.ts; card and ID numbers never go in).
 //   Off: a plain assistant for anything.
@@ -45,7 +45,7 @@ const STARTERS: { icon: IconName; q: string; data: boolean }[] = [
 ];
 
 const DATA_SYSTEM = ASK_SYSTEM;
-const FREE_SYSTEM = "You are Kosh, a helpful, friendly assistant on the owner's phone. Answer in the language the owner writes in. Be clear and short unless asked for detail. Use Markdown for lists and headings when it helps.";
+const FREE_SYSTEM = "You are Kozu, a helpful, friendly assistant on the owner's phone. Answer in the language the owner writes in. Be clear and short unless asked for detail. Use Markdown for lists and headings when it helps.";
 
 export default function Ask() {
   const t = useTheme();
@@ -98,7 +98,7 @@ export default function Ask() {
   useSpeechRecognitionEvent("error", () => setListening(false));
   const listen = async () => {
     const p = await away(() => ExpoSpeechRecognitionModule.requestPermissionsAsync());
-    if (!p.granted) return toast("Microphone is off for Kosh.", { error: true });
+    if (!p.granted) return toast("Microphone is off for Kozu.", { error: true });
     haptic.medium();
     setListening(true);
     ExpoSpeechRecognitionModule.start({ lang: settings.voiceLang || "en-IN", interimResults: true, addsPunctuation: true });
@@ -181,7 +181,7 @@ export default function Ask() {
 
   useEffect(() => { if (msgs.length) setTimeout(() => list.current?.scrollToEnd({ animated: true }), 60); }, [msgs.length, busy]);
 
-  const title = chatId ? chats[chatId]?.title || "Kosh AI" : "Kosh AI";
+  const title = chatId ? chats[chatId]?.title || "Kozu AI" : "Kozu AI";
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -196,7 +196,7 @@ export default function Ask() {
       {!ai ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl, paddingBottom: insets.bottom + 80 }}>
           <Logo size={72} animate />
-          <Empty title="Kosh AI" sub="Your own private AI. Connect your server once. Your questions never leave it." action="Connect Kosh AI"
+          <Empty title="Kozu AI" sub="Your own private AI. Connect your server once. Your questions never leave it." action="Connect Kozu AI"
             onAction={() => router.replace({ pathname: "/settings", params: { section: "ai" } })} />
         </View>
       ) : (
@@ -271,7 +271,7 @@ export default function Ask() {
             </View>
             <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, borderRadius: 26, backgroundColor: t.surface, padding: 5, borderWidth: 0.5, borderColor: t.sep, boxShadow: t.dark ? "none" : "0 4px 16px rgba(0,0,0,0.06)" }}>
               <IconButton testID="ask-photo" icon="photo" label="Attach a photo" size={40} onPress={async () => { const u = await pickImage(); if (u) setPhoto(await jpegBase64(u, 1024, 0.7)); }} />
-              <TextInput testID="ask-input" value={text} onChangeText={setText} placeholder={listening ? "Listening…" : "Message Kosh"} placeholderTextColor={t.label3} multiline
+              <TextInput testID="ask-input" value={text} onChangeText={setText} placeholder={listening ? "Listening…" : "Message Kozu"} placeholderTextColor={t.label3} multiline
                 style={{ flex: 1, maxHeight: 140, minHeight: 40, paddingHorizontal: 6, paddingTop: 9, paddingBottom: 9, color: t.label, fontFamily: font.regular, fontSize: 17 }} />
               {busy ? (
                 <IconButton icon="stop" label="Stop" size={40} bg={t.label} tint={t.bg} onPress={() => abort.current?.abort()} />
@@ -376,11 +376,11 @@ function History({ chats, current, onClose, onOpen, onNew }: { chats: Record<str
   );
 }
 
-/** Kosh AI is thinking: three gold dots in a soft wave (opacity and a small lift only). */
+/** Kozu AI is thinking: three gold dots in a soft wave (opacity and a small lift only). */
 function Typing() {
   const t = useTheme();
   return (
-    <View accessibilityRole="progressbar" accessibilityLabel="Kosh AI is thinking" style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 26 }}>
+    <View accessibilityRole="progressbar" accessibilityLabel="Kozu AI is thinking" style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 26 }}>
       {[0, 1, 2].map((i) => <Dot key={i} delay={i * 140} color={t.accent} />)}
     </View>
   );

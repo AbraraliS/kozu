@@ -1,5 +1,5 @@
-// The Kosh mark: a gold tile with a K that holds a coin (kosh = treasury).
-// `animate` draws it once (stem, arms, coin drop, shine); `loading` keeps the coin breathing and the
+// The Kozu mark: a gold tile, one flowing Z stroke and the coin it starts from (money moving).
+// `animate` draws it once (the Z in one stroke, coin drop, shine); `loading` keeps the coin breathing and the
 // shine passing, and doubles as the app's spinner. Reduced motion shows the finished mark.
 import { useEffect } from "react";
 import { View } from "react-native";
@@ -14,8 +14,9 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const STEM = 48; // M34 26 V74
-const ARMS = 69; // M64 24 L42 50 L64 76
+const Z = "M48 32 H75 L39 68 H75";
+const ZLEN = 114; // 27 + 50.9 + 36
+const COIN_R = 6.5;
 const INK = "#1A1407";
 
 export const LOGO_GOLD = ["#F6DFA0", "#C9972F", "#8A6114"] as const;
@@ -23,9 +24,8 @@ export const LOGO_GOLD = ["#F6DFA0", "#C9972F", "#8A6114"] as const;
 export function Logo({ size = 72, animate = false, loading = false, shadow = true }: { size?: number; animate?: boolean; loading?: boolean; shadow?: boolean }) {
   const reduced = useReducedMotion();
   const play = (animate || loading) && !reduced;
-  const stem = useSharedValue(play ? STEM : 0);
-  const arms = useSharedValue(play ? ARMS : 0);
-  const coin = useSharedValue(play ? 0 : 7);
+  const zed = useSharedValue(play ? ZLEN : 0);
+  const coin = useSharedValue(play ? 0 : COIN_R);
   const shine = useSharedValue(-60);
   const tile = useSharedValue(play ? 0 : 1);
 
@@ -33,11 +33,10 @@ export function Logo({ size = 72, animate = false, loading = false, shadow = tru
     if (!play) return;
     const rm = ReduceMotion.System;
     tile.set(withTiming(1, { duration: 260, easing: EASE_OUT, reduceMotion: rm }));
-    stem.set(withDelay(80, withTiming(0, { duration: 320, easing: EASE_OUT, reduceMotion: rm })));
-    arms.set(withDelay(240, withTiming(0, { duration: 380, easing: EASE_OUT, reduceMotion: rm })));
-    const drop = withDelay(520, withSpring(7, { duration: 420, dampingRatio: 0.55, reduceMotion: rm }));
+    zed.set(withDelay(80, withTiming(0, { duration: 560, easing: Easing.bezier(0.65, 0, 0.35, 1), reduceMotion: rm })));
+    const drop = withDelay(520, withSpring(COIN_R, { duration: 420, dampingRatio: 0.55, reduceMotion: rm }));
     coin.set(loading
-      ? withSequence(drop, withRepeat(withSequence(withTiming(5.2, { duration: 520, easing: EASE_OUT }), withTiming(7, { duration: 520, easing: EASE_OUT })), -1))
+      ? withSequence(drop, withRepeat(withSequence(withTiming(4.8, { duration: 520, easing: EASE_OUT }), withTiming(COIN_R, { duration: 520, easing: EASE_OUT })), -1))
       : drop);
     const pass = withTiming(160, { duration: 900, easing: Easing.bezier(0.77, 0, 0.175, 1), reduceMotion: rm });
     shine.set(loading
@@ -45,8 +44,7 @@ export function Logo({ size = 72, animate = false, loading = false, shadow = tru
       : withDelay(700, pass));
   }, [play, loading]);
 
-  const stemProps = useAnimatedProps(() => ({ strokeDashoffset: stem.get() }));
-  const armProps = useAnimatedProps(() => ({ strokeDashoffset: arms.get() }));
+  const zProps = useAnimatedProps(() => ({ strokeDashoffset: zed.get() }));
   const coinProps = useAnimatedProps(() => ({ r: coin.get() }));
   const shineProps = useAnimatedProps(() => ({ x: shine.get() }));
   const tileStyle = useAnimatedStyle(() => ({ opacity: tile.get(), transform: [{ scale: 0.92 + tile.get() * 0.08 }] }));
@@ -54,7 +52,7 @@ export function Logo({ size = 72, animate = false, loading = false, shadow = tru
 
   return (
     <Animated.View style={[{ width: size, height: size, borderRadius: size * 0.28 }, shadow ? { boxShadow: `0 ${Math.round(size * 0.06)}px ${Math.round(size * 0.18)}px rgba(0,0,0,0.18)` } : null, tileStyle]}
-      accessibilityRole={loading ? "progressbar" : "image"} accessibilityLabel={loading ? "Loading" : "Kosh"}>
+      accessibilityRole={loading ? "progressbar" : "image"} accessibilityLabel={loading ? "Loading" : "Kozu"}>
       <Svg width={size} height={size} viewBox="0 0 100 100">
         <Defs>
           <LinearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
@@ -71,9 +69,8 @@ export function Logo({ size = 72, animate = false, loading = false, shadow = tru
         </Defs>
         <Rect width="100" height="100" rx="28" fill={`url(#${id}g)`} />
         <AnimatedRect animatedProps={shineProps} y="-20" width="34" height="140" fill={`url(#${id}s)`} clipPath={`url(#${id}c)`} transform="rotate(20 50 50)" />
-        <AnimatedPath animatedProps={stemProps} d="M34 26 V74" stroke={INK} strokeWidth={10} strokeLinecap="round" strokeDasharray={STEM} fill="none" />
-        <AnimatedPath animatedProps={armProps} d="M64 24 L42 50 L64 76" stroke={INK} strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={ARMS} fill="none" />
-        <AnimatedCircle animatedProps={coinProps} cx="65" cy="50" fill={INK} />
+        <AnimatedPath animatedProps={zProps} d={Z} stroke={INK} strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={ZLEN} fill="none" />
+        <AnimatedCircle animatedProps={coinProps} cx="30" cy="32" fill={INK} />
       </Svg>
     </Animated.View>
   );

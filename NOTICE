@@ -1,0 +1,13 @@
+Kozu
+Copyright 2026 AbrarAli S.
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+"Kozu", the Kozu logo and the Kozu app icon are names and marks of AbrarAli S. The Apache License does
+not grant permission to use them (section 6). A modified version must use a different name and icon
+and must not suggest that it is the original Kozu or endorsed by its author.
+
+This product includes software developed by others under their own licences; see
+THIRD-PARTY-LICENSES.md. In particular:
+
+- EMV-NFC-Paycard-Enrollment, Copyright Millau Julien (devnied), Apache License 2.0.

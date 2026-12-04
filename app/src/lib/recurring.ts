@@ -1,4 +1,4 @@
-// Repeating entries (rent, EMI, SIP, salary). Kosh never books them silently: due ones wait on the
+// Repeating entries (rent, EMI, SIP, salary). Kozu never books them silently: due ones wait on the
 // Today page for one tap, so the book only holds money that really moved.
 import { dayKey, type TxnKind } from "./money";
 

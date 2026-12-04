@@ -4,7 +4,7 @@
   "private": true,
   "description": "Kosh: private money diary, encrypted wallet and notes for Android (app/) with an encrypted sync server on Cloudflare Workers (worker/).",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

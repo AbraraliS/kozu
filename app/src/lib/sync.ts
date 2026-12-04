@@ -1,5 +1,5 @@
-// End-to-end encrypted sync with your own Kosh server (Cloudflare Worker + D1, see ../../worker).
-// Only ciphertext leaves the phone. Same protocol as the first version of Kosh.
+// End-to-end encrypted sync with your own Kozu server (Cloudflare Worker + D1, see ../../worker).
+// Only ciphertext leaves the phone. Same protocol as the first version of Kozu.
 import * as C from "./crypto";
 import { getStore, keyInfo, onChange, syncTokenB64, useVault, KeyInfo } from "./vault";
 

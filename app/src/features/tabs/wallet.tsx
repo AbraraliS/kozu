@@ -26,9 +26,6 @@ export default function Wallet() {
     <Screen testID="wallet" title="Wallet">
       {cards.length ? (
         <>
-          <Card pad={false} style={{ marginBottom: space.m }}>
-            <Row tile testID="open-passwords" icon="lock" tint="#3E6AE1" title="Passwords" sub="Logins, PINs and keys, grouped by bank or site" chevron last onPress={() => router.push("/passwords")} />
-          </Card>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8, marginBottom: space.l }}>
             {GROUPS.map(([k, l]) => <Chip key={k} label={l} active={group === k} onPress={() => setGroup(k)} />)}
           </ScrollView>
@@ -70,7 +67,7 @@ export default function Wallet() {
               );
             })}
           </Press>
-          <Empty title="Your wallet is empty" sub="Scan a bank card, Aadhaar, PAN, licence or any pass. Kosh reads it and fills the details." action="Scan a card" onAction={() => router.push("/card-new")} />
+          <Empty title="Your wallet is empty" sub="Scan a bank card, Aadhaar, PAN, licence or any pass. Kozu reads it and fills the details." action="Scan a card" onAction={() => router.push("/card-new")} />
         </View>
       )}
     </Screen>

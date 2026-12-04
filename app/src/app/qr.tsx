@@ -22,7 +22,7 @@ export default function Qr() {
   if (!perm.granted)
     return (
       <View style={{ flex: 1, backgroundColor: "#000", alignItems: "center", justifyContent: "center", padding: 32, gap: 16 }}>
-        <T v="headline" style={{ color: "#fff" }} center>Kosh needs the camera to read codes.</T>
+        <T v="headline" style={{ color: "#fff" }} center>Kozu needs the camera to read codes.</T>
         <Button title="Allow camera" onPress={ask} />
         <Button title="Cancel" kind="plain" onPress={() => router.back()} />
       </View>

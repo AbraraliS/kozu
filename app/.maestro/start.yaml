@@ -1,4 +1,4 @@
-# Launch Kosh. On a development build the launcher appears first: connect it to Metro on this PC
+# Launch Kozu. On a development build the launcher appears first: connect it to Metro on this PC
 # (adb reverse tcp:8081 tcp:8081) and close the dev menu it opens once. Release builds skip all of this.
 appId: dev.criza.kosh
 ---

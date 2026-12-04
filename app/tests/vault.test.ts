@@ -27,7 +27,7 @@ describe("crypto", () => {
     expect(C.unwrapWithRecovery(record, code.toLowerCase().replace(/-/g, " "))).toEqual(k);
   });
 
-  it("opens data made by the first (web) Kosh (frozen fixture)", async () => {
+  it("opens data made by the first (web) Kozu (frozen fixture)", async () => {
     const raw = C.fromB64(fx.keyB64);
     expect(C.decryptJson(raw, fx.record.id, fx.record.blob)).toEqual(fx.record.value);
     expect(await C.unwrapWithPassword(fx.password.record as C.PasswordRecord, fx.password.password)).toEqual(raw);

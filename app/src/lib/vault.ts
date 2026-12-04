@@ -313,7 +313,7 @@ async function seedDefaults() {
 export type { Row };
 
 // Leaving the app locks the vault at once (key wiped from memory), like Bitwarden's "Immediately" and KeePassDX.
-// Screens Kosh itself opens (file picker, document scanner, share sheet, permission prompts) are not "leaving":
+// Screens Kozu itself opens (file picker, document scanner, share sheet, permission prompts) are not "leaving":
 // wrap them in away() so the vault is still open when they return.
 let awayUntil = 0;
 export const awayAllowed = () => Date.now() < awayUntil;

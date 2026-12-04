@@ -1,34 +1,74 @@
 # Third-party licences
 
-Libraries shipped in Kosh, with the licence each one uses. Full texts are in each package under `node_modules`.
+Kosh itself is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`). It is built on the
+open-source libraries below, each under its own licence; full texts are in each package under
+`app/node_modules` or in the library's own repository.
+
+## JavaScript libraries (app)
 
 | Package | Version | Licence |
 | --- | --- | --- |
-| @fontsource-variable/inter | 5.3.0 | OFL-1.1 |
-| @mlc-ai/web-llm | 0.2.89 | Apache-2.0 |
-| @tiptap/extension-placeholder | 3.35.1 | MIT |
-| @tiptap/extension-task-item | 3.35.1 | MIT |
-| @tiptap/extension-task-list | 3.35.1 | MIT |
-| @tiptap/pm | 3.35.1 | MIT |
-| @tiptap/react | 3.35.1 | MIT |
-| @tiptap/starter-kit | 3.35.1 | MIT |
-| barcode-detector | 3.2.5 | MIT |
-| dexie | 4.4.7 | Apache-2.0 |
-| fuse.js | 7.5.0 | Apache-2.0 |
-| hash-wasm | 4.13.0 | MIT |
-| hono | 4.13.23 | MIT |
-| jsbarcode | 3.12.3 | MIT |
-| konsta | 5.6.0 | MIT |
-| lucide-react | 1.87.0 | ISC |
-| motion | 14.14.0 | MIT |
-| react | 18.3.1 | MIT |
-| react-dom | 18.3.1 | MIT |
-| recharts | 3.11.3 | MIT |
-| sonner | 2.0.8 | MIT |
-| uqr | 0.1.3 | MIT |
+| @expo-google-fonts/inter | 0.4.2 | MIT AND OFL-1.1 |
+| @noble/ciphers | 2.4.0 | MIT |
+| @noble/hashes | 2.4.0 | MIT |
+| @react-native-ml-kit/text-recognition | 2.0.0 | MIT |
+| bwip-js | 4.11.4 | MIT |
+| expo | 58.1.1 | MIT |
+| expo-blur | 58.0.6 | MIT |
+| expo-build-properties | 58.0.12 | MIT |
+| expo-camera | 58.0.14 | MIT |
+| expo-clipboard | 58.0.4 | MIT |
+| expo-constants | 58.0.16 | MIT |
+| expo-crypto | 58.0.9 | MIT |
+| expo-dev-client | 58.0.22 | MIT |
+| expo-document-picker | 58.0.5 | MIT |
+| expo-file-system | 58.0.16 | MIT |
+| expo-font | 58.0.12 | MIT |
+| expo-haptics | 58.0.8 | MIT |
+| expo-image | 58.0.19 | MIT |
+| expo-image-manipulator | 58.0.16 | MIT |
+| expo-image-picker | 58.0.10 | MIT |
+| expo-linear-gradient | 58.0.4 | MIT |
+| expo-linking | 58.0.17 | MIT |
+| expo-local-authentication | 58.0.3 | MIT |
+| expo-notifications | 58.1.11 | MIT |
+| expo-print | 58.0.9 | MIT |
+| expo-router | 58.0.34 | MIT |
+| expo-screen-capture | 58.0.6 | MIT |
+| expo-secure-store | 58.0.3 | MIT |
+| expo-sharing | 58.0.24 | MIT |
+| expo-speech-recognition | 58.1.2 | MIT |
+| expo-splash-screen | 58.0.15 | MIT |
+| expo-sqlite | 58.0.18 | MIT |
+| expo-status-bar | 58.0.5 | MIT |
+| expo-system-ui | 58.0.7 | MIT |
+| mrz | 5.0.2 | MIT |
+| pako | 3.0.3 | (MIT AND Zlib) |
+| phosphor-react-native | 3.0.6 | MIT |
+| react | 19.3.0 | MIT |
+| react-native | 0.88.1 | MIT |
+| react-native-document-scanner-plugin | 2.0.4 | MIT |
+| react-native-gesture-handler | 3.3.0 | MIT |
+| react-native-keyboard-controller | 1.22.7 | MIT |
+| react-native-pager-view | 9.0.7 | MIT |
+| react-native-reanimated | 4.7.1 | MIT |
+| react-native-safe-area-context | 5.11.1 | MIT |
+| react-native-screens | 4.30.1 | MIT |
+| react-native-svg | 15.16.0 | MIT |
+| react-native-tab-view | 4.3.5 | MIT |
+| react-native-worklets | 0.13.0 | MIT |
 | zustand | 5.1.0 | MIT |
-| zxing-wasm (bundled) | 3.1.8 | MIT |
-| @tiptap/core (bundled) | 3.35.1 | MIT |
-| prosemirror-model (bundled) | 1.25.13 | MIT |
 
-On-device AI models are downloaded at the user's request from Hugging Face (MLC builds); each model keeps its own licence (Qwen 2.5: Apache-2.0, Gemma 4: Apache-2.0, Llama 3.2: Llama 3.2 Community License).
+## Native Android libraries
+
+| Library | Licence | Used for |
+| --- | --- | --- |
+| EMV-NFC-Paycard-Enrollment (com.github.devnied.emvnfccard) | Apache-2.0 | Reading a contactless bank card by NFC |
+| Bouncy Castle (org.bouncycastle:bcprov-jdk18on) | MIT-style (Bouncy Castle Licence) | Argon2id key derivation |
+| Inter typeface (@expo-google-fonts/inter) | SIL Open Font License 1.1 | App font |
+| Phosphor Icons (phosphor-react-native) | MIT | Icons |
+
+## Closed-source components
+
+Kosh uses Google ML Kit (text recognition, document scanner) through Google Play services. These are
+free to use under Google's terms but are not open source.

@@ -120,7 +120,7 @@ function useAutoLock(minutes: number) {
     if (__DEV__ && process.env.EXPO_PUBLIC_DEV_PASSWORD) return; // emulator testing: stay open
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "background") {
-        if (awayAllowed()) return; // a picker or share sheet Kosh opened
+        if (awayAllowed()) return; // a picker or share sheet Kozu opened
         // "At once": wipe the key now, so nothing readable stays in memory while the app is away.
         if (minutes === 0) useVault.getState().lock();
         else left.current = Date.now();

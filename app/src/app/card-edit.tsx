@@ -151,7 +151,7 @@ export default function CardEdit() {
             {f.key === "number" && c.cardType === "payment" && network(c.number) ? <T v="footnote" c="label2" style={{ marginTop: -6, marginBottom: 10, marginLeft: 4 }}>{network(c.number)}</T> : null}
           </View>
         ))}
-        <GroupPick value={(c as any).group || ""} guess={groupLabel(groupKey(c as any), [])} onChange={(g) => set("group", g)} />
+        <GroupPick value={(c as any).group || ""} guess={groupKey(c as any) === "other" ? "" : groupLabel(groupKey(c as any), [])} onChange={(g) => set("group", g)} />
         <Extras value={((c as any).extra || []) as Extra[]} onChange={(x) => set("extra", x)} />
         {lk ? (
           <View style={{ marginTop: space.s, marginBottom: space.l, borderRadius: radius.l, backgroundColor: t.surface, padding: space.l, gap: space.m }}>
@@ -271,14 +271,17 @@ function Strength({ pw }: { pw: string }) {
 function GroupPick({ value, guess, onChange }: { value: string; guess: string; onChange: (g: string) => void }) {
   const cards = useCards();
   const [typing, setTyping] = useState(false);
-  const names = [...new Set(cards.map((c) => groupLabel(groupOf(c as any), cards as any)).filter((g) => g !== "Other"))].sort();
+  const names = [...new Set(cards.filter((c) => groupOf(c as any)).map((c) => groupLabel(groupOf(c as any), cards as any)))].sort();
   const current = value || "";
+  // The bank or site name is only offered as a chip; nothing joins a group until it is tapped.
+  const offer = guess && !names.some((g) => g.toLowerCase() === guess.toLowerCase()) ? guess : "";
   return (
     <View style={{ marginTop: space.s, marginBottom: space.m }}>
       <T v="headline" style={{ marginLeft: 4, marginBottom: 4 }}>Group</T>
-      <T v="footnote" c="label2" style={{ marginLeft: 4, marginBottom: 8 }}>{current ? `In ${current}` : guess !== "Other" ? `Goes with ${guess} unless you pick another` : "Keeps things of one bank or site together"}</T>
+      <T v="footnote" c="label2" style={{ marginLeft: 4, marginBottom: 8 }}>{current ? `In ${current}` : "Optional. Keeps one bank's or site's things together"}</T>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
         {names.map((g) => <Chip key={g} label={g} active={current.toLowerCase() === g.toLowerCase()} onPress={() => onChange(current.toLowerCase() === g.toLowerCase() ? "" : g)} />)}
+        {offer && !current ? <Chip testID="group-offer" icon="add" label={offer} onPress={() => onChange(offer)} /> : null}
         <Chip testID="group-new" icon="add" label="New group" active={typing} onPress={() => setTyping((x) => !x)} />
       </ScrollView>
       {typing ? <Field testID="group-name" label="Group name" placeholder="SBI, Office, Family..." value={current} onChangeText={onChange} autoFocus style={{ marginTop: 10 }} /> : null}

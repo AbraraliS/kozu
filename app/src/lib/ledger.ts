@@ -90,5 +90,5 @@ th{background:#f4efe3;font-weight:600}.n{text-align:right;font-variant-numeric:t
 <table><thead><tr><th>Date</th><th>Particulars</th><th class=n>Dr</th><th class=n>Cr</th><th class=n>Balance</th></tr></thead><tbody>
 <tr class=bf><td></td><td>Balance b/f</td><td></td><td></td><td class=n>${bal(l.opening)}</td></tr>${rows}</tbody>
 <tfoot><tr><td></td><td>Total</td><td class=n>${fmt(l.dr)}</td><td class=n>${fmt(l.cr)}</td><td class=n>${bal(l.closing)}</td></tr></tfoot></table>
-<p><small>Balance c/f ${bal(l.closing)} · Made with Kosh on ${esc(made)}</small></p></body></html>`;
+<p><small>Balance c/f ${bal(l.closing)} · Made with Kozu on ${esc(made)}</small></p></body></html>`;
 }

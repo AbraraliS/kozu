@@ -1,4 +1,4 @@
-// Kosh UI kit: the few building blocks every screen is made of.
+// Kozu UI kit: the few building blocks every screen is made of.
 import * as Haptics from "expo-haptics";
 import { ReactNode, createContext, forwardRef, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, PressableProps, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle, type TextInputInstance, type ViewInstance } from "react-native";

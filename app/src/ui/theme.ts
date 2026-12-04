@@ -1,4 +1,4 @@
-// Kosh design tokens. Semantic colours that follow the system light/dark setting, one accent
+// Kozu design tokens. Semantic colours that follow the system light/dark setting, one accent
 // (treasury gold), money colours, a type scale on Inter with tabular figures, and the spacing grid.
 import { useColorScheme } from "react-native";
 

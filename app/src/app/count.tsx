@@ -1,4 +1,4 @@
-// Close the day: count the notes in the cash box; Kosh shows the book balance and the difference,
+// Close the day: count the notes in the cash box; Kozu shows the book balance and the difference,
 // and can book the difference so the book matches the drawer.
 import { router } from "expo-router";
 import { useMemo, useState } from "react";

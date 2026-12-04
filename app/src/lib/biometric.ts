@@ -9,7 +9,7 @@ import { getVaultKey } from "./vault";
 const KEY = "kosh.vaultkey.v1";
 const OPTS: SecureStore.SecureStoreOptions = {
   requireAuthentication: true,
-  authenticationPrompt: "Unlock Kosh",
+  authenticationPrompt: "Unlock Kozu",
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
 

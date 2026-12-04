@@ -1,4 +1,4 @@
-// Review what Kosh understood before it goes in the book. Tap an entry to fix it; one button adds all.
+// Review what Kozu understood before it goes in the book. Tap an entry to fix it; one button adds all.
 import { router } from "expo-router";
 import { useState } from "react";
 import { ScrollView, TextInput, View, Pressable } from "react-native";

@@ -277,7 +277,7 @@ export default function NoteEditor() {
             ) : panel === "ai" ? (
               <View testID="ai-tools" style={{ gap: 10 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <T v="headline" style={{ flex: 1 }}>Kosh AI</T>
+                  <T v="headline" style={{ flex: 1 }}>Kozu AI</T>
                   <Chip label="Note" active={scope === "note"} onPress={() => setScope("note")} />
                   <Chip testID="ai-line" label="Line" active={scope === "line"} onPress={() => setScope("line")} />
                   <IconButton icon="close" label="Close" size={34} bg="transparent" onPress={() => setPanel(null)} />
@@ -300,7 +300,7 @@ export default function NoteEditor() {
               <View style={{ gap: 2 }}>
                 <MenuRow icon="tag" label="Labels" onPress={() => setPanel("labels")} />
                 <MenuRow icon="scan" label="Scan a page into the note" onPress={() => addPhoto(true)} />
-                <MenuRow icon="ask" label="Kosh AI" onPress={() => setPanel("ai")} />
+                <MenuRow icon="ask" label="Kozu AI" onPress={() => setPanel("ai")} />
                 <MenuRow icon="box" label={archived ? "Move out of archive" : "Archive"} onPress={() => { setArchived(!archived); setPanel(null); toast(archived ? "Back in notes" : "Archived"); }} />
                 <MenuRow testID="note-delete" icon="trash" label="Delete" danger onPress={del} />
               </View>
@@ -319,7 +319,7 @@ export default function NoteEditor() {
               <T v="caption" c="label2" lines={1} style={{ flexShrink: 1 }}>{live ? live.split("\n").pop() : "Writing..."}</T>
               <Logo size={28} loading shadow={false} />
             </Press>
-          ) : <Tool testID="note-ai" icon="ask" label="Kosh AI" tint={t.accent} onPress={() => setPanel(panel === "ai" ? null : "ai")} />}
+          ) : <Tool testID="note-ai" icon="ask" label="Kozu AI" tint={t.accent} onPress={() => setPanel(panel === "ai" ? null : "ai")} />}
         </View>
       </KeyboardStickyView>
     </View>

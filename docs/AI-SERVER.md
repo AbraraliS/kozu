@@ -1,12 +1,12 @@
-# Your own AI server for Kosh (Oracle Cloud Always Free)
+# Your own AI server for Kozu (Oracle Cloud Always Free)
 
-Kosh reads most things on the phone without AI. It asks your own [Ollama](https://ollama.com)
+Kozu reads most things on the phone without AI. It asks your own [Ollama](https://ollama.com)
 server only for unclear diary lines, photos of bills, note tidying and questions. Nothing goes to a
 paid service.
 
 ## The machine
 
-An Oracle Cloud Always Free Ampere VM (ARM). Kosh's reference server has 2 cores and 12 GB RAM.
+An Oracle Cloud Always Free Ampere VM (ARM). Kozu's reference server has 2 cores and 12 GB RAM.
 On 2 CPU cores a 4–9B model answers a full diary paragraph in about 1.5–4 minutes, so the app
 always tries its offline parser first and the AI works in the background.
 

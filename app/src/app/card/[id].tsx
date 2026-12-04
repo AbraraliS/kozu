@@ -72,7 +72,7 @@ export default function CardDetail() {
             style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: space.l, padding: 14, borderRadius: radius.l, backgroundColor: t.surface }}>
             <Icon name={page.kind === "card" ? "card" : page.kind === "wallet" ? "upi" : "bank"} size={22} color={t.accent} weight="duotone" />
             <View style={{ flex: 1 }}>
-              <T v="caption" c="label2">{page.kind === "card" ? "Used so far" : "Balance in Kosh"}</T>
+              <T v="caption" c="label2">{page.kind === "card" ? "Used so far" : "Balance in Kozu"}</T>
               <Amount value={page.kind === "card" ? Math.max(0, -(bal[page.id] || 0)) : bal[page.id] || 0} v="headline" />
             </View>
             <Icon name="right" size={16} color={t.label3} />

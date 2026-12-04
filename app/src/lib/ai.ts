@@ -104,4 +104,4 @@ export async function readImageAi(cfg: AiConfig, base64Jpeg: string, signal?: Ab
   return extractJson<{ amount: number; direction: "out" | "in"; party?: string; date?: string; category?: string; note?: string }>(reply);
 }
 
-export const ASK_SYSTEM = `You are Kosh, a private money and notes assistant on the owner's phone. Answer in the language the owner writes in, short and plain, with rupee amounts in Indian format (₹1,25,000). Use only the data given; if it is not there, say so. Never invent numbers.`;
+export const ASK_SYSTEM = `You are Kozu, a private money and notes assistant on the owner's phone. Answer in the language the owner writes in, short and plain, with rupee amounts in Indian format (₹1,25,000). Use only the data given; if it is not there, say so. Never invent numbers.`;

@@ -81,6 +81,16 @@ describe("password search", () => {
   });
 });
 
+describe("groups are only the owner's", () => {
+  it("never puts an item in a group by itself", async () => {
+    const { groupOf, groupLabel } = await import("../src/lib/bin");
+    expect(groupOf({ bank: "SBI" })).toBe("");
+    expect(groupOf({ bank: "SBI", group: " SBI " })).toBe("sbi");
+    expect(groupLabel("sbi", [{ group: "SBI" }])).toBe("SBI");
+    expect(groupLabel("", [])).toBe("Not in a group");
+  });
+});
+
 describe("grouping by bank or site", () => {
   it("puts one bank's items together", () => {
     expect(groupKey({ bank: "SBI" })).toBe("sbi");

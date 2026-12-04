@@ -90,7 +90,7 @@ export default function CardNew() {
         </View>
         <View style={{ flex: 1 }}>
           <T v="title3" style={{ color: t.accentInk }}>{busy ? "Reading…" : "Scan a card"}</T>
-          <T v="sub" style={{ color: t.accentInk, opacity: 0.75 }}>Front, then back. Kosh fills the rest.</T>
+          <T v="sub" style={{ color: t.accentInk, opacity: 0.75 }}>Front, then back. Kozu fills the rest.</T>
         </View>
       </Press>
       {nfcState !== "none" ? (

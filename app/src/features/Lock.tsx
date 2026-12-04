@@ -52,7 +52,7 @@ export function Mark({ size = 72 }: { size?: number }) {
 function Welcome({ onCreate, onJoin }: { onCreate: () => void; onJoin: () => void }) {
   const t = useTheme();
   const points: [Parameters<typeof Icon>[0]["name"], string, string][] = [
-    ["today", "Money diary", "Speak or write your day. Kosh books it."],
+    ["today", "Money diary", "Speak or write your day. Kozu books it."],
     ["wallet", "Wallet", "Cards and IDs, scanned and filled for you."],
     ["lock", "Only yours", "Encrypted on this phone. No one else can read it."],
   ];
@@ -60,7 +60,7 @@ function Welcome({ onCreate, onJoin }: { onCreate: () => void; onJoin: () => voi
     <View style={{ flex: 1, justifyContent: "space-between" }}>
       <Animated.View entering={FadeIn.duration(400)} style={{ gap: 18 }}>
         <Mark />
-        <T v="hero" style={{ marginTop: 12 }}>Kosh</T>
+        <T v="hero" style={{ marginTop: 12 }}>Kozu</T>
         <View style={{ gap: 22, marginTop: 18 }}>
           {points.map(([icon, title, sub], i) => (
             <Animated.View key={title} entering={FadeInDown.delay(120 + i * 70).duration(350)} style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
@@ -76,8 +76,8 @@ function Welcome({ onCreate, onJoin }: { onCreate: () => void; onJoin: () => voi
         </View>
       </Animated.View>
       <View style={{ gap: 10, marginTop: 40 }}>
-        <Button testID="setup" title="Set up Kosh" onPress={onCreate} />
-        <Button testID="join" title="I use Kosh on another phone" kind="plain" onPress={onJoin} />
+        <Button testID="setup" title="Set up Kozu" onPress={onCreate} />
+        <Button testID="join" title="I use Kozu on another phone" kind="plain" onPress={onJoin} />
       </View>
     </View>
   );
@@ -117,7 +117,7 @@ function Create({ onBack }: { onBack: () => void }) {
     <View style={{ flex: 1 }}>
       <Back onPress={onBack} />
       <T v="largeTitle" style={{ marginTop: 16 }}>Master password</T>
-      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>It opens your vault. Kosh cannot reset it.</T>
+      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>It opens your vault. Kozu cannot reset it.</T>
       <Field testID="pw" placeholder="At least 10 characters" secureTextEntry value={pw} onChangeText={setPw} autoFocus autoCapitalize="none" />
       <View style={{ flexDirection: "row", gap: 6, marginTop: -4, marginBottom: 14, paddingHorizontal: 4 }}>
         {[0, 1, 2, 3].map((i) => (
@@ -239,7 +239,7 @@ function Join({ onBack, onJoined }: { onBack: () => void; onJoined: () => void }
   const [busy, setBusy] = useState(false);
   const go = async () => {
     const link = parseLinkCode(code);
-    if (!link) return setErr("That is not a Kosh link code. Find it in Settings › Sync on your other phone.");
+    if (!link) return setErr("That is not a Kozu link code. Find it in Settings › Sync on your other phone.");
     setBusy(true);
     try {
       await joinVault(link.url, link.vaultId);

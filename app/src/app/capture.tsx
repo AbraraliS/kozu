@@ -1,4 +1,4 @@
-// Add anything. Speak your day, or "Scan anything": Kosh works out what the camera saw (a card or ID,
+// Add anything. Speak your day, or "Scan anything": Kozu works out what the camera saw (a card or ID,
 // a payment screenshot, a bill, a UPI QR or a plain page) and goes to the right place. Pick many payment
 // screenshots at once to book them together. Everything is read on the phone; AI only helps when the
 // offline readers find no amount.
@@ -72,7 +72,7 @@ export default function Capture() {
 
   const listen = async () => {
     const p = await away(() => ExpoSpeechRecognitionModule.requestPermissionsAsync());
-    if (!p.granted) return toast("Microphone is off for Kosh. Turn it on in Android settings.", { error: true });
+    if (!p.granted) return toast("Microphone is off for Kozu. Turn it on in Android settings.", { error: true });
     finalText.current = "";
     setHeard("");
     setListening(true);

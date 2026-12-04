@@ -1,6 +1,6 @@
-// Kosh encryption. Everything is encrypted here, on the phone, before it is stored or synced.
+// Kozu encryption. Everything is encrypted here, on the phone, before it is stored or synced.
 // The sync server only ever sees what these functions return: ciphertext, wrapped keys, salts and
-// KDF settings. Same "k1" format as the first (web) version of Kosh, so old backups and the
+// KDF settings. Same "k1" format as the first (web) version of Kozu, so old backups and the
 // existing sync server keep working.
 //
 // Keys
@@ -67,7 +67,7 @@ const aadOf = (parts: string[]) => enc.encode(JSON.stringify(["kosh", FORMAT, ..
 const pack = (iv: Uint8Array, ct: Uint8Array) => `${FORMAT}.${toB64(iv)}.${toB64(ct)}`;
 function unpack(blob: string) {
   const [v, iv, ct] = String(blob || "").split(".");
-  if (v !== FORMAT || !iv || !ct) throw new VaultError("format", "This data is not in a format Kosh understands.");
+  if (v !== FORMAT || !iv || !ct) throw new VaultError("format", "This data is not in a format Kozu understands.");
   return { iv: fromB64(iv), ct: fromB64(ct) };
 }
 

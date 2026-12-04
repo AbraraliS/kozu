@@ -171,12 +171,12 @@ export function groupKey(c: { bank?: string; site?: string; url?: string; servic
   return first || "other";
 }
 
-/** The group an item is in: the one the owner chose, else worked out from its bank or site. */
-export const groupOf = (c: Record<string, any>) => (c.group ? String(c.group).trim().toLowerCase() : groupKey(c));
+/** The group an item is in: only one the owner made or picked ("" when none). Never guessed. */
+export const groupOf = (c: Record<string, any>) => (c.group ? String(c.group).trim().toLowerCase() : "");
 /** A readable name for a group key: the chosen spelling if any item has one, else short names in capitals (SBI, HDFC). */
 export function groupLabel(key: string, items: Record<string, any>[]) {
   const chosen = items.find((c) => c.group && String(c.group).trim().toLowerCase() === key)?.group;
   if (chosen) return String(chosen).trim();
-  if (key === "other") return "Other";
+  if (!key || key === "other") return "Not in a group";
   return key.length <= 4 ? key.toUpperCase() : key[0].toUpperCase() + key.slice(1);
 }

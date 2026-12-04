@@ -1,7 +1,6 @@
 // Smaller APK without changing what the app does:
-// - The text reader (ML Kit) ships Chinese, Japanese and Korean models that Kosh never asks for (it reads
+// - The text reader (ML Kit) ships Chinese, Japanese and Korean models that Kozu never asks for (it reads
 //   Latin text; Devanagari stays). Leaving them out saves several MB.
-// - Old JNI libraries are packed compressed instead of stored, so the download is smaller.
 const { withAppBuildGradle } = require("expo/config-plugins");
 
 const DROP = ["text-recognition-chinese", "text-recognition-japanese", "text-recognition-korean"];

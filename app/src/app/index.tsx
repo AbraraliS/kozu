@@ -243,8 +243,8 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
 function AskOrb({ size }: { size: number }) {
   const t = useTheme();
   return (
-    <QuickHold testID="tab-ask" label="Kosh AI" size={size} onTap={() => { haptic.tap(); router.push("/ask"); }} items={[
-      { icon: "mic", label: "Talk to Kosh AI", run: () => router.push({ pathname: "/ask", params: { voice: "1" } }) },
+    <QuickHold testID="tab-ask" label="Kozu AI" size={size} onTap={() => { haptic.tap(); router.push("/ask"); }} items={[
+      { icon: "mic", label: "Talk to Kozu AI", run: () => router.push({ pathname: "/ask", params: { voice: "1" } }) },
       { icon: "photo", label: "Ask about a photo", run: () => router.push({ pathname: "/ask", params: { photo: "1" } }) },
       { icon: "add", label: "Speak an entry", run: () => router.push({ pathname: "/capture", params: { voice: "1" } }) },
       { icon: "lock", label: "Passwords", run: () => router.push("/passwords") },

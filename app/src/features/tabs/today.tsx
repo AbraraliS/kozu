@@ -126,7 +126,7 @@ export default function TodayScreen() {
       {/* Write the day */}
       <Composer day={day} />
 
-      {/* What Kosh noticed, and questions for your AI */}
+      {/* What Kozu noticed, and questions for your AI */}
       <ForYou txns={txns} day={day} hide={hide} />
 
       {/* The day's page */}
@@ -358,7 +358,7 @@ function Places({ places, closing }: { places: any[]; closing: Record<string, nu
   );
 }
 
-/** What Kosh noticed (offline) and quick questions that open Ask with the question already sent. */
+/** What Kozu noticed (offline) and quick questions that open Ask with the question already sent. */
 function ForYou({ txns, day, hide }: { txns: any[]; day: string; hide: boolean }) {
   const t = useTheme();
   const list = useMemo(() => insights(txns, day, (n) => (hide ? "₹••••" : rupees(n))), [txns, day, hide]);

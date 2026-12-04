@@ -15,7 +15,7 @@ import { typeOf } from "../lib/cards";
 import { useCards, type Card } from "../lib/hooks";
 import { useVault } from "../lib/vault";
 import { CARD_ICON, Icon } from "../ui/Icon";
-import { Card as Box, Chip, Empty, Field, IconButton, Press, Segmented, T, haptic } from "../ui/kit";
+import { Button, Card as Box, Chip, Empty, Field, IconButton, Press, Segmented, T, haptic } from "../ui/kit";
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
 import { radius, space, useTheme } from "../ui/theme";
@@ -23,8 +23,10 @@ import { Fab } from "../ui/Screen";
 
 type Item = Card & Record<string, any>;
 const titleOf = (c: Item) => c.site || c.bank || c.title || c.service || c.store || c.insurer || typeOf(c.cardType).label;
-/** Items that hold a secret: a secret field with a value, or a secret extra. */
-const hasSecret = (c: Item) => typeOf(c.cardType).fields.some((f) => f.secret && c[f.key]) || (c.extra || []).some((x: any) => x.secret && x.value);
+/** Login secrets (not ID numbers that are only hidden on screen, like an RC's chassis number or a CVV). */
+const CRED = ["password", "txnPassword", "loginPin", "tpin", "profilePassword", "security", "secretKey", "phrase", "passphrase", "totp", "pin"];
+/** Items that hold a login secret: one of those fields filled, or a secret detail added under More details. */
+const hasSecret = (c: Item) => CRED.some((k) => c[k]) || (c.extra || []).some((x: any) => x.secret && x.value);
 
 export default function Passwords() {
   const t = useTheme();
@@ -33,6 +35,7 @@ export default function Passwords() {
   const [q, setQ] = useState("");
   const [view, setView] = useState<"all" | "groups">("all");
   const [only, setOnly] = useState<"" | "weak" | "reused" | "old">("");
+  const [making, setMaking] = useState(false);
 
   const secrets = useMemo(() => cards.filter(hasSecret), [cards]);
   const health = useMemo(() => checkup(secrets.map((c) => ({ id: c.id, password: c.password, updatedAt: c.updatedAt }))), [secrets]);
@@ -53,7 +56,8 @@ export default function Passwords() {
     if (view !== "groups") return null;
     const m = new Map<string, Item[]>();
     for (const c of list) m.set(groupOf(c), [...(m.get(groupOf(c)) || []), c]);
-    return [...m.entries()].map(([k, items]) => ({ k, label: groupLabel(k, cards), items })).sort((a, b) => (a.k === "other" ? 1 : b.k === "other" ? -1 : b.items.length - a.items.length || a.label.localeCompare(b.label)));
+    // Groups the owner made first; everything not in a group at the end.
+    return [...m.entries()].map(([k, items]) => ({ k, label: groupLabel(k, cards), items })).sort((a, b) => (!a.k ? 1 : !b.k ? -1 : a.label.localeCompare(b.label)));
   }, [list, view, cards]);
 
   const copyPw = async (c: Item) => {
@@ -61,7 +65,7 @@ export default function Passwords() {
     if (!v) return router.push({ pathname: "/card/[id]", params: { id: c.id } });
     await Clipboard.setStringAsync(v);
     haptic.light();
-    toast("Password copied. Clears from Kosh in 45 s");
+    toast("Password copied. Clears from Kozu in 45 s");
     setTimeout(async () => { if ((await Clipboard.getStringAsync()) === v) await Clipboard.setStringAsync(""); }, 45000);
     useVault.getState().put("card", { ...c, usedAt: Date.now() });
   };
@@ -158,6 +162,14 @@ export default function Passwords() {
               </Box>
             ) : null}
             <Segmented value={view} onChange={(v) => setView(v as any)} options={[["all", "Passwords"], ["groups", "Groups"]]} />
+            {view === "groups" ? (
+              making ? <NewGroup items={cards} onDone={() => setMaking(false)} /> : (
+                <Press testID="group-make" onPress={() => setMaking(true)} style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 48, paddingHorizontal: 14, borderRadius: radius.l, borderWidth: 1, borderStyle: "dashed", borderColor: t.sep }}>
+                  <Icon name="add" size={20} color={t.accent} />
+                  <T v="body" c="accent">New group</T>
+                </Press>
+              )
+            ) : null}
             {sections ? sections.map((s) => (
               <View key={s.k} style={{ marginTop: space.s }}>
                 <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginHorizontal: 4, marginBottom: 6 }}>
@@ -192,5 +204,43 @@ export default function Passwords() {
           { label: "Import passwords", icon: "download", onPress: doImport },
         ] })} />
     </View>
+  );
+}
+
+/** Make a group by hand: a name, then tick the items that belong in it. */
+function NewGroup({ items, onDone }: { items: Item[]; onDone: () => void }) {
+  const t = useTheme();
+  const [name, setName] = useState("");
+  const [pick, setPick] = useState<Set<string>>(new Set());
+  const save = async () => {
+    const g = name.trim();
+    if (!g || !pick.size) return;
+    await useVault.getState().putMany("card", items.filter((c) => pick.has(c.id)).map((c) => ({ ...c, group: g })) as any);
+    haptic.success();
+    toast(`${g}: ${pick.size} item${pick.size === 1 ? "" : "s"}`);
+    onDone();
+  };
+  return (
+    <Box>
+      <Field testID="group-new-name" label="Group name" placeholder="SBI, Office, Family..." value={name} onChangeText={setName} autoFocus />
+      <T v="footnote" c="label2" style={{ marginTop: 4, marginBottom: 6 }}>Tick what goes in it</T>
+      {items.map((c) => {
+        const on = pick.has(c.id);
+        return (
+          <Press key={c.id} onPress={() => setPick((x) => { const n = new Set(x); on ? n.delete(c.id) : n.add(c.id); return n; })}
+            style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 }}>
+            <Icon name={on ? "checkCircle" : "circle"} size={22} color={on ? t.accent : t.label3} />
+            <View style={{ flex: 1 }}>
+              <T v="body" lines={1}>{titleOf(c)}</T>
+              <T v="caption" c="label3" lines={1}>{typeOf(c.cardType).label}{c.group ? ` · in ${c.group}` : ""}</T>
+            </View>
+          </Press>
+        );
+      })}
+      <View style={{ flexDirection: "row", gap: 10, marginTop: space.m }}>
+        <Button title="Cancel" kind="secondary" style={{ flex: 1 }} onPress={onDone} />
+        <Button testID="group-save" title="Make group" style={{ flex: 1 }} disabled={!name.trim() || !pick.size} onPress={save} />
+      </View>
+    </Box>
   );
 }

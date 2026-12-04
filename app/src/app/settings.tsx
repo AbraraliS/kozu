@@ -25,9 +25,9 @@ import { space, useTheme } from "../ui/theme";
 import { useLook } from "../lib/appearance";
 
 const COFFEE = "https://buymeacoffee.com/abraralis";
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 type Sec = "security" | "ai" | "autofill" | "sync" | "data";
-const TITLES: Record<Sec, string> = { security: "Security", ai: "Kosh AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data" };
+const TITLES: Record<Sec, string> = { security: "Security", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data" };
 
 export default function Settings() {
   const t = useTheme();
@@ -66,7 +66,7 @@ function Home() {
     <>
       <View style={{ alignItems: "center", gap: 10, marginTop: space.l }}>
         <Logo size={64} animate />
-        <T v="headline" style={{ marginTop: 4 }}>Kosh</T>
+        <T v="headline" style={{ marginTop: 4 }}>Kozu</T>
         <T v="caption" c="label3">Version {VERSION}</T>
       </View>
 
@@ -95,7 +95,7 @@ function Home() {
       <Section title="">
         <Card pad={false}>
           <Row tile testID="set-security" icon="shield" tint={t.green} title="Security" right={lock === 0 ? "Locks at once" : `Locks after ${lock} min`} rightColor="label3" chevron onPress={() => open("security")} />
-          <Row tile testID="set-ai" icon="star" tint={t.purple} title="Kosh AI" right={s.aiUrl ? "On" : "Off"} rightColor={s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
+          <Row tile testID="set-ai" icon="star" tint={t.purple} title="Kozu AI" right={s.aiUrl ? "On" : "Off"} rightColor={s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
           <Row tile testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} chevron onPress={() => open("autofill")} />
           <Row tile testID="set-sync" icon="sync" tint={t.orange} title="Sync" right={sync?.enabled ? "On" : "Off"} rightColor={sync?.enabled ? "green" : "label3"} chevron onPress={() => open("sync")} />
           <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backup & export" chevron last onPress={() => open("data")} />
@@ -111,7 +111,7 @@ function Home() {
 
       <Section title="">
         <Card pad={false}>
-          <Row tile testID="coffee" icon="heart" tint={t.orange} title="Buy me a coffee" sub="Kosh is free. A coffee helps." chevron last
+          <Row tile testID="coffee" icon="heart" tint={t.orange} title="Buy me a coffee" sub="Kozu is free. A coffee helps." chevron last
             onPress={() => Linking.openURL(COFFEE).catch(() => toast("Could not open the link", { error: true }))} />
         </Card>
       </Section>
@@ -192,7 +192,7 @@ function AutoFill() {
   const accounts = useAccounts();
   const txns = useTxns();
   const reminderSwitch = (key: "remindClose" | "remindExpiry") => async (v: boolean) => {
-    if (v && !(await notifyAllowed(true))) return toast("Notifications are off for Kosh.", { error: true });
+    if (v && !(await notifyAllowed(true))) return toast("Notifications are off for Kozu.", { error: true });
     saveSettings({ [key]: v });
   };
   return (
@@ -201,7 +201,7 @@ function AutoFill() {
         <Card pad={false}>
           <Row icon="sms" tint={t.green} title="Bank and UPI messages" sub="On the phone only. OTPs ignored." right={
             <Switch testID="sms-switch" value={!!s.smsOn} onValueChange={async (v) => {
-              if (v && !(await smsPermission())) return toast("SMS permission is off for Kosh.", { error: true });
+              if (v && !(await smsPermission())) return toast("SMS permission is off for Kozu.", { error: true });
               saveSettings({ smsOn: v, smsSince: s.smsSince || Date.now() - 3 * 86400_000 });
               if (v) setTimeout(() => checkSms({ ...s, smsOn: true }, accounts, txns).then((n) => n && toast(`${n} found in messages`)), 100);
             }} />} />

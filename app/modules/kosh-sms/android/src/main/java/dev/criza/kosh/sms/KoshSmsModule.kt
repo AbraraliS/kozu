@@ -5,7 +5,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 // Reads the SMS inbox on the phone (READ_SMS permission), newest first, since a time.
-// Kosh uses it only to find bank and UPI messages; nothing is sent anywhere.
+// Kozu uses it only to find bank and UPI messages; nothing is sent anywhere.
 class KoshSmsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("KoshSms")

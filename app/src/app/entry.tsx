@@ -57,7 +57,7 @@ export default function EntrySheet() {
           every: repeat, day: repeat === "month" ? dt.getDate() : dt.getDay(), start: d.date!, last: d.date!,
         } as any);
       }
-      toast(repeat === "never" ? "Added" : "Added. Kosh will ask again next time.");
+      toast(repeat === "never" ? "Added" : "Added. Kozu will ask again next time.");
     }
     haptic.success();
     router.back();

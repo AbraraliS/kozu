@@ -48,7 +48,7 @@ export async function planReminders(settings: Settings, cards: Card[]) {
           at.setHours(10, 0, 0, 0);
           if (at.getTime() <= now) continue;
           await Notifications.scheduleNotificationAsync({
-            content: { title: `${name}: ${e.label.toLowerCase()} in ${before} days`, body: "Open Kosh to see the details.", data: { url: `/card/${c.id}` } },
+            content: { title: `${name}: ${e.label.toLowerCase()} in ${before} days`, body: "Open Kozu to see the details.", data: { url: `/card/${c.id}` } },
             trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: "reminders" },
           });
         }

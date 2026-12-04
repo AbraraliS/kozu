@@ -1,17 +1,17 @@
-# Kosh
+# Kozu
 
 A private money diary, wallet and notebook for Android. Write or say your day the way you would in a
-notebook ("salary 50,000 in bank, petrol 500 cash, Rahul ko 2000 udhar diye"), and Kosh books each
+notebook ("salary 50,000 in bank, petrol 500 cash, Rahul ko 2000 udhar diye"), and Kozu books each
 line into the right khata page: cash, bank, UPI, cards, and the people whose money you hold or who
 owe you. Cards and government IDs sit in a wallet you can scan into. Everything is encrypted on the
 phone; AI is free and runs on your own server.
 
-Kosh (कोश) means treasury.
+Kozu (कोश) means treasury.
 
 ## What it does
 
 **Today: the day page**
-- Type or speak (English, Hindi, Gujarati) in plain words. Kosh splits it into entries offline;
+- Type or speak (English, Hindi, Gujarati) in plain words. Kozu splits it into entries offline;
   your own AI server is asked only when a line is unclear. You check and add them with one tap.
 - "In hand" shows how much money you have right now and whose it is (yours, held for others).
 - Opening and closing balance for the day, and a cash count by notes (₹500 × 3 …) that shows the
@@ -68,4 +68,6 @@ End-to-end tests drive the real app on an emulator with [Maestro](https://maestr
 
 ## Licence
 
-MIT. See `LICENSE` and `THIRD-PARTY-LICENSES.md`.
+Apache License 2.0. See `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES.md`.
+
+The name "Kozu" and its logo are not covered by the licence: forks must use their own name and icon.
