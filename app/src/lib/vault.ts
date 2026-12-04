@@ -90,7 +90,7 @@ export const useVault = create<State>((set, get) => ({
     const key = await C.unwrapWithPassword(info.password, password, onProgress);
     const t1 = Date.now();
     await openWith(key, set);
-    console.log(`[kosh] unlock: key ${t1 - t0} ms, open ${Date.now() - t1} ms`);
+    if (__DEV__) console.log(`[kosh] unlock: key ${t1 - t0} ms, open ${Date.now() - t1} ms`);
   },
 
   async unlockRecovery(code, newPassword) {
