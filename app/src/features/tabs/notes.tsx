@@ -1,59 +1,60 @@
-// Notes: pinned first, then newest. Search across titles and text.
+// Notes: a staggered two-column grid (pinned first, then newest), label filters, archive and search.
+import { Image } from "expo-image";
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { TextInput, View } from "react-native";
-import { useNotes } from "../../lib/hooks";
+import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
+import { Note, useNotes } from "../../lib/hooks";
+import { allLabels, masonry, matches, progress, sortNotes } from "../../lib/notes";
+import { loadPhoto } from "../../lib/vault";
 import { Icon } from "../../ui/Icon";
-import { Empty, Press, T } from "../../ui/kit";
+import { Chip, Empty, Press, T } from "../../ui/kit";
 import { Fab, Screen } from "../../ui/Screen";
 import { font, radius, space, useTheme } from "../../ui/theme";
+
+const ARCHIVE = "\u0000archive";
 
 export default function Notes() {
   const t = useTheme();
   const notes = useNotes();
   const [q, setQ] = useState("");
-  const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const list = s ? notes.filter((n) => (n.title + " " + n.blocks.map((b) => b.text).join(" ")).toLowerCase().includes(s)) : notes;
-    return [...list].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || (b.updatedAt || 0) - (a.updatedAt || 0));
-  }, [notes, q]);
+  const [label, setLabel] = useState<string | null>(null);
+  const labels = useMemo(() => allLabels(notes), [notes]);
+  const hasArchive = notes.some((n) => n.archived);
+  const cols = useMemo(() => {
+    const list = sortNotes(notes, label === ARCHIVE).filter((n) => (label && label !== ARCHIVE ? n.labels?.includes(label) : true) && matches(n, q));
+    return masonry(list);
+  }, [notes, q, label]);
+  const shown = cols[0].length + cols[1].length;
   return (
     <Screen testID="notes" title="Notes" fab={<Fab testID="new-note" label="New note" onPress={() => router.push("/note/new")} />}>
       {notes.length ? (
         <>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 42, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 12, marginBottom: space.l }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 12 }}>
             <Icon name="search" size={18} color={t.label2} />
-            <TextInput value={q} onChangeText={setQ} placeholder="Search" placeholderTextColor={t.label3} style={{ flex: 1, color: t.label, fontFamily: font.regular, fontSize: 17, padding: 0 }} />
+            <TextInput testID="notes-search" value={q} onChangeText={setQ} placeholder="Search notes" placeholderTextColor={t.label3} style={{ flex: 1, color: t.label, fontFamily: font.regular, fontSize: 17, padding: 0 }} />
+            {q ? <Press onPress={() => setQ("")} hitSlop={10}><Icon name="close" size={16} color={t.label3} /></Press> : null}
           </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-            {shown.map((n) => {
-              const todo = n.blocks.filter((b) => b.k === "c");
-              const done = todo.filter((b) => b.done).length;
-              const preview = n.blocks.slice(0, 5);
-              return (
-                <Press key={n.id} testID={`note-${n.title}`} scaleTo={0.97} onPress={() => router.push({ pathname: "/note/[id]", params: { id: n.id } })}
-                  style={{ width: "48.5%", minHeight: 120, borderRadius: radius.l, backgroundColor: n.color || t.surface, padding: 14, gap: 6 }}>
-                  <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-                    <T v="headline" lines={2} style={{ flex: 1 }}>{n.title || "Untitled"}</T>
-                    {n.pinned ? <Icon name="pin" size={14} color={t.accent} /> : null}
-                  </View>
-                  {preview.map((b, i) => (
-                    <View key={i} style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-                      {b.k === "c" ? <Icon name={b.done ? "checkCircle" : "circle"} size={14} color={b.done ? t.green : t.label3} /> : null}
-                      <T v="footnote" c={b.done ? "label3" : "label2"} lines={2} style={{ flex: 1, textDecorationLine: b.done ? "line-through" : "none" }}>{b.text}</T>
-                    </View>
-                  ))}
-                  {todo.length ? <T v="caption" c="label3" style={{ marginTop: "auto" }}>{done}/{todo.length} done</T> : null}
-                </Press>
-              );
-            })}
+          {labels.length || hasArchive ? (
+            <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l, marginTop: space.m }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8 }}>
+              <Chip label="All" active={!label} onPress={() => setLabel(null)} />
+              {labels.map((l) => <Chip key={l} label={l} active={label === l} onPress={() => setLabel(label === l ? null : l)} />)}
+              {hasArchive ? <Chip label="Archive" icon="box" active={label === ARCHIVE} onPress={() => setLabel(label === ARCHIVE ? null : ARCHIVE)} /> : null}
+            </Animated.ScrollView>
+          ) : null}
+          <View style={{ flexDirection: "row", gap: 10, marginTop: space.l, alignItems: "flex-start" }}>
+            {cols.map((col, c) => (
+              <View key={c} style={{ flex: 1, gap: 10 }}>
+                {col.map((n) => <NoteCard key={n.id} n={n} />)}
+              </View>
+            ))}
           </View>
+          {!shown ? <T v="sub" c="label2" center style={{ marginTop: space.xxl }}>{q ? "No note has that." : "Nothing here yet."}</T> : null}
         </>
       ) : (
         <View>
           <Press testID="empty-notes" scaleTo={0.98} onPress={() => router.push("/note/new")} accessibilityLabel="New note"
-            style={{ alignSelf: "center", width: "62%", marginTop: space.m, borderRadius: radius.l, backgroundColor: t.surface, padding: 16, gap: 10, transform: [{ rotate: "-2deg" }],
-              borderWidth: 1.5, borderStyle: "dashed", borderColor: t.accent }}>
+            style={{ alignSelf: "center", width: "62%", marginTop: space.m, borderRadius: radius.l, backgroundColor: t.surface, padding: 16, gap: 10, transform: [{ rotate: "-2deg" }], borderWidth: 1.5, borderStyle: "dashed", borderColor: t.accent }}>
             <View style={{ width: "55%", height: 12, borderRadius: 6, backgroundColor: t.label, opacity: 0.18 }} />
             {[0.8, 0.65, 0.72].map((w, i) => (
               <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -62,9 +63,55 @@ export default function Notes() {
               </View>
             ))}
           </Press>
-          <Empty title="No notes yet" sub="Lists, plans, things to remember. Kosh can turn a messy note into a checklist." action="New note" onAction={() => router.push("/note/new")} />
+          <Empty title="No notes yet" sub="Lists, plans, scanned pages. Type # - [] for headings, lists and to-dos." action="New note" onAction={() => router.push("/note/new")} />
         </View>
       )}
     </Screen>
+  );
+}
+
+function NoteCard({ n }: { n: Note }) {
+  const t = useTheme();
+  const photoId = n.blocks.find((b) => b.k === "p")?.text;
+  const [photo, setPhoto] = useState<string | null>(null);
+  useEffect(() => { if (photoId) loadPhoto(photoId).then(setPhoto); }, [photoId]);
+  const p = progress(n.blocks);
+  const preview = n.blocks.filter((b) => b.k !== "p" && b.text.trim() && !(b.k === "c" && b.done)).slice(0, 6);
+  return (
+    <Animated.View layout={LinearTransition.duration(200)} entering={FadeIn.duration(160)}>
+      <Press testID={`note-${n.title}`} scaleTo={0.97} onPress={() => router.push({ pathname: "/note/[id]", params: { id: n.id } })}
+        style={{ borderRadius: radius.l, backgroundColor: n.color || t.surface, overflow: "hidden" }}>
+        {photo ? <Image source={{ uri: photo }} style={{ width: "100%", aspectRatio: 4 / 3 }} contentFit="cover" transition={150} /> : null}
+        <View style={{ padding: 14, gap: 6 }}>
+          {n.title || n.pinned ? (
+            <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
+              {n.title ? <T v="headline" lines={2} style={{ flex: 1 }}>{n.title}</T> : <View style={{ flex: 1 }} />}
+              {n.pinned ? <Icon name="pin" size={14} color={t.accent} /> : null}
+            </View>
+          ) : null}
+          {preview.map((b, i) => (
+            <View key={i} style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+              {b.k === "c" ? <Icon name="circle" size={13} color={t.label3} /> : b.k === "b" ? <T v="footnote" c="label2">•</T> : null}
+              <T v={b.k === "h" ? "callout" : "footnote"} c={b.k === "h" ? "label" : "label2"} lines={b.k === "t" ? 4 : 1} style={{ flex: 1, fontFamily: b.k === "h" ? font.semibold : undefined }}>{b.text}</T>
+            </View>
+          ))}
+          {p.total ? (
+            <View style={{ marginTop: 4, gap: 4 }}>
+              <View style={{ height: 4, borderRadius: 2, backgroundColor: t.fill, overflow: "hidden" }}>
+                <View style={{ width: `${(p.done / p.total) * 100}%`, height: 4, backgroundColor: t.green }} />
+              </View>
+              <T v="caption" c="label3">{p.done}/{p.total} done</T>
+            </View>
+          ) : null}
+          {n.labels?.length ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2 }}>
+              {n.labels.slice(0, 3).map((l) => (
+                <View key={l} style={{ paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: t.fill, justifyContent: "center" }}><T v="caption" c="label2">{l}</T></View>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      </Press>
+    </Animated.View>
   );
 }

@@ -16,6 +16,9 @@ import { Button, Chip, IconButton, Segmented, T, haptic } from "../ui/kit";
 import { toast } from "../ui/toast";
 import { font, radius, space, useTheme } from "../ui/theme";
 
+const REPEAT_LABEL = { never: "Once", month: "Every month", week: "Every week" } as const;
+const REPEAT_NEXT = { never: "month", month: "week", week: "never" } as const;
+
 export default function EntrySheet() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -93,6 +96,12 @@ export default function EntrySheet() {
           <T v="callout" style={{ flex: 1, textAlign: "center" }}>{dayTitle(d.date!)}</T>
           <IconButton icon="right" label="Day after" size={36} onPress={() => d.date! < today() && set({ date: addDays(d.date!, 1) })} />
         </View>
+        {!existing ? (
+          <View style={{ flexDirection: "row", justifyContent: "center", marginTop: space.s }}>
+            <Chip testID="repeat" label={REPEAT_LABEL[repeat]} icon="repeat" active={repeat !== "never"}
+              onPress={() => { haptic.tap(); setRepeat(REPEAT_NEXT[repeat]); }} />
+          </View>
+        ) : null}
         <TextInput
           testID="entry-note"
           defaultValue={d.note}
@@ -101,16 +110,6 @@ export default function EntrySheet() {
           placeholderTextColor={t.label3}
           style={{ marginTop: space.l, height: 50, borderRadius: radius.m, backgroundColor: t.surface, paddingHorizontal: 16, color: t.label, fontFamily: font.regular, fontSize: 17 }}
         />
-        {!existing ? (
-          <View style={{ marginTop: space.l }}>
-            <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 2 }}>Repeat</T>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              {([["never", "Once"], ["month", "Every month"], ["week", "Every week"]] as const).map(([k, l]) => (
-                <Chip key={k} testID={`repeat-${k}`} label={l} icon={k === "never" ? undefined : "repeat"} active={repeat === k} onPress={() => setRepeat(k)} />
-              ))}
-            </View>
-          </View>
-        ) : null}
         {photo ? <Image source={{ uri: photo }} style={{ marginTop: space.l, height: 240, borderRadius: radius.l }} contentFit="cover" /> : null}
         {existing ? (
           <Button title={confirmDel ? "Tap again to delete" : "Delete entry"} kind="danger" icon="trash" small style={{ alignSelf: "flex-start", marginTop: space.xl }}

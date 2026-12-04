@@ -8,8 +8,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ASK_SYSTEM, chat } from "../lib/ai";
 import { buildContext } from "../lib/context";
 import { aiConfig, useBalances, useCards, useNotes, useSettings } from "../lib/hooks";
-import { Button, Card, IconButton, T, haptic } from "../ui/kit";
+import { Button, Card, IconButton, T, haptic, Empty, Row } from "../ui/kit";
 import { NavHeader } from "../ui/Screen";
+import { Logo } from "../ui/Logo";
 import { font, radius, space, useTheme } from "../ui/theme";
 
 type Msg = { role: "user" | "assistant"; content: string };
@@ -55,20 +56,22 @@ export default function Ask() {
         <View style={{ flex: 1 }}><NavHeader title="Ask Kosh" right={msgs.length ? <IconButton icon="trash" label="Clear chat" onPress={() => { abort.current?.abort(); setMsgs([]); }} /> : undefined} /></View>
       </View>
       {!ai ? (
-        <Card style={{ margin: space.l }}>
-          <T v="headline">Connect your AI first</T>
-          <T v="sub" c="label2" style={{ marginTop: 4 }}>Kosh uses your own AI server, so your questions stay yours. Add its address and token in Settings.</T>
-          <Button title="Open Settings" small style={{ alignSelf: "flex-start", marginTop: space.m }} onPress={() => router.replace("/settings")} />
-        </Card>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl, paddingBottom: insets.bottom + 80 }}>
+          <Logo size={72} animate />
+          <Empty title="Ask about your money" sub="Connect your own AI server once. Your questions never leave it." action="Connect AI"
+            onAction={() => router.replace({ pathname: "/settings", params: { section: "ai" } })} />
+        </View>
       ) : (
         <FlatList
           data={msgs}
           keyExtractor={(_, i) => String(i)}
           contentContainerStyle={{ padding: space.l, gap: 10, paddingBottom: 120 }}
           ListEmptyComponent={
-            <View style={{ gap: 10, marginTop: space.xl }}>
-              <T v="sub" c="label2" style={{ marginBottom: 4 }}>Try</T>
-              {STARTERS.map((s) => <Button key={s} title={s} kind="secondary" small style={{ alignSelf: "flex-start" }} onPress={() => send(s)} />)}
+            <View style={{ alignItems: "center", marginTop: space.xl, gap: space.l }}>
+              <Logo size={56} />
+              <Card pad={false} style={{ alignSelf: "stretch" }}>
+                {STARTERS.map((q, i) => <Row key={q} icon="ask" tint={t.accent} title={q} last={i === STARTERS.length - 1} onPress={() => send(q)} />)}
+              </Card>
             </View>
           }
           renderItem={({ item }) => (

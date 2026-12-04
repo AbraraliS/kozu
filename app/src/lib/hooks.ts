@@ -23,8 +23,9 @@ export type Settings = {
   remindExpiry?: boolean;
 };
 export type Card = Rec & { cardType: string; style?: string; photos?: string[]; barcode?: { value: string; format: string } } & Record<string, any>;
-export type Note = Rec & { title: string; blocks: Block[]; color?: string; pinned?: boolean };
-export type Block = { k: "t" | "c"; text: string; done?: boolean };
+export type Note = Rec & { title: string; blocks: Block[]; color?: string; pinned?: boolean; labels?: string[]; archived?: boolean };
+export type { Block } from "./notes";
+import type { Block } from "./notes";
 export type Diary = Rec & { date: string; text: string };
 export type Pending = Rec & { source: "sms" | "scan"; proposal: Proposal; raw: string; smsId?: string; at: number };
 

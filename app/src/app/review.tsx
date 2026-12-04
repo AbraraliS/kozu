@@ -59,7 +59,7 @@ export default function Review() {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
-        <T v="title">{list.length ? (list.length === 1 ? "1 change" : `${list.length} changes`) : "No money found"}</T>
+        <T v="title">{list.length ? (list.length === 1 ? "1 change" : `${list.length} changes`) : "Nothing to book"}</T>
         {draft.text ? <T v="sub" c="label2" style={{ marginTop: 4 }} lines={3}>“{draft.text}”</T> : null}
         <View style={{ gap: 10, marginTop: space.l }}>
           {list.map((p, i) => (
