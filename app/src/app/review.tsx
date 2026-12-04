@@ -5,7 +5,7 @@ import { ScrollView, TextInput, View, Pressable } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDraft } from "../lib/draft";
-import { saveProposals, useAccounts, useDiary } from "../lib/hooks";
+import { applyProposals, accountName, useBalances, useDiary } from "../lib/hooks";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, TxnKind } from "../lib/money";
 import type { Proposal } from "../lib/parse";
 import { parseAmount } from "../lib/parse";
@@ -21,20 +21,24 @@ export default function Review() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const draft = useDraft();
-  const accounts = useAccounts();
+  const { accounts } = useBalances();
   const [list, setList] = useState<Proposal[]>(draft.proposals);
   const [open, setOpen] = useState<number | null>(list.length === 1 ? 0 : null);
   const [busy, setBusy] = useState(false);
   const diary = useDiary(draft.proposals[0]?.date || useDraft.getState().day);
   const update = (i: number, p: Partial<Proposal>) => setList((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)));
-  const ready = list.filter((p) => p.amount > 0 && (p.kind === "income" ? p.to : p.kind === "expense" ? p.from : p.from && p.to));
+  const ready = list.filter((p) =>
+    p.action === "balance" ? !!p.to && Number.isFinite(p.amount)
+    : p.action === "fix" ? !!p.target && p.amount > 0
+    : p.action === "delete" ? !!p.target
+    : p.amount > 0 && (p.kind === "income" ? p.to : p.kind === "expense" ? p.from : p.from && p.to));
 
   const save = async () => {
     setBusy(true);
     try {
       let photoId: string | undefined;
       if (draft.photo) photoId = await savePhoto(draft.photo);
-      const saved = await saveProposals(ready.map((p) => ({ ...p })), draft.source === "diary" ? "diary" : draft.source);
+      const { saved, undo } = await applyProposals(ready.map((p) => ({ ...p })), draft.source === "diary" ? "diary" : draft.source);
       if (photoId) for (const s of saved) await useVault.getState().put("txn", { ...s, photoId });
       // Words that were not money stay as the day's diary text.
       if (draft.source === "diary" || draft.source === "voice") {
@@ -44,10 +48,8 @@ export default function Review() {
       }
       for (const id of draft.pendingIds) await useVault.getState().remove("pending", id);
       haptic.success();
-      const ids = saved.map((s) => s.id);
-      toast(ids.length === 1 ? "Added" : `${ids.length} entries added`, {
-        action: { label: "Undo", run: async () => { for (const id of ids) await useVault.getState().remove("txn", id); } },
-      });
+      const n = ready.length;
+      toast(n === 1 ? (ready[0].action === "delete" ? "Removed" : ready[0].action ? "Updated" : "Added") : `${n} changes saved`, { action: { label: "Undo", run: undo } });
       router.back();
     } finally {
       setBusy(false);
@@ -57,7 +59,7 @@ export default function Review() {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
-        <T v="title">{list.length ? (list.length === 1 ? "1 entry" : `${list.length} entries`) : "No money found"}</T>
+        <T v="title">{list.length ? (list.length === 1 ? "1 change" : `${list.length} changes`) : "No money found"}</T>
         {draft.text ? <T v="sub" c="label2" style={{ marginTop: 4 }} lines={3}>“{draft.text}”</T> : null}
         <View style={{ gap: 10, marginTop: space.l }}>
           {list.map((p, i) => (
@@ -76,14 +78,67 @@ export default function Review() {
           onPress={() => { setList((l) => [...l, { kind: "expense", amount: 0, from: accounts.find((a) => a.kind === "cash")?.id, category: "Other", note: "", date: list[0]?.date || useDraft.getState().day, confidence: "high", text: "" }]); setOpen(list.length); }} />
       </ScrollView>
       <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.l, paddingBottom: insets.bottom + space.l, backgroundColor: t.bg }}>
-        <Button testID="review-save" title={ready.length ? (ready.length === 1 ? "Add to book" : `Add ${ready.length} to book`) : "Save diary"} loading={busy}
+        <Button testID="review-save" title={ready.length ? (ready.length === 1 ? "Save to book" : `Save ${ready.length} to book`) : "Save diary"} loading={busy}
           disabled={!ready.length && !draft.words.length} onPress={save} />
       </View>
     </View>
   );
 }
 
-function ProposalCard({ p, accounts, open, onToggle, onChange, onRemove, testID }: { p: Proposal; accounts: any[]; open: boolean; onToggle: () => void; onChange: (p: Partial<Proposal>) => void; onRemove: () => void; testID?: string }) {
+type CardProps = { p: Proposal; accounts: any[]; open: boolean; onToggle: () => void; onChange: (p: Partial<Proposal>) => void; onRemove: () => void; testID?: string };
+
+/** Balance, fix and remove: what changes, before and after, in one line each. */
+function ActionCard({ p, accounts, open, onToggle, onChange, onRemove, testID }: CardProps) {
+  const t = useTheme();
+  const { bal } = useBalances();
+  const name = accountName(accounts, p.to) || "Pick a place";
+  const now = p.to && !p.to.startsWith("new:") ? bal[p.to] || 0 : 0;
+  const isNew = !!p.to?.startsWith("new:");
+  const look = p.action === "balance"
+    ? { icon: "bank" as const, tint: t.blue, title: `${name}${isNew ? " (new page)" : ""}`, sub: isNew ? "Starts with this balance" : `Now ₹${now.toLocaleString("en-IN")} · ${p.amount - now >= 0 ? "+" : "−"}₹${Math.abs(p.amount - now).toLocaleString("en-IN")}` }
+    : p.action === "fix"
+      ? { icon: "edit" as const, tint: t.orange, title: p.note || "Entry", sub: `Was ₹${(p.was || 0).toLocaleString("en-IN")} · ${p.date.slice(8)}/${p.date.slice(5, 7)}` }
+      : { icon: "trash" as const, tint: t.red, title: p.note || "Entry", sub: `Remove · ${p.date.slice(8)}/${p.date.slice(5, 7)}` };
+  return (
+    <Card pad={false} style={{ borderWidth: p.confidence === "low" ? 1.5 : 0, borderColor: t.orange }}>
+      <Pressable testID={testID} onPress={() => { haptic.tap(); onToggle(); }} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14 }}>
+        <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: look.tint + "22", alignItems: "center", justifyContent: "center" }}>
+          <Icon name={look.icon} size={20} color={look.tint} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <T v="callout" lines={1}>{look.title}</T>
+          <T v="footnote" c="label2" lines={1}>{look.sub}</T>
+        </View>
+        <View style={{ alignItems: "flex-end" }}>
+          <T v="caption" c="label2">{p.action === "balance" ? "Balance" : p.action === "fix" ? "Now" : ""}</T>
+          <Amount value={p.amount} c={p.action === "delete" ? "label3" : "label"} style={{ fontFamily: font.semibold, textDecorationLine: p.action === "delete" ? "line-through" : "none" }} />
+        </View>
+        <Icon name={open ? "down" : "right"} size={16} color={t.label3} />
+      </Pressable>
+      {open ? (
+        <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
+          {p.action !== "delete" ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <T v="title" c="label2">₹</T>
+              <TextInput testID="amount" keyboardType="numbers-and-punctuation" defaultValue={String(p.amount)}
+                onChangeText={(s) => { const neg = /^\s*-/.test(s); const v = parseAmount(s)?.value || 0; onChange({ amount: neg ? -v : v }); }}
+                style={{ flex: 1, fontFamily: font.bold, fontSize: 32, color: t.label, padding: 0, fontVariant: ["tabular-nums"] }} />
+            </View>
+          ) : null}
+          {p.action === "balance" ? <AccountPicker label="Place" value={p.to} accounts={accounts} onChange={(id) => onChange({ to: id, newKind: undefined })} /> : null}
+          <Button title="Leave out" kind="danger" icon="close" small onPress={onRemove} style={{ alignSelf: "flex-start", marginTop: space.m }} />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+function ProposalCard(props: CardProps) {
+  if (props.p.action) return <ActionCard {...props} />;
+  return <MoveCard {...props} />;
+}
+
+function MoveCard({ p, accounts, open, onToggle, onChange, onRemove, testID }: CardProps) {
   const t = useTheme();
   const look = txnLook(p, accounts);
   const cats = p.kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;

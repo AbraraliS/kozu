@@ -17,6 +17,10 @@ open source (MIT) and later to work with Crizo.
   stored (`lib/db.ts`) or synced. Never put card/ID numbers in an AI prompt (`lib/context.ts`).
 - Money logic is pure and tested: `lib/money.ts`, `lib/parse.ts` (Hinglish/Gujarati diary parser),
   `lib/scan.ts` (cards, IDs, Aadhaar QR, screenshots, bills), `lib/sms.ts`.
+- Understanding words: `lib/read.ts` is the one entry point (offline parser, then AI). `lib/intent.ts` reads
+  balances ("SBI me 20,000 hai"), fixes ("petrol 600 tha, 500 nahi") and removals; `lib/when.ts` reads date words
+  (kal, parso, 5 tarikh, somvare). Saving goes through `applyProposals` (hooks.ts), which returns an undo.
+  Balance differences are booked with category "Balance fix", left out of income/spending totals.
 - Offline first: the parser answers instantly; AI (`lib/ai.ts`, Ollama, model `gemma4:e4b`) is a
   fallback for unclear text and always goes through the review screen.
 - Design: Apple HIG feel on Android (skills `apple-hig`, `animate-expo`, `emil-design-eng`). Few

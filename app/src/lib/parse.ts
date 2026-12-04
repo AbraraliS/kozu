@@ -3,7 +3,9 @@
 //  Akbar ko 1500 udhar diye." gives five entries without any AI. Anything it cannot read with
 // confidence is returned in `unsure`, so the app can ask the AI or the user.
 
-import { Account, EXPENSE_CATEGORIES, INCOME_CATEGORIES, TxnKind, Cat, isParty, today, nowTime } from "./money";
+import { Account, EXPENSE_CATEGORIES, INCOME_CATEGORIES, Kind, Txn, TxnKind, Cat, isParty, today, nowTime } from "./money";
+import { dateIn } from "./when";
+import { type Action, amountsIn, findTarget, isBalanceStatement, isDelete, isFix, knownPlace, newAndOld } from "./intent";
 
 export type Proposal = {
   kind: TxnKind;
@@ -18,6 +20,14 @@ export type Proposal = {
   newParty?: string;
   confidence: "high" | "low";
   text: string;
+  /** Not a new movement: set a place's balance, fix an entry, or remove one. */
+  action?: Action;
+  /** The entry a fix or delete is about. */
+  target?: string;
+  /** Its amount before the fix. */
+  was?: number;
+  /** Kind for a new page named in from/to as "new:<name>" (default: person). */
+  newKind?: Kind;
 };
 
 const NUM_WORDS: Record<string, number> = {
@@ -65,7 +75,7 @@ function namesOf(a: Account) {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function findMentions(clause: string, accounts: Account[]): Mention[] {
+export function findMentions(clause: string, accounts: Account[]): Mention[] {
   const lower = clause.toLowerCase();
   const found: Mention[] = [];
   const live = accounts.filter((a) => !a.archived);
@@ -250,19 +260,64 @@ export function parseClause(clause: string, accounts: Account[], d: ParseDefault
   return { ...base, kind: "expense", from, category: expenseCat, confidence: sure && from ? "high" : "low" };
 }
 
-/** Whole diary text -> entries. Clauses without an amount are kept as plain diary text. */
-export function parseDiary(text: string, accounts: Account[], date?: string) {
+/** Balance, fix or delete, if that is what the clause means. */
+export function parseIntent(clause: string, accounts: Account[], d: ParseDefaults, recent: Txn[], balanceMode: boolean): Proposal | null {
+  const date = d.date || today();
+  const base = { date, time: date === today() ? nowTime() : undefined, confidence: "high" as const, text: clause };
+  const fromTxn = (t: Txn) => ({ kind: t.kind, from: t.from, to: t.to, category: t.category, note: t.note || t.category || "", date: t.date, time: t.time });
+
+  if (recent.length && isDelete(clause)) {
+    const t = findTarget(clause, recent, accounts, amountsIn(clause)[0]?.value);
+    if (t) return { ...base, ...fromTxn(t), amount: t.amount, action: "delete", target: t.id, text: clause };
+  }
+  if (recent.length && isFix(clause)) {
+    const no = newAndOld(clause);
+    const t = no && findTarget(clause, recent, accounts, no.old);
+    if (no && t && no.value !== t.amount) return { ...base, ...fromTxn(t), amount: no.value, was: t.amount, action: "fix", target: t.id, text: clause };
+  }
+  if (balanceMode || isBalanceStatement(clause)) {
+    const amt = parseAmount(clause);
+    if (!amt) return null;
+    const mentions = findMentions(clause, accounts);
+    const party = mentions.find((m) => m.account && isParty(m.account));
+    if (party?.account) {
+      // "Rahul pe 2000 baki" = he owes me (+); "Rahul ko 2000 dene hai" = I owe him (-).
+      const iOwe = /\b(dene|dena|deva|aapva|aapvana|owe him|owe her|i owe|chukane)\b/i.test(clause);
+      return { ...base, kind: "transfer", amount: iOwe ? -amt.value : amt.value, to: party.account.id, note: "Balance", action: "balance" };
+    }
+    const place = mentions.find((m) => m.account && !isParty(m.account))?.account;
+    if (place) return { ...base, kind: "income", amount: amt.value, to: place.id, note: "Balance", action: "balance" };
+    const k = knownPlace(clause, accounts);
+    if (k?.page) return { ...base, kind: "income", amount: amt.value, to: k.page.id, note: "Balance", action: "balance" };
+    if (k) return { ...base, kind: "income", amount: amt.value, to: `new:${k.name}`, newKind: k.kind, note: "Balance", action: "balance" };
+  }
+  return null;
+}
+
+const SENTENCES = /\n+|[.;!?]+(?=\s|$)/;
+
+/** Whole diary text -> entries. Clauses without an amount are kept as plain diary text.
+ *  `recent` (the last days' entries) lets "petrol 600 tha" fix an entry instead of adding one. */
+export function parseDiary(text: string, accounts: Account[], date?: string, recent: Txn[] = []) {
   const d = { ...defaultsFrom(accounts), date };
   const entries: Proposal[] = [];
   const unsure: string[] = [];
   const words: string[] = [];
-  for (const clause of splitClauses(text)) {
-    const p = parseClause(clause, accounts, d);
-    if (!p) words.push(clause);
-    else if (p.confidence === "low") {
-      entries.push(p);
-      unsure.push(clause);
-    } else entries.push(p);
+  for (const raw of String(text || "").split(SENTENCES)) {
+    // "Kal petrol 500 aur chai 50": a date word puts the whole sentence on that day.
+    const when = dateIn(raw, date || today());
+    const sentence = when.text;
+    const dd = when.date ? { ...d, date: when.date } : d;
+    // "SBI me 20,000 aur cash 3,500 hai": the "hai" at the end makes every part a balance.
+    const balanceMode = isBalanceStatement(sentence) && splitClauses(sentence).length > 1;
+    for (const clause of splitClauses(sentence)) {
+      const p = parseIntent(clause, accounts, dd, recent, balanceMode) || parseClause(clause, accounts, dd);
+      if (!p) words.push(clause);
+      else if (p.confidence === "low") {
+        entries.push(p);
+        unsure.push(clause);
+      } else entries.push(p);
+    }
   }
   return { entries, unsure, words };
 }

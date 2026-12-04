@@ -9,8 +9,7 @@ import { describe, dueRecurring } from "../../lib/recurring";
 import { useVault } from "../../lib/vault";
 import { Button } from "../../ui/kit";
 import { addDays, dayPage, isLiquid, today, totals } from "../../lib/money";
-import { parseDiary } from "../../lib/parse";
-import { parseDiaryAi } from "../../lib/ai";
+import { readWords } from "../../lib/read";
 import { useDraft } from "../../lib/draft";
 import { checkSms } from "../../lib/capture";
 import { Icon } from "../../ui/Icon";
@@ -187,16 +186,7 @@ function Composer({ day }: { day: string }) {
     if (!s) return;
     setBusy(true);
     try {
-      let r = parseDiary(s, accounts, day);
-      const ai = aiConfig(settings);
-      if (ai && (r.unsure.length || (!r.entries.length && /\d/.test(s)))) {
-        try {
-          const aiEntries = await parseDiaryAi(ai, s, accounts, day);
-          if (aiEntries.length) r = { ...r, entries: aiEntries, unsure: [] };
-        } catch (e: any) {
-          toast(`AI not reached: ${e.message}. Using the quick reader.`, { error: true });
-        }
-      }
+      const r = await readWords(s, accounts, day, settings, (e) => toast(`AI not reached: ${e.message}. Using the quick reader.`, { error: true }));
       useDraft.getState().set({ proposals: r.entries, words: r.words, text: s, source: "diary", photo: undefined, pendingIds: [] });
       setText("");
       input.current?.blur();

@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, cancelAnimation, Easing } from "react-native-reanimated";
 import { aiConfig, saveSettings, useAccounts, useSettings } from "../lib/hooks";
-import { parseDiary, type Proposal } from "../lib/parse";
-import { parseDiaryAi, readImageAi } from "../lib/ai";
+import { type Proposal } from "../lib/parse";
+import { readImageAi } from "../lib/ai";
+import { readWords } from "../lib/read";
 import { useDraft } from "../lib/draft";
 import { jpegBase64, pickImage, readText, scanDocuments } from "../lib/capture";
 import { readBill, readPaymentScreenshot } from "../lib/scan";
@@ -66,14 +67,7 @@ export default function Capture() {
 
   const finish = async (text: string, source: "voice" | "diary") => {
     setBusy("Reading what you said…");
-    let r = parseDiary(text, accounts, day);
-    const ai = aiConfig(settings);
-    if (ai && (r.unsure.length || !r.entries.length)) {
-      try {
-        const e = await parseDiaryAi(ai, text, accounts, day);
-        if (e.length) r = { ...r, entries: e, unsure: [] };
-      } catch {}
-    }
+    const r = await readWords(text, accounts, day, settings);
     useDraft.getState().set({ proposals: r.entries, words: r.words, text, source, photo: undefined, pendingIds: [] });
     setBusy(null);
     router.replace("/review");

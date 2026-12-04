@@ -24,6 +24,9 @@ export type Account = {
   createdAt?: number;
 };
 export type TxnKind = "expense" | "income" | "transfer";
+/** Category of entries that only correct a balance ("SBI has 20,000"): not income or spending. */
+export const BALANCE_FIX = "Balance fix";
+const counts = (t: { category?: string }) => t.category !== BALANCE_FIX;
 export type Txn = {
   id: string;
   kind: TxnKind;
@@ -177,6 +180,7 @@ export function dayPage(accounts: Account[], txns: Txn[], date: string): DayPage
   let expense = 0;
   let moved = 0;
   for (const t of entries) {
+    if (!counts(t)) continue;
     if (t.kind === "income") income += t.amount;
     else if (t.kind === "expense") expense += t.amount;
     else moved += t.amount;
@@ -200,6 +204,7 @@ export function periodSummary(txns: Txn[], period: string) {
   const byDay: Record<string, number> = {};
   for (const t of txns) {
     if (period !== "all" && monthKey(t.date) !== period) continue;
+    if (!counts(t)) continue;
     if (t.kind === "income") income += t.amount;
     if (t.kind === "expense") {
       expense += t.amount;
@@ -226,6 +231,7 @@ export function flows(accounts: Account[], txns: Txn[], period: string) {
   };
   for (const t of txns) {
     if (period !== "all" && monthKey(t.date) !== period) continue;
+    if (!counts(t)) continue;
     if (t.kind === "income" && t.to && acc[t.to]) add(`in:${t.category || "Other"}`, `acc:${t.to}`, t.amount);
     if (t.kind === "expense" && t.from && acc[t.from]) add(`acc:${t.from}`, `out:${t.category || "Other"}`, t.amount);
     if (t.kind === "transfer" && t.from && t.to && acc[t.from] && acc[t.to]) add(`acc:${t.from}`, `acc:${t.to}`, t.amount);

@@ -1,7 +1,7 @@
 import type { Recurring } from "./recurring";
 // Reading and changing vault data from screens.
 import { useMemo } from "react";
-import { Account, Txn, balances, byTime, CashCount } from "./money";
+import { Account, BALANCE_FIX, Txn, balances, byTime, CashCount } from "./money";
 import type { Proposal } from "./parse";
 import { useVault, SETTINGS_ID, Rec } from "./vault";
 import { DEFAULT_MODEL, type AiConfig } from "./ai";
@@ -81,21 +81,36 @@ export function aiConfig(s: Settings): AiConfig | null {
 
 /** Save confirmed proposals: creates any new person pages first, then the entries. */
 export async function saveProposals(list: Proposal[], source: Txn["source"]) {
-  const v = useVault.getState();
+  return (await applyProposals(list, source)).saved;
+}
+
+export { BALANCE_FIX };
+
+/**
+ * Apply everything the review screen confirmed, in the order a person means it:
+ * new entries first, then fixes and removals, then "SBI has 20,000" balances (so a balance
+ * written after "petrol 500 cash se" is what is left after the petrol). Returns an undo.
+ */
+export async function applyProposals(list: Proposal[], source: Txn["source"]) {
+  const v = () => useVault.getState();
+  const undo: (() => Promise<unknown>)[] = [];
   const created = new Map<string, string>();
-  const resolve = async (ref?: string) => {
+  const kinds = new Map(list.flatMap((p) => [p.from, p.to].filter((r) => r?.startsWith("new:")).map((r) => [r!.slice(4).trim().toLowerCase(), p.newKind || "person"] as const)));
+  const resolve = async (ref?: string, opening = 0) => {
     if (!ref?.startsWith("new:")) return ref;
     const name = ref.slice(4).trim();
-    const existing = Object.values(v.data.account).find((a) => a.name.toLowerCase() === name.toLowerCase());
+    const existing = Object.values(v().data.account).find((a) => a.name.toLowerCase() === name.toLowerCase());
     if (existing) return existing.id;
     if (!created.has(name.toLowerCase())) {
-      const a = await useVault.getState().put("account", { name, kind: "person", opening: 0 });
+      const a = await v().put("account", { name, kind: kinds.get(name.toLowerCase()) || "person", opening });
       created.set(name.toLowerCase(), a.id);
+      undo.push(() => v().remove("account", a.id));
     }
     return created.get(name.toLowerCase());
   };
+  const moves = list.filter((p) => !p.action);
   const txns: Partial<Txn & Rec>[] = [];
-  for (const p of list) {
+  for (const p of moves) {
     txns.push({
       kind: p.kind,
       amount: p.amount,
@@ -108,7 +123,46 @@ export async function saveProposals(list: Proposal[], source: Txn["source"]) {
       source,
     } as any);
   }
-  return useVault.getState().putMany("txn", txns as any);
+  const saved = (await v().putMany("txn", txns as any)) as unknown as Txn[];
+  for (const s of saved) undo.push(() => v().remove("txn", s.id));
+
+  // Fixes and removals of existing entries.
+  for (const p of list.filter((x) => x.action === "fix" || x.action === "delete")) {
+    const old = p.target ? (v().data.txn[p.target] as unknown as Txn | undefined) : undefined;
+    if (!old) continue;
+    const copy = { ...old };
+    if (p.action === "delete") await v().remove("txn", old.id);
+    else await v().put("txn", { ...old, amount: p.amount, note: p.note || old.note, category: p.category ?? old.category, from: (await resolve(p.from)) ?? old.from, to: (await resolve(p.to)) ?? old.to } as any);
+    undo.push(() => v().put("txn", copy as any));
+  }
+
+  // "SBI has 20,000": a page with no entries just gets that opening balance; otherwise the
+  // difference is booked as a balance fix dated today, so history stays as it was.
+  for (const p of list.filter((x) => x.action === "balance")) {
+    const isNew = p.to?.startsWith("new:") && !Object.values(v().data.account).some((a) => a.name.toLowerCase() === p.to!.slice(4).trim().toLowerCase());
+    const id = await resolve(p.to, p.amount);
+    if (!id || isNew) continue;
+    const accounts = Object.values(v().data.account) as unknown as Account[];
+    const all = Object.values(v().data.txn) as unknown as Txn[];
+    const acc = accounts.find((a) => a.id === id);
+    if (!acc) continue;
+    const used = all.some((t) => t.from === id || t.to === id);
+    if (!used) {
+      const before = { ...acc };
+      await v().put("account", { ...acc, opening: p.amount } as any);
+      undo.push(() => v().put("account", before as any));
+      continue;
+    }
+    const diff = Math.round((p.amount - (balances(accounts, all)[id] || 0)) * 100) / 100;
+    if (!diff) continue;
+    const party = acc.kind === "person" || acc.kind === "business";
+    const fix = await v().put("txn", (diff > 0
+      ? { kind: party ? "transfer" : "income", amount: diff, to: id, category: party ? undefined : BALANCE_FIX, note: "Balance set", date: p.date, time: p.time, source }
+      : { kind: party ? "transfer" : "expense", amount: -diff, from: id, category: party ? undefined : BALANCE_FIX, note: "Balance set", date: p.date, time: p.time, source }) as any);
+    saved.push(fix as unknown as Txn);
+    undo.push(() => v().remove("txn", fix.id));
+  }
+  return { saved, undo: async () => { for (const u of undo.reverse()) await u(); } };
 }
 
 export function accountName(accounts: Account[], id?: string) {
