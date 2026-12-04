@@ -1,7 +1,7 @@
 // Ask Kosh: streaming chat with your own AI server about your money and notes.
 // Card and ID numbers never go into the prompt (lib/context.ts).
-import { router } from "expo-router";
-import { useRef, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import { FlatList, TextInput, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,6 +28,8 @@ export default function Ask() {
   const [busy, setBusy] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const ai = aiConfig(settings);
+  const { q: firstQ } = useLocalSearchParams<{ q?: string }>();
+  useEffect(() => { if (firstQ && ai) setTimeout(() => send(firstQ), 250); }, []);
 
   const send = async (q: string) => {
     if (!q.trim() || !ai || busy) return;

@@ -3,7 +3,12 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, TextInput, View, AppState, type TextInputInstance } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
+import { useAnimatedStyle, useSharedValue, withSpring, withTiming, useReducedMotion, Easing } from "react-native-reanimated";
+import { insights, suggestions, week } from "../../lib/insights";
+import { Logo } from "../../ui/Logo";
 import { aiConfig, saveProposals, saveSettings, useBalances, useDiary, usePending, useRecurring, useSettings } from "../../lib/hooks";
 import { describe, dueRecurring } from "../../lib/recurring";
 import { useVault } from "../../lib/vault";
@@ -13,7 +18,7 @@ import { readWords } from "../../lib/read";
 import { useDraft } from "../../lib/draft";
 import { checkSms } from "../../lib/capture";
 import { Icon } from "../../ui/Icon";
-import { Amount, Card, IconButton, Press, Section, T, haptic, usePrivacy, Empty } from "../../ui/kit";
+import { Amount, Card, IconButton, Press, Section, T, haptic, usePrivacy, Empty, rupees } from "../../ui/kit";
 import { EntryRow, PlaceTile, WhoseBar } from "../../ui/money";
 import { Fab, Screen } from "../../ui/Screen";
 import { toast } from "../../ui/toast";
@@ -79,7 +84,8 @@ export default function TodayScreen() {
       }
       fab={<Fab testID="fab" label="Add" onPress={() => router.push("/capture")} onLongPress={() => router.push({ pathname: "/capture", params: { voice: "1" } })} />}
     >
-      {/* What I hold */}
+      {/* What I hold: swipe sideways to move between days */}
+      <SwipeDay day={day} setDay={setDay}>
       <Card testID="inhand" pad={false}>
         <LinearGradient colors={[t.accentSoft, t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ padding: space.l }}>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -101,6 +107,9 @@ export default function TodayScreen() {
         </View>
         </LinearGradient>
       </Card>
+      </SwipeDay>
+
+      <WeekStrip txns={txns} day={day} setDay={setDay} hide={hide} />
 
       {/* Places */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l, marginTop: space.m }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 10, alignItems: "stretch" }}>
@@ -124,6 +133,9 @@ export default function TodayScreen() {
 
       {/* Write the day */}
       <Composer day={day} />
+
+      {/* What Kosh noticed, and questions for your AI */}
+      <ForYou txns={txns} day={day} hide={hide} />
 
       {/* The day's page */}
       <Section title="Entries" action={page.entries.length ? "Count cash" : undefined} onAction={() => router.push("/count")}>
@@ -214,7 +226,7 @@ function Composer({ day }: { day: string }) {
       ) : (
         <IconButton testID="composer-mic" icon="mic" label="Speak" bg={t.accentSoft} tint={t.accent} size={44} onPress={() => router.push({ pathname: "/capture", params: { voice: "1" } })} />
       )}
-      {busy ? <View style={{ position: "absolute", inset: 0, borderRadius: radius.l, backgroundColor: t.surface + "CC", alignItems: "center", justifyContent: "center" }}><T v="sub" c="label2">Reading…</T></View> : null}
+      {busy ? <Animated.View entering={FadeIn.duration(120)} style={{ position: "absolute", inset: 0, borderRadius: radius.l, backgroundColor: t.surface + "E6", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10 }}><Logo size={30} loading shadow={false} /><T v="sub" c="label2">Reading</T></Animated.View> : null}
     </Animated.View>
   );
 }
@@ -248,5 +260,101 @@ function DueList({ accounts }: { accounts: any[] }) {
         ))}
       </Card>
     </Section>
+  );
+}
+
+/** Horizontal swipe on the hero: the card follows the finger, then the day changes. */
+function SwipeDay({ day, setDay, children }: { day: string; setDay: (d: string) => void; children: React.ReactNode }) {
+  const x = useSharedValue(0);
+  const reduced = useReducedMotion();
+  const canNext = day < today();
+  const go = (dir: number) => {
+    haptic.light();
+    setDay(addDays(day, dir));
+  };
+  const pan = Gesture.Pan()
+    .activeOffsetX([-14, 14])
+    .failOffsetY([-12, 12])
+    .onUpdate((e) => {
+      const dx = e.translationX;
+      // rubber band where there is no next day
+      x.set(dx < 0 && !canNext ? dx * 0.25 : dx * 0.9);
+    })
+    .onEnd((e) => {
+      const dx = e.translationX;
+      const fling = Math.abs(e.velocityX) > 600;
+      const dir = dx > 0 ? -1 : 1; // swipe right = the day before
+      if ((Math.abs(dx) > 70 || fling) && (dir === -1 || canNext)) {
+        scheduleOnRN(go, dir);
+        x.set(-dir * 40);
+        x.set(withSpring(0, { duration: 380, dampingRatio: 0.85, velocity: e.velocityX }));
+      } else x.set(withSpring(0, { duration: 320, dampingRatio: 0.8, velocity: e.velocityX }));
+    });
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { rotate: `${x.get() / 90}deg` }], opacity: 1 - Math.min(Math.abs(x.get()) / 600, 0.25) }));
+  if (reduced) return <>{children}</>;
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View style={style}>{children}</Animated.View>
+    </GestureDetector>
+  );
+}
+
+/** Seven days of spending as small bars; the chosen day is filled. Tap a day to open it. */
+function WeekStrip({ txns, day, setDay, hide }: { txns: any[]; day: string; setDay: (d: string) => void; hide: boolean }) {
+  const t = useTheme();
+  const end = day < today() && addDays(day, 3) <= today() ? addDays(day, 3) : today();
+  const w = useMemo(() => week(txns, end), [txns, end]);
+  const max = Math.max(1, ...w.map((d) => d.out));
+  return (
+    <View style={{ flexDirection: "row", gap: 6, marginTop: space.m, paddingHorizontal: 4 }}>
+      {w.map((d) => {
+        const on = d.day === day;
+        const [y, m, dd] = d.day.split("-").map(Number);
+        const wd = DAYS[new Date(y, m - 1, dd).getDay()][0];
+        return (
+          <Press key={d.day} testID={`week-${d.day}`} onPress={() => { haptic.tap(); setDay(d.day); }} accessibilityLabel={`${dayKicker(d.day)}, spent ${rupees(d.out)}`} scaleTo={0.94}
+            style={{ flex: 1, height: 74, borderRadius: 14, backgroundColor: on ? t.accent : t.surface, alignItems: "center", justifyContent: "flex-end", paddingBottom: 8, gap: 4, overflow: "hidden" }}>
+            <Bar h={hide ? 0.15 : d.out / max} on={on} />
+            <T v="caption" style={{ color: on ? t.accentInk : t.label2, fontFamily: on ? font.semibold : font.regular }}>{wd}</T>
+            <T v="caption" style={{ color: on ? t.accentInk : t.label3, marginTop: -4 }}>{dd}</T>
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
+
+function Bar({ h, on }: { h: number; on: boolean }) {
+  const t = useTheme();
+  const v = useSharedValue(0);
+  useEffect(() => { v.set(withTiming(Math.max(h, 0.06), { duration: 420, easing: Easing.bezier(0.23, 1, 0.32, 1) })); }, [h]);
+  const st = useAnimatedStyle(() => ({ transform: [{ scaleY: v.get() }] }));
+  return <Animated.View style={[{ width: 6, height: 26, borderRadius: 3, backgroundColor: on ? t.accentInk : t.accent, opacity: on ? 0.85 : 0.55, transformOrigin: "bottom" }, st]} />;
+}
+
+/** What Kosh noticed (offline) and quick questions that open Ask with the question already sent. */
+function ForYou({ txns, day, hide }: { txns: any[]; day: string; hide: boolean }) {
+  const t = useTheme();
+  const list = useMemo(() => insights(txns, day, (n) => (hide ? "₹••••" : rupees(n))), [txns, day, hide]);
+  const qs = useMemo(() => suggestions(txns, day), [txns, day]);
+  if (!txns.length) return null;
+  return (
+    <Animated.View entering={FadeInDown.duration(240)} style={{ marginTop: space.m, borderRadius: radius.l, backgroundColor: t.surface, paddingVertical: 14, gap: 10 }}>
+      {list.map((i, k) => (
+        <View key={k} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingHorizontal: 16 }}>
+          <Icon name={i.icon === "tag" ? "tag" : i.icon === "calm" ? "checkCircle" : "chart"} size={18} color={t.accent} style={{ marginTop: 2 }} />
+          <T v="footnote" c="label" style={{ flex: 1, lineHeight: 20 }}>{i.text}</T>
+        </View>
+      ))}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+        {qs.map((q) => (
+          <Press key={q} onPress={() => { haptic.tap(); router.push({ pathname: "/ask", params: { q } }); }} scaleTo={0.96}
+            style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: t.accentSoft }}>
+            <Icon name="ask" size={14} color={t.accent} />
+            <T v="label" c="accent">{q}</T>
+          </Press>
+        ))}
+      </ScrollView>
+    </Animated.View>
   );
 }
