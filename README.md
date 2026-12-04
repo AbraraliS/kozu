@@ -50,6 +50,8 @@ tampered file cannot replace the app.
   that always matches, for this month, last month, the financial year or all time. Share any as a PDF.
 - Changes: every entry added, edited (with the old amount) and deleted, and each entry shows its own
   edit history.
+- Search everything from the top of any tab: pages with their balances, entries (by name, note, category or
+  amount), wallet items (names only, never numbers), notes and investments.
 - "In hand": how much money you have right now, and whose it is.
 - Day opening and closing balances, and a cash count by notes (₹500 × 3 …) that shows the difference.
 - Bank and UPI SMS are read on the phone and wait in an inbox for one tap. OTPs are skipped.

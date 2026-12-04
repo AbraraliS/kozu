@@ -1,0 +1,13 @@
+# Global search: find a person's page with its balance, and their entries.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "tab-khata" }
+- tapOn: { id: "search" }
+- inputText: "rahul"
+- extendedWaitUntil: { visible: { id: "found-Rahul" }, timeout: 5000 }
+- assertVisible: "ENTRIES"
+- takeScreenshot: shots/28-search
+- tapOn: { id: "found-Rahul" }
+- extendedWaitUntil: { visible: { id: "page-balance" }, timeout: 5000 }

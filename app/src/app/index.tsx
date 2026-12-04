@@ -91,11 +91,12 @@ function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => 
   const hide = usePrivacy((s) => s.hide);
   const togglePrivacy = usePrivacy((s) => s.toggle);
   const settings: Btn = { testID: "settings", icon: "settings", label: "Settings", onPress: () => router.push("/settings") };
+  const search: Btn = { testID: "search", icon: "search", label: "Search", onPress: () => router.push("/search") };
   const top: Btn[][] = [
-    [{ testID: "privacy", icon: hide ? "eyeOff" : "eye", label: hide ? "Show amounts" : "Hide amounts", onPress: togglePrivacy }, settings],
-    [{ testID: "new-page", icon: "add", label: "New page", onPress: () => router.push("/page-edit") }, settings],
-    [{ testID: "passwords", icon: "lock", label: "Passwords", onPress: () => router.push("/passwords") }, { testID: "photos", icon: "photo", label: "Photos", onPress: () => router.push("/photos") }, { testID: "scan-qr", icon: "qr", label: "Scan a QR code", onPress: () => router.push({ pathname: "/qr", params: { mode: "view" } }) }, settings],
-    [settings],
+    [search, { testID: "privacy", icon: hide ? "eyeOff" : "eye", label: hide ? "Show amounts" : "Hide amounts", onPress: togglePrivacy }, settings],
+    [search, { testID: "new-page", icon: "add", label: "New page", onPress: () => router.push("/page-edit") }, settings],
+    [search, { testID: "passwords", icon: "lock", label: "Passwords", onPress: () => router.push("/passwords") }, { testID: "photos", icon: "photo", label: "Photos", onPress: () => router.push("/photos") }, { testID: "scan-qr", icon: "qr", label: "Scan a QR code", onPress: () => router.push({ pathname: "/qr", params: { mode: "view" } }) }, settings],
+    [search, settings],
   ];
   const fab: Btn[] = [
     { testID: "fab", icon: "add", label: "Add", onPress: () => router.push("/capture"), quick: [
