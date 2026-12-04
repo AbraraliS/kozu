@@ -1,6 +1,6 @@
 // Add to wallet: one big "Scan" that works out what the card is and fills it in, or pick a type.
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { create } from "zustand";
 import { CARD_TYPES } from "../lib/cards";
@@ -69,6 +69,11 @@ export default function CardNew() {
       setTapping(false);
     }
   };
+  // Listen for a card as soon as the screen opens: just hold it to the back of the phone.
+  useEffect(() => {
+    if (nfcState === "on") tap();
+    return () => nfc?.cancel();
+  }, []);
   const scan = async () => {
     setBusy(true);
     try {
@@ -100,8 +105,8 @@ export default function CardNew() {
             {tapping ? <Logo size={34} loading shadow={false} /> : <Icon name="card" size={28} color={t.accent} />}
           </View>
           <View style={{ flex: 1 }}>
-            <T v="headline">{tapping ? "Hold the card on the back" : "Tap a bank card"}</T>
-            <T v="footnote" c="label2">{tapping ? "Keep it still for a second. Tap here to stop." : nfcState === "off" ? "NFC is off in phone settings" : "Contactless: number and expiry fill instantly"}</T>
+            <T v="headline">{tapping ? "Hold a bank card on the back" : "Tap a bank card"}</T>
+            <T v="footnote" c="label2">{tapping ? "Ready. Keep it still for two seconds." : nfcState === "off" ? "NFC is off in phone settings" : "Contactless: number and expiry fill instantly"}</T>
           </View>
         </Press>
       ) : null}

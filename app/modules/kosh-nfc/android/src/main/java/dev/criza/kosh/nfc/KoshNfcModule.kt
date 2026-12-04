@@ -3,16 +3,20 @@ package dev.criza.kosh.nfc
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.IsoDep
+import android.os.Bundle
 import com.github.devnied.emvnfccard.parser.EmvTemplate
 import com.github.devnied.emvnfccard.parser.IProvider
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-// Tap a contactless bank card on the back of the phone: the open-source EMV reader asks the chip for the card
-// number, expiry and network (what any payment terminal reads). The PIN and CVV are not on the chip and are never read.
+// Tap a contactless bank card on the back of the phone: the chip is asked for the card number, expiry and
+// network (what any payment terminal reads). The PIN and CVV are not on the chip and are never read.
+// First the open-source EMV library reads it; if that finds nothing, our own small reader (EmvLite) tries the
+// card's apps directly, which also covers RuPay and cards the library does not know.
 class KoshNfcModule : Module() {
   private var pending: Promise? = null
 
@@ -25,7 +29,21 @@ class KoshNfcModule : Module() {
 
   private fun stopReader() {
     val activity = appContext.currentActivity ?: return
-    try { adapter()?.disableReaderMode(activity) } catch (_: Exception) {}
+    activity.runOnUiThread { try { adapter()?.disableReaderMode(activity) } catch (_: Exception) {} }
+  }
+
+  private fun viaLibrary(dep: IsoDep): Map<String, String>? {
+    val config = EmvTemplate.Config().setContactLess(true).setReadAllAids(true).setReadTransactions(false)
+      .setReadCplc(false).setRemoveDefaultParsers(false).setReadAt(true)
+    val card = EmvTemplate.Builder().setProvider(Provider(dep)).setConfig(config).build().readEmvCard()
+    val number = card?.cardNumber
+    if (number.isNullOrBlank()) return null
+    return mapOf(
+      "number" to number,
+      "expiry" to (card.expireDate?.let { SimpleDateFormat("MM/yy", Locale.US).format(it) } ?: ""),
+      "network" to (card.type?.getName() ?: ""),
+      "holder" to listOfNotNull(card.holderFirstname, card.holderLastname).joinToString(" ").trim()
+    )
   }
 
   private fun onTag(tag: Tag) {
@@ -37,26 +55,24 @@ class KoshNfcModule : Module() {
       stopReader()
       return
     }
+    val notes = StringBuilder()
     try {
       dep.connect()
-      dep.timeout = 5000
-      val config = EmvTemplate.Config().setContactLess(true).setReadAllAids(true).setReadTransactions(false).setReadCplc(false).setRemoveDefaultParsers(false).setReadAt(true)
-      val parser = EmvTemplate.Builder().setProvider(Provider(dep)).setConfig(config).build()
-      val card = parser.readEmvCard()
-      val number = card?.cardNumber
-      if (number.isNullOrBlank()) {
-        promise.reject("no-number", "The card did not share its number. Hold it still and try again.", null)
+      dep.timeout = 6000
+      var result = try { viaLibrary(dep) } catch (e: Exception) { notes.append("lib:").append(e.javaClass.simpleName).append(' '); null }
+      if (result == null) {
+        val lite = EmvLite { cmd -> dep.transceive(cmd) }
+        result = lite.read()
+        notes.append(lite.log)
+      }
+      if (result == null) {
+        promise.reject("no-number", "The card did not share its number. Hold it still on the back of the phone and try again. ($notes)".trim(), null)
       } else {
-        val expiry = card.expireDate?.let { SimpleDateFormat("MM/yy", Locale.US).format(it) } ?: ""
-        promise.resolve(mapOf(
-          "number" to number,
-          "expiry" to expiry,
-          "network" to (card.type?.getName() ?: ""),
-          "holder" to listOfNotNull(card.holderFirstname, card.holderLastname).joinToString(" ").trim()
-        ))
+        promise.resolve(result)
       }
     } catch (e: Exception) {
-      promise.reject("read-failed", "Could not read the card. Hold it flat on the back of the phone.", e)
+      val lost = e is android.nfc.TagLostException
+      promise.reject("read-failed", if (lost) "The card moved away. Hold it still for two seconds." else "Could not read the card (${e.javaClass.simpleName}). Hold it flat on the back of the phone.", e)
     } finally {
       try { dep.close() } catch (_: Exception) {}
       stopReader()
@@ -89,9 +105,17 @@ class KoshNfcModule : Module() {
       }
       pending?.reject("cancelled", "A new read started.", null)
       pending = promise
-      val flags = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK or NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS
-      a.enableReaderMode(activity, { tag -> onTag(tag) }, flags, null)
-    }
+      val flags = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
+        NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK or NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS
+      // Fewer presence checks while the chip is talking: they interrupt slow cards.
+      val extras = Bundle().apply { putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 3000) }
+      try {
+        a.enableReaderMode(activity, { tag -> Thread { onTag(tag) }.start() }, flags, extras)
+      } catch (e: Exception) {
+        pending = null
+        promise.reject("nfc-busy", "NFC could not start (${e.javaClass.simpleName}).", e)
+      }
+    }.runOnQueue(Queues.MAIN)
 
     Function("cancel") {
       pending?.reject("cancelled", "Stopped.", null)
@@ -99,6 +123,10 @@ class KoshNfcModule : Module() {
       stopReader()
     }
 
-    OnActivityEntersBackground { stopReader() }
+    OnActivityEntersBackground {
+      pending?.reject("cancelled", "Stopped.", null)
+      pending = null
+      stopReader()
+    }
   }
 }
