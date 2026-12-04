@@ -102,11 +102,22 @@ function checkKdf(kdf: Kdf) {
   throw new VaultError("kdf", "Unknown key settings.");
 }
 
+/** A faster Argon2id from native code (set by the app at start-up). Must give the same bytes. */
+type Argon2Fn = (pw: Uint8Array, salt: Uint8Array, kdf: { m: number; t: number; p: number }) => Promise<Uint8Array>;
+let nativeArgon2: Argon2Fn | null = null;
+export const setNativeArgon2 = (fn: Argon2Fn | null) => (nativeArgon2 = fn);
+
 export async function passwordKek(password: string, salt: Uint8Array, kdf: Kdf, onProgress?: (p: number) => void) {
   checkKdf(kdf);
   const pw = enc.encode(normalizePassword(password));
   try {
     if (kdf.alg === "argon2id") {
+      if (nativeArgon2) {
+        onProgress?.(0.5);
+        const k = await nativeArgon2(pw, salt, kdf);
+        onProgress?.(1);
+        return k;
+      }
       return await argon2idAsync(pw, salt, { t: kdf.t, m: kdf.m, p: kdf.p, dkLen: 32, asyncTick: 16, maxmem: 2 ** 31, onProgress });
     }
     return await pbkdf2Async(sha256, pw, salt, { c: kdf.i, dkLen: 32, asyncTick: 16 });

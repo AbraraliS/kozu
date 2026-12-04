@@ -62,10 +62,6 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Install the web version (the crypto test checks both read each other's data)
-        working-directory: .
-        run: npm ci --ignore-scripts
-
       - name: Unit tests
         run: npx vitest run
 

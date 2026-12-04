@@ -1,3 +1,4 @@
+import fx from "./fixtures/web-k1.json";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as C from "../src/lib/crypto";
 import { memoryStore } from "../src/lib/store";
@@ -26,25 +27,11 @@ describe("crypto", () => {
     expect(C.unwrapWithRecovery(record, code.toLowerCase().replace(/-/g, " "))).toEqual(k);
   });
 
-  it("reads data made by the first (web) Kosh, and the web reads ours", async () => {
-    const web = await import("../../src/lib/crypto.js");
-    const raw = C.generateVaultKey();
-    const webKey = await globalThis.crypto.subtle.importKey("raw", raw as Uint8Array<ArrayBuffer>, { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
-    // Web -> app
-    const blob = await web.encryptJson(webKey, "id-1", { hello: "kosh" });
-    expect(C.decryptJson(raw, "id-1", blob)).toEqual({ hello: "kosh" });
-    // App -> web
-    expect(await web.decryptJson(webKey, "id-2", C.encryptJson(raw, "id-2", [1, 2]))).toEqual([1, 2]);
-    // Password record from the web opens here (Argon2id params are stored in the record).
-    const pw = await web.wrapForPassword(webKey, "pass phrase 1", { alg: "argon2id", m: 256, t: 1, p: 1 });
-    expect(await C.unwrapWithPassword(pw, "pass phrase 1")).toEqual(raw);
-    // Recovery key from the web opens here.
-    const rec = await web.createRecovery(webKey);
-    expect(C.unwrapWithRecovery(rec.record, rec.code)).toEqual(raw);
-    // And the other way.
-    const mine = await C.wrapForPassword(raw, "pass phrase 2", FAST);
-    const back = await web.unwrapWithPassword(mine, "pass phrase 2", { extractable: true });
-    expect(new Uint8Array(await globalThis.crypto.subtle.exportKey("raw", back))).toEqual(raw);
+  it("opens data made by the first (web) Kosh (frozen fixture)", async () => {
+    const raw = C.fromB64(fx.keyB64);
+    expect(C.decryptJson(raw, fx.record.id, fx.record.blob)).toEqual(fx.record.value);
+    expect(await C.unwrapWithPassword(fx.password.record as C.PasswordRecord, fx.password.password)).toEqual(raw);
+    expect(C.unwrapWithRecovery(fx.recovery.record, fx.recovery.code)).toEqual(raw);
   });
 });
 

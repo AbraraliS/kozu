@@ -1,4 +1,5 @@
 import "../lib/polyfills";
+import "../lib/native";
 import { Stack } from "expo-router";
 import * as ScreenCapture from "expo-screen-capture";
 import { StatusBar } from "expo-status-bar";
@@ -32,7 +33,8 @@ export default function Root() {
   }, [t.bg]);
   useEffect(() => {
     // Cards and IDs must not show up in screenshots or the recent-apps preview.
-    ScreenCapture.preventScreenCaptureAsync("kosh").catch(() => {});
+    // Debug builds allow screenshots so the screens can be checked on the emulator.
+    if (!__DEV__) ScreenCapture.preventScreenCaptureAsync("kosh").catch(() => {});
   }, []);
 
   return (

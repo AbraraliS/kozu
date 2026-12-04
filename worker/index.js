@@ -1,5 +1,4 @@
 // Kosh sync server: a Cloudflare Worker with D1. It stores encrypted records and never sees a key.
-// Static app files are served by Workers static assets; only /api/* reaches this code.
 import { Hono } from "hono";
 
 const app = new Hono();
@@ -132,10 +131,7 @@ app.post("/api/v1/delete", async (c) => {
 
 app.all("/api/*", (c) => json(c, 404, { error: "Not found" }));
 
-export default {
-  fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    if (url.pathname.startsWith("/api/")) return app.fetch(request, env, ctx);
-    return env.ASSETS.fetch(request);
-  },
-};
+app.get("/", (c) => c.text("Kosh sync server. It stores only encrypted records; the Kosh app holds the keys."));
+app.all("*", (c) => json(c, 404, { error: "Not found" }));
+
+export default app;

@@ -48,9 +48,8 @@ Kosh (कोश) means treasury.
 
 ```
 app/       the Android app (Expo SDK 58, React Native, TypeScript)
-worker/    the sync server (Hono on Cloudflare Workers + D1), stores only ciphertext
+worker/    the sync server (Hono on Cloudflare Workers + D1), stores only ciphertext; deploy your own with `npm run deploy`
 docs/      AI server setup
-src/ …     the first web version (PWA), kept for reference; same encryption format and sync protocol
 ```
 
 ## Run it

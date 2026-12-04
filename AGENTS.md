@@ -6,8 +6,10 @@ open source (MIT) and later to work with Crizo.
 
 - `app/`: Expo SDK 58 / React Native 0.88 (New Architecture), expo-router (routes in `app/src/app`),
   NativeTabs, Reanimated 4, Inter fonts, SF/Material Symbols via expo-symbols (`src/ui/Icon.tsx`).
-- `worker/`: sync server (Hono + D1). Same "k1" crypto format and `/api/v1` protocol as the app.
-- `src/` at the root: the first PWA version, kept for reference only. Do not develop it further.
+- `worker/`: API-only sync server (Hono + D1), live at kosh.crizatech.workers.dev (first Cloudflare account).
+  Deploy: `npm run deploy` at the repo root.
+- The first PWA version was removed 2026-12-04 (git history has it); `app/tests/fixtures/web-k1.json` keeps
+  its encryption format so the app proves it can still open that data.
 
 ## Rules
 - Crypto lives only in `app/src/lib/crypto.ts` (@noble AES-GCM, Argon2id, HKDF). Only ciphertext is

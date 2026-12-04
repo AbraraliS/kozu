@@ -1,0 +1,17 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.criza.kosh'
+version = '1.0.0'
+
+android {
+  namespace "dev.criza.kosh.crypto"
+}
+
+dependencies {
+  // Argon2id (RFC 9106) in native code; MIT-style Bouncy Castle licence.
+  implementation "org.bouncycastle:bcprov-jdk18on:1.80"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
+}

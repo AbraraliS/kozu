@@ -1,0 +1,32 @@
+{
+  "note": "Made by the first (web) Kosh, kept so the app proves it still opens that format. Test key only.",
+  "keyB64": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw=",
+  "record": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "blob": "k1.QtXiKK//QELE93gY.HtbbyVrTlcpHeB5Sq8Yo52u15kUjrURLnDjN4qNeO2vuHDU7sv4mZYCDyqnTsw==",
+    "value": {
+      "hello": "kosh",
+      "amount": 2500
+    }
+  },
+  "password": {
+    "record": {
+      "salt": "AZ6EuvTyFbNL8CAQ75QOMA==",
+      "kdf": {
+        "alg": "argon2id",
+        "m": 256,
+        "t": 1,
+        "p": 1
+      },
+      "wrapped": "k1.oN0HssRsUF3Z8cPB.MolWEKvEsZz/WeP+3IRVa5D2R6kkw7JXsDOEMTp6tNk7uyz6zNPrym0ObuF5Iebr"
+    },
+    "password": "pass phrase 1"
+  },
+  "recovery": {
+    "record": {
+      "salt": "IuQ+//6g+151msj5Wy+LXg==",
+      "wrapped": "k1.3A1Dj3RTZLkX4p1P./kbwoGcSemvRyLpEKWGILrAaqtfnZxInYwWXC6buOZal+KIIqo3EeKR4fGhWtobW"
+    },
+    "code": "53GVR-FCYV0-0QTWC-9JQEX-TBS8Q-4K1F0-7XFK1-HGKKF"
+  }
+}
