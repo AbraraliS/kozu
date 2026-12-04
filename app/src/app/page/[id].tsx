@@ -57,7 +57,10 @@ export default function Page() {
           <View>
             <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: space.l }}>
               <IconButton icon="back" label="Back" onPress={() => router.back()} />
-              <IconButton icon="edit" label="Edit page" onPress={() => router.push({ pathname: "/page-edit", params: { id: a.id } })} />
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <IconButton icon="ask" label="Ask AI about this page" tint={t.accent} onPress={() => router.push({ pathname: "/ask", params: { q: `Explain the ${a.name} page: what came in, what went out, and what is left.` } })} />
+                <IconButton icon="edit" label="Edit page" onPress={() => router.push({ pathname: "/page-edit", params: { id: a.id } })} />
+              </View>
             </View>
             <View style={{ borderRadius: 24, overflow: "hidden" }}>
             <LinearGradient colors={[(a.color || k.tint) + "26", t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ alignItems: "center", gap: 6, paddingVertical: space.xl, paddingHorizontal: space.l }}>

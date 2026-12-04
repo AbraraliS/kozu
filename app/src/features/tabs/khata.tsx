@@ -24,7 +24,7 @@ export default function Khata() {
   const places = live.filter((a) => !isParty(a));
   const people = live.filter(isParty).sort((a, b) => Math.abs(bal[b.id] || 0) - Math.abs(bal[a.id] || 0));
   return (
-    <Screen testID="khata" title="Khata" right={<IconButton icon="add" label="New page" onPress={() => router.push("/page-edit")} />}
+    <Screen testID="khata" title="Khata" right={<><IconButton icon="ask" label="Ask AI about your khata" tint={t.accent} onPress={() => router.push({ pathname: "/ask", params: { q: "Who owes me and whom do I owe? Short list with amounts." } })} /><IconButton icon="add" label="New page" onPress={() => router.push("/page-edit")} /></>}
       fab={<Fab label="Add entry" onPress={() => router.push("/capture")} />}>
       <Card pad={false}>
         <LinearGradient colors={[t.accentSoft, t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ padding: space.l }}>

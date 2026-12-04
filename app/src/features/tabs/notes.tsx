@@ -8,7 +8,7 @@ import { Note, useNotes } from "../../lib/hooks";
 import { allLabels, masonry, matches, progress, sortNotes } from "../../lib/notes";
 import { loadPhoto } from "../../lib/vault";
 import { Icon } from "../../ui/Icon";
-import { Chip, Empty, Press, T } from "../../ui/kit";
+import { Chip, Empty, IconButton, Press, T } from "../../ui/kit";
 import { Fab, Screen } from "../../ui/Screen";
 import { font, radius, space, useTheme } from "../../ui/theme";
 
@@ -27,7 +27,7 @@ export default function Notes() {
   }, [notes, q, label]);
   const shown = cols[0].length + cols[1].length;
   return (
-    <Screen testID="notes" title="Notes" fab={<Fab testID="new-note" label="New note" onPress={() => router.push("/note/new")} />}>
+    <Screen testID="notes" title="Notes" right={notes.length ? <IconButton icon="ask" label="Ask AI about your notes" tint={t.accent} onPress={() => router.push({ pathname: "/ask", params: { q: "What is still open in my notes? List the unfinished to-dos." } })} /> : undefined} fab={<Fab testID="new-note" label="New note" onPress={() => router.push("/note/new")} />}>
       {notes.length ? (
         <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 12 }}>
