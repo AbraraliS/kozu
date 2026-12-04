@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { chat, extractJson } from "./ai";
 import { tidyOnce, untidy } from "./aitidy";
-import { aiConfig, type Settings } from "./hooks";
+import { addCategories, aiConfig, type Settings } from "./hooks";
 import { useVault } from "./vault";
 
 export function useAutoTidy(open: boolean, settings: Settings | undefined) {
@@ -26,6 +26,7 @@ export function useAutoTidy(open: boolean, settings: Settings | undefined) {
           async (changes) => {
             const v = useVault.getState();
             const now = v.data.txn || {};
+            await addCategories(changes.map((c) => ({ name: c.category, kind: (now[c.id] as any)?.kind })).filter((c) => c.kind === "expense" || c.kind === "income"));
             await v.putMany("txn", changes.filter((c) => now[c.id]).map((c) => ({ ...(now[c.id] as any), category: c.category })) as any);
           },
         );

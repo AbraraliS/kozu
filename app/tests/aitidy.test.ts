@@ -14,10 +14,10 @@ describe("tidy by itself", () => {
     expect(p.user).toContain('r1: expense ₹100 "chai with Rahul"');
     expect(p.user).not.toContain('"a"');
   });
-  it("keeps only valid categories of the right kind", () => {
+  it("keeps categories of the right kind; a clear new name becomes a new category", () => {
     const list = untidy(txns);
     expect(readTidy({ r1: "Food", r2: "Salary" }, list)).toEqual([{ id: "a", category: "Food" }, { id: "b", category: "Salary" }]);
-    expect(readTidy({ r1: "Salary", r2: "Made up" }, list)).toEqual([]);
+    expect(readTidy({ r1: "Salary", r2: "Made up" }, list)).toEqual([{ id: "b", category: "Made Up" }]);
     expect(readTidy(null, list)).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@ import type { Recurring } from "./recurring";
 import type { Holding } from "./invest";
 // Reading and changing vault data from screens.
 import { useMemo } from "react";
-import { Account, BALANCE_FIX, Txn, balances, byTime, CashCount } from "./money";
+import { Account, BALANCE_FIX, Txn, balances, byTime, CashCount, categoriesFor, cleanCatName, knownCat, setCustomCategories, type CustomCat, type TxnKind } from "./money";
 import type { Proposal } from "./parse";
 import { useVault, SETTINGS_ID, Rec } from "./vault";
 import { DEFAULT_MODEL, healed, type AiConfig } from "./ai";
@@ -98,6 +98,35 @@ export function useSettings(): Settings {
   const s = useVault((st) => st.data.settings[SETTINGS_ID]) as any;
   return s || { id: SETTINGS_ID, voiceLang: "en-IN" };
 }
+// The person's own categories live in settings; keep the money model's list in step with them.
+let lastCats: unknown;
+useVault.subscribe((st) => {
+  const c = (st.data.settings[SETTINGS_ID] as any)?.categories;
+  if (c !== lastCats) { lastCats = c; setCustomCategories(c || []); }
+});
+export function useCategories(kind: TxnKind) {
+  // Re-render when they change; the list itself is cheap (about 20 items), so read it fresh every time.
+  const c = useVault((st) => (st.data.settings[SETTINGS_ID] as any)?.categories);
+  if (c !== lastCats) { lastCats = c; setCustomCategories(c || []); }
+  return categoriesFor(kind);
+}
+/** Save new categories (any not known yet). Used by the + New chip and when Kozu AI names a new one. */
+export async function addCategories(list: CustomCat[]) {
+  const cur: CustomCat[] = ((useVault.getState().data.settings[SETTINGS_ID] as any)?.categories || []).slice();
+  let changed = false;
+  for (const c of list) {
+    const name = cleanCatName(c.name);
+    if (!name || name.toLowerCase() === "other" || knownCat(c.kind, name)) continue;
+    cur.push({ ...c, name });
+    setCustomCategories(cur); // so the next one in this batch sees it
+    changed = true;
+  }
+  if (changed) await saveSettings({ categories: cur } as any);
+}
+export async function removeCategory(kind: TxnKind, name: string) {
+  const cur: CustomCat[] = (useVault.getState().data.settings[SETTINGS_ID] as any)?.categories || [];
+  await saveSettings({ categories: cur.filter((c) => !(c.kind === kind && c.name === name)) } as any);
+}
 export const saveSettings = (patch: Partial<Settings>) => {
   const cur = useVault.getState().data.settings[SETTINGS_ID] || { id: SETTINGS_ID };
   return useVault.getState().put("settings", { ...cur, ...patch, id: SETTINGS_ID });
@@ -146,6 +175,8 @@ export async function applyProposals(list: Proposal[], source: Txn["source"]) {
     return created.get(name.toLowerCase());
   };
   const moves = list.filter((p) => !p.action);
+  // A category Kozu AI named that is not in the list yet becomes one of the person's own.
+  await addCategories(moves.filter((p) => (p.kind === "expense" || p.kind === "income") && p.category && !knownCat(p.kind, p.category)).map((p) => ({ name: p.category!, kind: p.kind as "expense" | "income" })));
   const txns: Partial<Txn & Rec>[] = [];
   for (const p of moves) {
     txns.push({
@@ -153,7 +184,7 @@ export async function applyProposals(list: Proposal[], source: Txn["source"]) {
       amount: p.amount,
       from: p.kind === "income" ? undefined : await resolve(p.from),
       to: p.kind === "expense" ? undefined : await resolve(p.to),
-      category: p.kind === "transfer" ? undefined : p.category,
+      category: p.kind === "transfer" ? undefined : knownCat(p.kind, p.category) || p.category,
       note: p.note,
       date: p.date,
       time: p.time,

@@ -103,6 +103,7 @@ import { UsersThreeIcon } from "phosphor-react-native/src/icons/UsersThree";
 import { WalletIcon } from "phosphor-react-native/src/icons/Wallet";
 import { WarningIcon } from "phosphor-react-native/src/icons/Warning";
 import { XIcon } from "phosphor-react-native/src/icons/X";
+import { catOf, isCustomCat, type TxnKind } from "../lib/money";
 
 type Weight = "regular" | "bold" | "fill" | "duotone" | "light";
 const MAP = {
@@ -225,6 +226,14 @@ export const CATEGORY_ICON: Record<string, IconName> = {
   Charity: "heart", "Fees & tax": "tax", Other: "other", Salary: "salary", Sales: "shop", Freelance: "laptop",
   Interest: "percent", Refund: "refund", Gift: "gift",
 };
+/** Icons offered for a new category. */
+export const CAT_ICON_CHOICES: IconName[] = ["tag", "food", "cart", "bag", "car", "bike", "travel", "home", "bolt", "medical", "health", "school", "family", "heart", "gift", "shop", "laptop", "ticket", "receipt", "star", "medal", "globe", "box", "salary", "percent", "cash"];
+/** The icon for a category: built-in ones by name, the person's own by what they picked. */
+export function catIcon(kind: TxnKind, name?: string): IconName {
+  if (name && CATEGORY_ICON[name]) return CATEGORY_ICON[name];
+  const own = isCustomCat(kind, name) ? catOf(kind, name)[1] : "";
+  return own in MAP ? (own as IconName) : isCustomCat(kind, name) ? "tag" : "other";
+}
 export const KIND_ICON: Record<string, IconName> = {
   cash: "cash", bank: "bank", wallet: "upi", card: "card", loan: "loan", investment: "invest", gold: "gold",
   person: "person", business: "shop", other: "box",

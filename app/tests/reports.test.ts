@@ -30,3 +30,12 @@ describe("reports", () => {
     expect(bs.netWorth).toBe(3700 + 5000 + 450 - 900);
   });
 });
+
+describe("balance sheet with investments", () => {
+  it("FDs and other investments count in savings and net worth", () => {
+    const a: any[] = [{ id: "cash", name: "Cash", kind: "cash", opening: 1000 }];
+    const bs = balanceSheet(a, [], undefined, [{ id: "h:1", name: "SBI FD", amount: 50000 }]);
+    expect(bs.invest).toEqual([{ id: "h:1", name: "SBI FD", amount: 50000 }]);
+    expect(bs.netWorth).toBe(51000);
+  });
+});

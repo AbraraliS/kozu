@@ -17,7 +17,7 @@ import { useDraft } from "../lib/draft";
 import { jpegBase64, pickImage, pickImages, readQr, readText, scanDocuments } from "../lib/capture";
 import { readBill, readPaymentScreenshot, readUpiQr, whatIs, type Money } from "../lib/scan";
 import { savePhoto, useVault } from "../lib/vault";
-import { today, nowTime, EXPENSE_CATEGORIES, type Account } from "../lib/money";
+import { today, nowTime, categoriesFor, type Account } from "../lib/money";
 import { cardFromUris, useCardDraft } from "./card-new";
 import { Icon, IconName } from "../ui/Icon";
 import { Chip, Press, T, haptic } from "../ui/kit";
@@ -33,7 +33,7 @@ function toProposal(m: Money, kind: "bill" | "shot", accounts: Account[], day: s
   const upi = accounts.find((a) => a.kind === "wallet")?.id || cash;
   const from = kind === "shot" ? upi : cash;
   const person = accounts.find((a) => (a.kind === "person" || a.kind === "business") && m.party && a.name.toLowerCase() === m.party.toLowerCase());
-  const cat = EXPENSE_CATEGORIES.find(([n, , , kw]) => n === m.category || kw.some((w) => `${m.merchant || m.party || ""}`.toLowerCase().includes(w)))?.[0] || "Other";
+  const cat = categoriesFor("expense").find(([n, , , kw]) => n === m.category || kw.some((w) => `${m.merchant || m.party || ""}`.toLowerCase().includes(w)))?.[0] || "Other";
   const date = m.date && m.date <= today() ? m.date : day;
   const base = { amount: m.amount!, date, time: m.time || (date === today() ? nowTime() : undefined), note: m.party || m.merchant || (kind === "bill" ? "Bill" : "Payment"), confidence: "high" as const, text };
   return person

@@ -5,7 +5,8 @@ import * as Sharing from "expo-sharing";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useBalances } from "../lib/hooks";
+import { useBalances, useHoldings } from "../lib/hooks";
+import { holdingValue } from "../lib/invest";
 import { periods } from "../lib/ledger";
 import { today } from "../lib/money";
 import { trialBalance } from "../lib/postings";
@@ -28,7 +29,10 @@ export default function Reports() {
   const p = per.find((x) => x.id === pid)!;
   const until = p.to && p.to < today() ? p.to : today();
   const pl = useMemo(() => profitLoss(txns as any, p.from, p.to), [txns, p]);
-  const bs = useMemo(() => balanceSheet(accounts, txns as any, until), [accounts, txns, until]);
+  const holdings = useHoldings();
+  // FDs, stocks, gold and other investments count in "Savings & gold" at their value on that date.
+  const invLines = useMemo(() => holdings.filter((h) => !h.closed && (!h.start || h.start <= until)).map((h) => ({ id: `h:${h.id}`, name: h.where ? `${h.name} · ${h.where}` : h.name, amount: holdingValue(h, until) })), [holdings, until]);
+  const bs = useMemo(() => balanceSheet(accounts, txns as any, until, invLines), [accounts, txns, until, invLines]);
   const tb = useMemo(() => trialBalance(accounts, txns as any, until), [accounts, txns, until]);
   const m = (n: number) => (hide ? "₹ ••••" : rupees(n));
   const asOn = new Date(until + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -121,7 +125,7 @@ export default function Reports() {
   );
 }
 
-const openPage = (id: string) => router.push({ pathname: "/page/[id]", params: { id, view: "ledger" } });
+const openPage = (id: string) => (id.startsWith("h:") ? router.push({ pathname: "/holding", params: { id: id.slice(2) } }) : router.push({ pathname: "/page/[id]", params: { id, view: "ledger" } }));
 
 function Block({ title, lines, total, m, tint, onOpen }: { title: string; lines: Line[]; total?: number; m: (n: number) => string; tint?: string; onOpen?: (id: string) => void }) {
   const t = useTheme();

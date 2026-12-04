@@ -1,6 +1,6 @@
 // Bank, card and UPI SMS -> diary entries waiting for one tap. Read on the phone only; the SMS text
 // never leaves it. OTPs, offers, failed and declined payments are skipped.
-import { Account, EXPENSE_CATEGORIES, INCOME_CATEGORIES, Cat } from "./money";
+import { Account, categoriesFor, Cat } from "./money";
 
 export type BankSms = {
   amount: number;
@@ -59,7 +59,7 @@ export function readBankSms(body: string, sender = ""): BankSms | null {
   }
   const method = /\bupi\b|vpa|@/i.test(s) ? "upi" : /\batm\b|withdrawn/i.test(s) ? "atm" : /\bcard\b|pos\b/i.test(s) ? "card" : /\bneft\b/i.test(s) ? "neft" : /\bimps\b/i.test(s) ? "imps" : "other";
   const text = `${party || ""} ${vpa || ""} ${sender}`;
-  const category = direction === "out" ? guess(EXPENSE_CATEGORIES, text) : guess(INCOME_CATEGORIES, `${s}`);
+  const category = direction === "out" ? guess(categoriesFor("expense"), text) : guess(categoriesFor("income"), `${s}`);
   return { amount, direction, last4, party, vpa, ref, balance: bal ? Number(bal[1].replace(/,/g, "")) : undefined, date, method, category };
 }
 

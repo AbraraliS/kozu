@@ -37,6 +37,8 @@ Places: use page names exactly as listed. A person not listed: their name with "
 cash place not listed (a new bank account): its short name with "newPlace": "bank" or "wallet" or "cash". "Papa",
 "mummy", "bhai", "brother" are people. If no place is said for a spend or income, use "Cash". UPI apps (GPay,
 PhonePe, Paytm) mean the UPI page. An online order (Flipkart, Amazon) with no place said is paid from UPI.
+Categories: use one of the listed names for spending or income. When none fits, give a short new name (1-2 words,
+Title Case, like "Pet Care" or "Tuition Income"), never "Other" for something clear.
 Amounts are rupee numbers (1L = 100000, 5k = 5000). Skip sentences with no money. Never invent a ref.
 Reply with JSON only: {"items":[{"action":"add","kind":"","amount":0,"from":"","to":"","category":"","note":"","date":"","newParty":false,"newPlace":""}]}
 Example (today 2026-03-20): "10/3 Meena didi gave me 50k to keep for her son's fees, I will pay the school 10k every

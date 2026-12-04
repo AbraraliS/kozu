@@ -6,7 +6,7 @@ import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture
 import { useVault } from "../lib/vault";
 import { toast } from "./toast";
 import { Account, Txn, catOf, kindOf, today, whoseMoney } from "../lib/money";
-import { CATEGORY_ICON, Icon, KIND_ICON } from "./Icon";
+import { catIcon, Icon, KIND_ICON } from "./Icon";
 import { Amount, Press, T, haptic, usePrivacy, rupees } from "./kit";
 import { radius, space, useTheme } from "./theme";
 import { openMenu } from "./menu";
@@ -25,7 +25,7 @@ export function txnLook(t: Pick<Txn, "kind" | "category" | "from" | "to" | "note
   }
   const [cat, , tint] = catOf(t.kind, t.category);
   return {
-    icon: CATEGORY_ICON[cat] || "other",
+    icon: catIcon(t.kind, cat),
     tint,
     title: t.note || cat,
     // A split shows who shared it: "Food · Cash · split with Rahul, Amit".

@@ -3,19 +3,23 @@
 import { Account, Txn, balances, totals, whoseMoney, periodSummary, monthKey, today } from "./money";
 import type { Card, Note } from "./hooks";
 import { typeOf, expiries, isSecretType } from "./cards";
+import { holdingValue, type Holding } from "./invest";
 
 const r = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
 /** `small` is for a slow own server: fewer entries and notes so the first word comes in seconds. */
-export function buildContext(accounts: Account[], txns: Txn[], notes: Note[], cards: Card[], small = false) {
+export function buildContext(accounts: Account[], txns: Txn[], notes: Note[], cards: Card[], small = false, holdings: Holding[] = []) {
   const bal = balances(accounts, txns);
   const t = totals(accounts, bal);
   const w = whoseMoney(accounts, bal);
   const name = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
   const m = periodSummary(txns, monthKey(today()));
+  const open = holdings.filter((h) => !h.closed);
+  const invested = open.reduce((s, h) => s + holdingValue(h, today()), 0);
   const lines = [
     `Today: ${today()}`,
-    `In hand (cash+bank+UPI): ${r(t.inHand)}; mine after others' money and dues: ${r(t.mine)}; card/loan dues ${r(t.dues)}; others owe me ${r(t.owedToMe)}; I owe or hold for others ${r(t.iOwe)}.`,
+    `In hand (cash+bank+UPI): ${r(t.inHand)}; investments (FD, stocks, gold...) ${r(invested)}; mine after others' money and dues, with investments: ${r(t.mine + invested)}; card/loan dues ${r(t.dues)}; others owe me ${r(t.owedToMe)}; I owe or hold for others ${r(t.iOwe)}.`,
+    ...(open.length ? [`Investments: ${open.slice(0, small ? 8 : 30).map((h) => `${h.name}${h.where ? " at " + h.where : ""} ${r(holdingValue(h, today()))}${h.maturity ? " matures " + h.maturity : ""}`).join("; ")}`] : []),
     `Whose money in hand: mine ${r(w.mine)}${w.others.map((o) => `, ${o.account.name} ${r(o.amount)}`).join("")}.`,
     `Pages: ${accounts.filter((a) => !a.archived).map((a) => `${a.name} [${a.kind}] ${r(bal[a.id] || 0)}`).join("; ")}`,
     `This month: in ${r(m.income)}, spent ${r(m.expense)}; top spending ${m.byCat.slice(0, 6).map(([c, v]) => `${c} ${r(v)}`).join(", ")}.`,

@@ -9,12 +9,13 @@ import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDraft } from "../lib/draft";
 import { applyProposals, accountName, useBalances, useDiary } from "../lib/hooks";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, TxnKind, today } from "../lib/money";
+import { TxnKind, today } from "../lib/money";
 import type { Proposal } from "../lib/parse";
 import { parseAmount } from "../lib/parse";
 import { savePhoto, useVault } from "../lib/vault";
 import { AccountPicker } from "../features/AccountPicker";
-import { CATEGORY_ICON, Icon } from "../ui/Icon";
+import { Icon } from "../ui/Icon";
+import { CategoryPicker } from "../features/CategoryPicker";
 import { Button, Card, Chip, IconButton, Segmented, T, haptic, Amount } from "../ui/kit";
 import { txnLook } from "../ui/money";
 import { toast } from "../ui/toast";
@@ -170,7 +171,6 @@ function ProposalCard(props: CardProps) {
 function MoveCard({ p, accounts, open, onToggle, onChange, onRemove, testID }: CardProps) {
   const t = useTheme();
   const look = txnLook(p, accounts);
-  const cats = p.kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   const missing = p.kind === "income" ? !p.to : p.kind === "expense" ? !p.from : !p.from || !p.to;
   return (
     <Card pad={false} style={{ borderWidth: missing || p.confidence === "low" ? 1.5 : 0, borderColor: t.orange }}>
@@ -205,9 +205,7 @@ function MoveCard({ p, accounts, open, onToggle, onChange, onRemove, testID }: C
           {p.kind !== "transfer" ? (
             <View style={{ marginTop: space.m }}>
               <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 2 }}>Category</T>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {cats.map(([name]) => <Chip key={name} label={name} icon={CATEGORY_ICON[name]} active={p.category === name} onPress={() => onChange({ category: name })} />)}
-              </View>
+              <CategoryPicker kind={p.kind} value={p.category} onChange={(name) => onChange({ category: name })} />
             </View>
           ) : null}
           <TextInput

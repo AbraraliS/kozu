@@ -50,6 +50,8 @@ tampered file cannot replace the app.
   that always matches, for this month, last month, the financial year or all time. Share any as a PDF.
 - Changes: every entry added, edited (with the old amount) and deleted, and each entry shows its own
   edit history.
+- Your own categories for Spent and Got (name, icon, words that mean it): the offline reader and Kozu AI use
+  them, and when nothing fits, Kozu AI names a new one by itself.
 - Search everything from the top of any tab: pages with their balances, entries (by name, note, category or
   amount), wallet items (names only, never numbers), notes and investments.
 - "In hand": how much money you have right now, and whose it is.

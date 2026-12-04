@@ -6,7 +6,7 @@ import { View, useWindowDimensions } from "react-native";
 import { useBalances, useHoldings } from "../../lib/hooks";
 import { summary } from "../../lib/invest";
 import { Account, catOf, flows, isParty, kindOf, monthKey, periodSummary, today, totals } from "../../lib/money";
-import { CATEGORY_ICON, Icon, KIND_ICON } from "../../ui/Icon";
+import { catIcon, Icon, KIND_ICON } from "../../ui/Icon";
 import { Amount, Card, IconButton, Press, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
 import { Fab, Screen } from "../../ui/Screen";
 import { DatePicker } from "../../ui/DatePicker";
@@ -35,10 +35,10 @@ export default function Khata() {
       <Card pad={false}>
         <LinearGradient colors={[t.accentSoft, t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ padding: space.l }}>
         <T v="footnote" c="label2">Mine, after dues and others' money</T>
-        <Amount testID="mine" value={tot.mine} v="hero" />
+        <Amount testID="mine" value={tot.mine + inv.current} v="hero" />
         <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: space.l, rowGap: 14 }}>
           <Mini label="In hand" value={tot.inHand} onPress={() => setTab("places")} />
-          <Mini label="Savings & gold" value={tot.other} onPress={() => router.push("/invest")} />
+          <Mini label="Savings & gold" value={tot.other + inv.current} onPress={() => router.push("/invest")} />
           <Mini label="Others owe me" value={tot.owedToMe} c="green" onPress={() => setTab("people")} />
           <Mini label="I owe / hold" value={tot.iOwe} c="red" onPress={() => setTab("people")} />
           {tot.dues ? <Mini label="Card & loan dues" value={tot.dues} c="red" onPress={() => setTab("ledger")} /> : null}
@@ -202,7 +202,7 @@ function Month({ accounts, txns }: { accounts: Account[]; txns: any[] }) {
               return (
                 <View key={cat} style={{ gap: 6 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <Icon name={CATEGORY_ICON[cat] || "other"} size={16} color={tint} />
+                    <Icon name={catIcon("expense", cat)} size={16} color={tint} />
                     <T v="sub" style={{ flex: 1 }}>{cat}</T>
                     <T v="sub" num style={{ fontFamily: font.semibold }}>{hide ? "••••" : rupees(v)}</T>
                   </View>

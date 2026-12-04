@@ -24,7 +24,8 @@ export function profitLoss(txns: Txn[], from?: string, to?: string) {
 
 export type Line = { id: string; name: string; amount: number };
 /** What you have and what you owe on a date: money, investments, dues to you; cards, loans, dues to others. */
-export function balanceSheet(accounts: Account[], txns: Txn[], on?: string) {
+/** Investments (FD, stocks, gold...) come from the Investments screen: pass them as lines with today's value. */
+export function balanceSheet(accounts: Account[], txns: Txn[], on?: string, investments: Line[] = []) {
   const bal = balances(accounts, txns, on);
   const money: Line[] = [], invest: Line[] = [], owedToMe: Line[] = [], cards: Line[] = [], iOwe: Line[] = [], overdrawn: Line[] = [];
   for (const a of accounts) {
@@ -37,6 +38,7 @@ export function balanceSheet(accounts: Account[], txns: Txn[], on?: string) {
     else if (isLiquid(a)) (v >= 0 ? money : overdrawn).push(line); // below zero: more went out than was written in
     else (v >= 0 ? invest : overdrawn).push(line);
   }
+  for (const h of investments) if (h.amount > 0) invest.push({ ...h, amount: r2(h.amount) });
   const sum = (l: Line[]) => r2(l.reduce((s, x) => s + x.amount, 0));
   const assets = r2(sum(money) + sum(invest) + sum(owedToMe));
   const liabilities = r2(sum(cards) + sum(iOwe) + sum(overdrawn));

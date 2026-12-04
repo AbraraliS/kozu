@@ -6,14 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccounts, saveProposals } from "../lib/hooks";
-import { addDays, EXPENSE_CATEGORIES, INCOME_CATEGORIES, nowTime, today, Txn, TxnKind } from "../lib/money";
+import { addDays, nowTime, today, Txn, TxnKind } from "../lib/money";
 import { parseAmount } from "../lib/parse";
 import { loadPhoto, useVault } from "../lib/vault";
 import { useDraft } from "../lib/draft";
 import { AccountPicker } from "../features/AccountPicker";
+import { CategoryPicker } from "../features/CategoryPicker";
 import { SplitBox, SplitToggle, splitStateOf, splitsFor, type SplitState } from "../features/SplitBox";
 import { dayTitle } from "../features/tabs/today";
-import { CATEGORY_ICON } from "../ui/Icon";
 import { Button, Chip, IconButton, Segmented, T, haptic } from "../ui/kit";
 import { toast } from "../ui/toast";
 import { font, radius, space, useTheme } from "../ui/theme";
@@ -43,7 +43,6 @@ export default function EntrySheet() {
     if (existing?.photoId) loadPhoto(existing.photoId).then(setPhoto);
   }, [existing?.photoId]);
   const set = (p: Partial<Txn>) => setD((x) => ({ ...x, ...p }));
-  const cats = d.kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   const parts = splitOn && d.kind === "expense" ? splitsFor(split, d.amount || 0) : [];
   const splitOk = parts.reduce((s, p) => s + p.amount, 0) <= (d.amount || 0) + 0.001;
   const valid = splitOk && (d.amount || 0) > 0 && (d.kind === "income" ? !!d.to : d.kind === "expense" ? !!d.from : !!d.from && !!d.to && d.from !== d.to);
@@ -94,9 +93,7 @@ export default function EntrySheet() {
         {d.kind !== "transfer" ? (
           <View style={{ marginTop: space.l }}>
             <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 2 }}>Category</T>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {cats.map(([name]) => <Chip key={name} label={name} icon={CATEGORY_ICON[name]} active={d.category === name} onPress={() => set({ category: name })} />)}
-            </View>
+            <CategoryPicker kind={d.kind || "expense"} value={d.category} onChange={(name) => set({ category: name })} />
           </View>
         ) : null}
         {d.kind === "expense" ? (

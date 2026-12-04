@@ -1,0 +1,28 @@
+# Your own category: make "Pet care" from the entry screen, save a spend with it; Khata shows savings with investments.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "tab-today" }
+- runFlow:
+    when: { visible: { id: "composer-send" } }
+    commands:
+      - tapOn: { id: "composer" }
+      - eraseText: 60
+      - hideKeyboard
+- tapOn: { id: "fab" }
+- tapOn: { id: "quick-out" }
+- tapOn: { id: "entry-amount" }
+- inputText: "600"
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "cat-new" }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: "cat-new" }
+- tapOn: { id: "cat-name" }
+- inputText: "home plants"
+- tapOn: { id: "cat-save" }
+- assertNotVisible: { id: "cat-sheet" }
+- scrollUntilVisible: { element: { id: "cat-Home Plants" }, direction: DOWN, timeout: 8000 }
+- takeScreenshot: shots/29-new-category
+- tapOn: { id: "entry-save" }
+- tapOn: { id: "tab-khata" }
+- takeScreenshot: shots/30-khata-savings

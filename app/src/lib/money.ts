@@ -97,9 +97,27 @@ export const INCOME_CATEGORIES: Cat[] = [
   ["Rent", "House", "#AC8E68", ["rent received", "bhada aavyu", "kiraya mila"]],
   ["Other", "DotsThreeCircle", "#8E8E93", []],
 ];
+/** A category the person (or Kozu AI) made. Kept in settings; its words help the offline reader. */
+export type CustomCat = { name: string; kind: "expense" | "income"; icon?: string; tint?: string; words?: string[] };
+const CAT_TINTS = ["#FF9F0A", "#30B0C7", "#BF5AF2", "#FF375F", "#34C759", "#5E5CE6", "#FF6B3D", "#0A84FF"];
+let custom: { expense: Cat[]; income: Cat[] } = { expense: [], income: [] };
+/** Load the person's own categories (called whenever settings change). */
+export function setCustomCategories(list: CustomCat[] = []) {
+  const make = (c: CustomCat, i: number): Cat => [c.name, c.icon || "Tag", c.tint || CAT_TINTS[i % CAT_TINTS.length], [c.name.toLowerCase(), ...(c.words || []).map((w) => w.toLowerCase())]];
+  custom = { expense: list.filter((c) => c.kind === "expense").map(make), income: list.filter((c) => c.kind === "income").map(make) };
+}
+/** Built-in categories, then the person's own, with "Other" last. */
+export function categoriesFor(kind: TxnKind): Cat[] {
+  const base = kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  return [...base.slice(0, -1), ...custom[kind === "income" ? "income" : "expense"], base[base.length - 1]];
+}
+export const isCustomCat = (kind: TxnKind, name?: string) => !!name && custom[kind === "income" ? "income" : "expense"].some(([n]) => n === name);
+/** Tidy a new category name: trimmed, short, first letters capitalised ("pet care" -> "Pet Care"). */
+export const cleanCatName = (s: string) => s.replace(/[^\p{L}\p{N}&' -]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 24).replace(/(^|\s)(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase());
+/** The known category with this name, ignoring case ("food" -> "Food"), or undefined. */
+export const knownCat = (kind: TxnKind, name?: string) => (name ? categoriesFor(kind).find(([n]) => n.toLowerCase() === name.trim().toLowerCase())?.[0] : undefined);
 export const catOf = (kind: TxnKind, name?: string): Cat =>
-  (kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).find(([n]) => n === name) ||
-  (kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).slice(-1)[0];
+  categoriesFor(kind).find(([n]) => n === name) || categoriesFor(kind).slice(-1)[0];
 
 // ---------- Dates ----------
 const pad = (n: number) => String(n).padStart(2, "0");

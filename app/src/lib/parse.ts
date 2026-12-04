@@ -4,7 +4,7 @@
 // confidence is returned in `unsure`, so the app can ask the AI or the user.
 
 import { isStory } from "./aiplan";
-import { Account, EXPENSE_CATEGORIES, INCOME_CATEGORIES, Kind, Txn, TxnKind, Cat, isParty, today, nowTime } from "./money";
+import { Account, categoriesFor, Kind, Txn, TxnKind, Cat, isParty, today, nowTime } from "./money";
 import { dateIn } from "./when";
 import { type Action, amountsIn, findTarget, isBalanceStatement, isDelete, isFix, knownPlace, newAndOld } from "./intent";
 
@@ -303,8 +303,8 @@ export function parseClause(clause: string, accounts: Account[], d: ParseDefault
       : { ...base, note, kind: "transfer", from: myPlace, to: pid(party), newParty, confidence: myPlace ? "high" : "low" };
   }
 
-  const incomeCat = guessCategory(INCOME_CATEGORIES, lower);
-  const expenseCat = guessCategory(EXPENSE_CATEGORIES, lower);
+  const incomeCat = guessCategory(categoriesFor("income"), lower);
+  const expenseCat = guessCategory(categoriesFor("expense"), lower);
   const isIncome = (verbGet && !verbSpend) || (incomeCat !== "Other" && !verbSpend && expenseCat === "Other");
   if (isIncome) {
     const to = placeTo?.account?.id || anyPlace?.account?.id || fallback;

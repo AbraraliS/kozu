@@ -4,7 +4,7 @@
 import { fetch as expoFetch } from "expo/fetch";
 import type { Account, Txn } from "./money";
 import type { Proposal } from "./parse";
-import { today, nowTime } from "./money";
+import { categoriesFor, today, nowTime } from "./money";
 import { DIARY_RULES, toProposals } from "./aiplan";
 import { bestModel, buildRequest, errorText, isPrivate, modelGone, modelsRequest, pickVision, streamPiece, wireOf, type AiConfig, type ChatOpts, type Msg } from "./aiproviders";
 
@@ -87,7 +87,7 @@ export async function parseDiaryAi(cfg: AiConfig, text: string, accounts: Accoun
   const recentText = refs.map((t, i) => `r${i + 1}: ${t.date} ${t.kind} ${t.amount} ${t.note || t.category || ""} ${t.from ? "from " + nameOf(t.from) : ""} ${t.to ? "to " + nameOf(t.to) : ""}`.replace(/\s+/g, " ").trim()).join("\n");
   const reply = await chat(cfg, [
     { role: "system", content: DIARY_RULES },
-    { role: "user", content: `Today: ${today()}\nWritten on: ${date}\nPages: ${list}\nRecent:\n${recentText || "(none)"}\nDiary: ${text}` },
+    { role: "user", content: `Today: ${today()}\nWritten on: ${date}\nPages: ${list}\nSpending categories: ${categoriesFor("expense").map((c) => c[0]).join(", ")}\nIncome categories: ${categoriesFor("income").map((c) => c[0]).join(", ")}\nRecent:\n${recentText || "(none)"}\nDiary: ${text}` },
   ], { json: true, signal });
   const j = extractJson<{ items?: any[]; entries?: any[] }>(reply);
   return toProposals(j?.items || j?.entries || [], accounts, refs, date, text, date === today() ? nowTime() : undefined);

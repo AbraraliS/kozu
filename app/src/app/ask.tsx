@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ASK_SYSTEM, chat, FREE_SYSTEM } from "../lib/ai";
 import { jpegBase64, pickImage } from "../lib/capture";
 import { buildContext } from "../lib/context";
-import { aiConfig, saveSettings, useBalances, useCards, useNotes, useSettings } from "../lib/hooks";
+import { aiConfig, saveSettings, useBalances, useCards, useHoldings, useNotes, useSettings } from "../lib/hooks";
 import { plain } from "../lib/md";
 import { isStory } from "../lib/aiplan";
 import { readWords } from "../lib/read";
@@ -55,6 +55,7 @@ export default function Ask() {
   const { accounts, txns } = useBalances();
   const notes = useNotes();
   const cards = useCards();
+  const holdings = useHoldings();
   const chats = useVault((s) => s.data.chat) as unknown as Record<string, Chat>;
   const ai = aiConfig(settings);
   const params = useLocalSearchParams<{ q?: string; voice?: string; chat?: string; photo?: string }>();
@@ -125,7 +126,7 @@ export default function Ask() {
     abort.current = new AbortController();
     let reply = "";
     try {
-      const sys = useData ? `${DATA_SYSTEM}\n\n${buildContext(accounts, txns, notes, cards, ai.provider === "ollama" || !ai.provider)}` : FREE_SYSTEM;
+      const sys = useData ? `${DATA_SYSTEM}\n\n${buildContext(accounts, txns, notes, cards, ai.provider === "ollama" || !ai.provider, holdings)}` : FREE_SYSTEM;
       // Only the newest photo travels with the question: older ones were already answered, and resending
       // them made every reply slow.
       const recent = history.slice(-20);

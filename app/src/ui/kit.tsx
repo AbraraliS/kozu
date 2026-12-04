@@ -180,10 +180,10 @@ export function IconButton({ icon, onPress, label, tint, bg, size = 40, testID }
   );
 }
 
-export function Chip({ label, active, onPress, icon, testID }: { label: string; active?: boolean; onPress?: () => void; icon?: IconName; testID?: string }) {
+export function Chip({ label, active, onPress, onLongPress, icon, testID }: { label: string; active?: boolean; onPress?: () => void; onLongPress?: () => void; icon?: IconName; testID?: string }) {
   const t = useTheme();
   return (
-    <Press testID={testID} onPress={() => { haptic.tap(); onPress?.(); }} accessibilityRole="button" accessibilityState={{ selected: !!active }}
+    <Press testID={testID} onPress={() => { haptic.tap(); onPress?.(); }} onLongPress={onLongPress} accessibilityRole="button" accessibilityState={{ selected: !!active }}
       style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: active ? (t.dark ? t.accent : t.label) : t.fill, flexDirection: "row", alignItems: "center", gap: 6 }}>
       {icon ? <Icon name={icon} size={16} color={active ? (t.dark ? t.accentInk : t.bg) : t.label} /> : null}
       <Text style={[type.label, { color: active ? (t.dark ? t.accentInk : t.bg) : t.label, fontFamily: active ? font.semibold : font.medium, fontSize: 14 }, scriptFix(label, 14)]}>{label}</Text>
