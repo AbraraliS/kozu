@@ -44,3 +44,21 @@ export function suggestions(txns: Txn[], day: string): string[] {
   q.push("Summarise this month");
   return q.slice(0, 4);
 }
+
+/** Spending per day (YYYY-MM-DD -> rupees), built once so the week strip and calendar can page freely. */
+export function spentByDay(txns: Txn[]) {
+  const m = new Map<string, number>();
+  for (const t of txns) if (spent(t)) m.set(t.date, (m.get(t.date) || 0) + t.amount);
+  return m;
+}
+
+/** Whole days from a to b (b later is positive). */
+export function daysBetween(a: string, b: string) {
+  const [y1, m1, d1] = a.split("-").map(Number);
+  const [y2, m2, d2] = b.split("-").map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+
+/** Week pages back from `end`: page 0 ends on `end`, page 1 the week before... */
+export const weekPageOf = (day: string, end: string) => Math.max(0, Math.floor(daysBetween(day, end) / 7));
+export const weekPageDays = (page: number, end: string) => Array.from({ length: 7 }, (_, i) => addDays(end, i - 6 - page * 7));

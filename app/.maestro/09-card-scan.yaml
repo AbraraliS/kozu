@@ -1,0 +1,35 @@
+# Card camera: open it from Add card, take the front, finish, and land on the card form.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "tab-wallet" }
+- tapOn: { id: "add-card" }
+- tapOn: { id: "scan-any" }
+- runFlow:
+    when: { visible: "While using the app" }
+    commands:
+      - tapOn: "While using the app"
+- runFlow:
+    when: { visible: "Allow camera" }
+    commands:
+      - tapOn: "Allow camera"
+      - runFlow:
+          when: { visible: "While using the app" }
+          commands:
+            - tapOn: "While using the app"
+- extendedWaitUntil: { visible: { id: "scan-shutter" }, timeout: 10000 }
+- takeScreenshot: shots/13-card-camera
+- tapOn: { id: "scan-shutter" }
+- extendedWaitUntil: { visible: { id: "scan-done" }, timeout: 15000 }
+- tapOn: { id: "scan-done" }
+- extendedWaitUntil: { visible: { id: "card-save" }, timeout: 30000 }
+- takeScreenshot: shots/14-card-form
+# Photo preview while editing; the viewer's Save stays readable on black.
+- scrollUntilVisible: { element: "See photo", direction: DOWN, timeout: 10000 }
+- tapOn: "See photo"
+- extendedWaitUntil: { visible: { id: "photo-save" }, timeout: 5000 }
+- takeScreenshot: shots/15-photo-viewer
+- back
+- assertVisible: { id: "card-save" }
+- tapOn: { id: "card-save" }

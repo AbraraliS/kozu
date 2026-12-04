@@ -25,8 +25,9 @@ const useBottom = () => {
   return useContext(InTabs) ? insets.bottom + 74 : insets.bottom;
 };
 
-export function Screen({ title, kicker, right, children, fab, refreshing, onRefresh, testID, header }: {
+export function Screen({ title, kicker, right, children, fab, refreshing, onRefresh, testID, header, onTitlePress, titleLabel }: {
   title: string; kicker?: string; right?: ReactNode; children: ReactNode; fab?: ReactNode; refreshing?: boolean; onRefresh?: () => void; testID?: string; header?: ReactNode;
+  /** Makes the large title a button (Today: opens the calendar). */ onTitlePress?: () => void; titleLabel?: string;
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -48,8 +49,20 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
         contentContainerStyle={{ paddingTop: barH, paddingHorizontal: space.l, paddingBottom: bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}
       >
         <Animated.View style={[{ paddingHorizontal: space.xs, marginBottom: space.l }, bigStyle]}>
-          {kicker ? <T v="label" c="label2" style={{ textTransform: "uppercase", letterSpacing: 0.6 }}>{kicker}</T> : null}
-          <T v="largeTitle" lines={1}>{title}</T>
+          {onTitlePress ? (
+            <Press testID="title-press" onPress={onTitlePress} scaleTo={0.97} accessibilityRole="button" accessibilityLabel={titleLabel || title} style={{ alignSelf: "flex-start" }}>
+              {kicker ? <T v="label" c="label2" style={{ textTransform: "uppercase", letterSpacing: 0.6 }}>{kicker}</T> : null}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <T v="largeTitle" lines={1}>{title}</T>
+                <Icon name="down" size={20} color={t.label3} />
+              </View>
+            </Press>
+          ) : (
+            <>
+              {kicker ? <T v="label" c="label2" style={{ textTransform: "uppercase", letterSpacing: 0.6 }}>{kicker}</T> : null}
+              <T v="largeTitle" lines={1}>{title}</T>
+            </>
+          )}
         </Animated.View>
         {refreshing ? <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={{ alignItems: "center", marginBottom: space.m }}><Logo size={40} loading shadow={false} /></Animated.View> : null}
         {header}

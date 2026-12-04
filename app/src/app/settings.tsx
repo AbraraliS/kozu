@@ -33,7 +33,7 @@ import { installUpdate } from "../lib/installer";
 const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.13.0";
+const VERSION = "1.14.0";
 type Sec = "security" | "ai" | "autofill" | "sync" | "data" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data", updates: "Updates" };
 

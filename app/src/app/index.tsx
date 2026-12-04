@@ -39,6 +39,7 @@ export default function Home() {
   const t = useTheme();
   const { width } = useWindowDimensions();
   const index = useTabs((s) => s.index);
+  const hold = useTabs((s) => s.hold);
   const go = useTabs((s) => s.go);
   const last = useRef(index);
 
@@ -75,6 +76,7 @@ export default function Home() {
         lazy
         lazyPreloadDistance={1}
         overScrollMode="never"
+        swipeEnabled={!hold}
         style={{ backgroundColor: t.bg }}
       />
     </InTabs.Provider>

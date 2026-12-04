@@ -4,12 +4,13 @@ import { usePullRefresh } from "../../lib/refresh";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTabs } from "../../lib/tabs";
-import { ScrollView, TextInput, View, AppState, useWindowDimensions, type TextInputInstance } from "react-native";
+import { FlatList, ScrollView, TextInput, View, AppState, useWindowDimensions, type TextInputInstance } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { useAnimatedStyle, useSharedValue, withSpring, withTiming, useReducedMotion, Easing } from "react-native-reanimated";
-import { insights, week } from "../../lib/insights";
+import { insights, spentByDay, weekPageDays, weekPageOf } from "../../lib/insights";
+import { DatePicker } from "../../ui/DatePicker";
 import { Logo } from "../../ui/Logo";
 import { aiConfig, saveProposals, saveSettings, useBalances, useDiary, usePending, useRecurring, useSettings } from "../../lib/hooks";
 import { describe, dueRecurring } from "../../lib/recurring";
@@ -55,6 +56,8 @@ export default function TodayScreen() {
   const hide = usePrivacy((s) => s.hide);
   const togglePrivacy = usePrivacy((s) => s.toggle);
   const page = useMemo(() => dayPage(accounts, txns, day), [accounts, txns, day]);
+  const [picking, setPicking] = useState(false);
+  const marks = useMemo(() => spentByDay(txns), [txns]);
   const [only, setOnly] = useState<null | "income" | "expense" | "transfer">(null);
   useEffect(() => setOnly(null), [day]);
   const shown = only ? page.entries.filter((e) => flowOf(e, accounts) === only) : page.entries;
@@ -79,8 +82,11 @@ export default function TodayScreen() {
       testID="today"
       title={dayTitle(day)}
       kicker={dayKicker(day)}
+      onTitlePress={() => { haptic.tap(); setPicking(true); }}
+      titleLabel={`${dayKicker(day)}. Choose a date`}
       {...pull}>
       <WeekStrip txns={txns} day={day} setDay={setDay} hide={hide} />
+      <DatePicker visible={picking} onClose={() => setPicking(false)} mode="day" value={day} onPick={setDay} marks={hide ? undefined : marks} />
 
       {/* What I hold: swipe sideways to move between days */}
       <SwipeDay day={day} setDay={setDay}>
@@ -327,23 +333,69 @@ function SwipeDay({ day, setDay, children }: { day: string; setDay: (d: string) 
   );
 }
 
-/** The week, iOS Calendar style: weekday letters, dates in circles (the chosen day filled, today in
- *  accent), and a dot under days with spending that grows with the amount. Tap a day to open it. */
+/** The week, iOS Calendar style: weekday letters, dates in circles (the chosen day filled, today in accent),
+ *  and a dot under days with spending that grows with the amount. Swipe right for earlier weeks, left to come
+ *  back; one week per page. While a finger is on it the tab pager waits (useTabs.hold), so the two never fight. */
 function WeekStrip({ txns, day, setDay, hide }: { txns: any[]; day: string; setDay: (d: string) => void; hide: boolean }) {
-  const t = useTheme();
-  const end = day < today() && addDays(day, 3) <= today() ? addDays(day, 3) : today();
-  const w = useMemo(() => week(txns, end), [txns, end]);
-  const max = Math.max(1, ...w.map((d) => d.out));
+  const end = today();
+  const byDay = useMemo(() => spentByDay(txns), [txns]);
+  const oldest = useMemo(() => txns.reduce((o: string, x: any) => (x.date && x.date < o ? x.date : o), end), [txns, end]);
+  const pages = Math.max(53, weekPageOf(oldest, end) + 2, weekPageOf(day, end) + 2);
+  const [w, setW] = useState(0);
+  const list = useRef<FlatList<number>>(null);
+  const page = useRef(weekPageOf(day, end));
+  const setHold = useTabs((s) => s.setHold);
+  // A day picked elsewhere (calendar, day swipe): bring its week into view.
+  useEffect(() => {
+    const p = weekPageOf(day, end);
+    if (w && p !== page.current) {
+      const near = Math.abs(p - page.current) < 6;
+      page.current = p;
+      list.current?.scrollToIndex({ index: pages - 1 - p, animated: near });
+    }
+  }, [day, w, pages]);
+  const data = useMemo(() => Array.from({ length: pages }, (_, i) => i), [pages]);
   return (
-    <View style={{ flexDirection: "row", marginBottom: space.m, marginTop: -space.s }}>
-      {w.map((d) => {
-        const on = d.day === day;
-        const isToday = d.day === today();
-        const [y, m, dd] = d.day.split("-").map(Number);
+    <View testID="week-strip" onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ marginBottom: space.m, marginTop: -space.s, minHeight: 66 }}
+      onTouchStart={() => setHold(true)} onTouchEnd={() => setHold(false)} onTouchCancel={() => setHold(false)}>
+      {w ? (
+        <FlatList
+          ref={list}
+          data={data}
+          horizontal
+          pagingEnabled
+          nestedScrollEnabled
+          showsHorizontalScrollIndicator={false}
+          initialScrollIndex={pages - 1 - weekPageOf(day, end)}
+          getItemLayout={(_, i) => ({ length: w, offset: w * i, index: i })}
+          windowSize={3}
+          initialNumToRender={2}
+          maxToRenderPerBatch={2}
+          keyExtractor={(i) => String(i)}
+          onMomentumScrollEnd={(e) => { page.current = pages - 1 - Math.round(e.nativeEvent.contentOffset.x / w); setHold(false); }}
+          renderItem={({ item }) => <WeekPage days={weekPageDays(pages - 1 - item, end)} byDay={byDay} day={day} setDay={setDay} hide={hide} width={w} />}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function WeekPage({ days, byDay, day, setDay, hide, width }: { days: string[]; byDay: Map<string, number>; day: string; setDay: (d: string) => void; hide: boolean; width: number }) {
+  const t = useTheme();
+  const now = today();
+  const max = Math.max(1, ...days.map((d) => byDay.get(d) || 0));
+  return (
+    <View style={{ width, flexDirection: "row" }}>
+      {days.map((d) => {
+        const out = byDay.get(d) || 0;
+        const on = d === day;
+        const isToday = d === now;
+        const future = d > now;
+        const [y, m, dd] = d.split("-").map(Number);
         const wd = DAYS[new Date(y, m - 1, dd).getDay()][0];
-        const dot = d.out > 0 ? 4 + Math.round((d.out / max) * 4) : 0;
+        const dot = out > 0 ? 4 + Math.round((out / max) * 4) : 0;
         return (
-          <Press key={d.day} testID={`week-${d.day}`} onPress={() => { haptic.tap(); setDay(d.day); }} accessibilityLabel={`${dayKicker(d.day)}${hide ? "" : `, spent ${rupees(d.out)}`}`} scaleTo={0.9}
+          <Press key={d} testID={`week-${d}`} disabled={future} onPress={() => { haptic.tap(); setDay(d); }} accessibilityLabel={`${dayKicker(d)}${hide ? "" : `, spent ${rupees(out)}`}`} scaleTo={0.9}
             style={{ flex: 1, alignItems: "center", gap: 4 }}>
             <T v="caption" style={{ color: on ? t.label : t.label3, fontFamily: font.semibold, fontSize: 11 }}>{wd}</T>
             <DayCircle n={dd} on={on} isToday={isToday} />

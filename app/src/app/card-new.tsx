@@ -87,18 +87,11 @@ export default function CardNew() {
     if (nfcState === "on") tap();
     return () => nfc?.cancel();
   }, []);
-  const scan = async () => {
-    setBusy(true);
-    try {
-      const d = await scanCard();
-      if (!d) return setBusy(false);
-      haptic.success();
-      useCardDraft.getState().set(d);
-      router.replace("/card-edit");
-    } catch (e: any) {
-      toast(e.message, { error: true });
-      setBusy(false);
-    }
+  // The card camera: a card-shaped frame, cropped exactly, read on the phone (lib/cardframe, card-scan).
+  const scan = () => {
+    haptic.tap();
+    nfc?.cancel();
+    router.replace("/card-scan");
   };
   return (
     <ScrollView showsVerticalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 40 }}>

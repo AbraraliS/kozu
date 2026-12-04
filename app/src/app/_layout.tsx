@@ -133,6 +133,7 @@ function Open() {
         <Stack.Screen name="bin" />
         <Stack.Screen name="photos" />
         <Stack.Screen name="qr" options={{ presentation: "fullScreenModal", animation: "fade" }} />
+        <Stack.Screen name="card-scan" options={{ presentation: "fullScreenModal", animation: "fade" }} />
       </Stack>
     </View>
   );

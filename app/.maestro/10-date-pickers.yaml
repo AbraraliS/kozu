@@ -1,0 +1,33 @@
+# Today: swipe the week strip back and forth; tap the date title to jump to a date.
+# Khata Month: tap the month to pick another one.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "tab-today" }
+- extendedWaitUntil: { visible: { id: "week-strip" }, timeout: 10000 }
+- swipe: { start: "20%,23%", end: "85%,23%", duration: 400 }
+- waitForAnimationToEnd
+- assertVisible: { id: "today" }
+- takeScreenshot: shots/16-week-earlier
+- swipe: { start: "85%,23%", end: "20%,23%", duration: 400 }
+- waitForAnimationToEnd
+- assertVisible: { id: "today" }
+- tapOn: { id: "title-press" }
+- extendedWaitUntil: { visible: { id: "date-picker" }, timeout: 5000 }
+- tapOn: { id: "picker-title" }
+- takeScreenshot: shots/17-picker-months
+- tapOn: "Jan"
+- tapOn: { id: "pick-2026-01-15" }
+- assertNotVisible: { id: "date-picker" }
+- takeScreenshot: shots/18-picked-day
+- tapOn: { id: "title-press" }
+- tapOn: { id: "pick-now" }
+- tapOn: { id: "tab-khata" }
+- tapOn: "Month"
+- tapOn: { id: "month-title" }
+- extendedWaitUntil: { visible: { id: "date-picker" }, timeout: 5000 }
+- takeScreenshot: shots/19-month-picker
+- tapOn: "Mar"
+- assertNotVisible: { id: "date-picker" }
+- assertVisible: "March.*"

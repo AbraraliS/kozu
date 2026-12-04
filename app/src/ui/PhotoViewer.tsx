@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { FlatList, Modal, Pressable, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { downloadPhoto, sharePhoto } from "../lib/photoshare";
-import { Button, IconButton, T, haptic } from "./kit";
+import { Icon } from "./Icon";
+import { Button, IconButton, Press, T, haptic } from "./kit";
 import { toast } from "./toast";
 
 export function PhotoViewer({ photos, start = 0, title, onClose }: { photos: string[]; start?: number; title?: string; onClose: () => void }) {
@@ -16,7 +17,7 @@ export function PhotoViewer({ photos, start = 0, title, onClose }: { photos: str
   const name = `${title || "Kozu photo"}${photos.length > 1 ? ` ${i + 1}` : ""}`;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.96)" }}>
+      <View style={{ flex: 1, backgroundColor: "#000" }}>
         <FlatList ref={list} data={photos} horizontal pagingEnabled showsHorizontalScrollIndicator={false} keyExtractor={(p, k) => `${k}`}
           getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
           onMomentumScrollEnd={(e) => setI(Math.round(e.nativeEvent.contentOffset.x / width))}
@@ -26,7 +27,7 @@ export function PhotoViewer({ photos, start = 0, title, onClose }: { photos: str
             </Pressable>
           )} />
         <View style={{ position: "absolute", top: insets.top + 8, left: 12, right: 12, flexDirection: "row", alignItems: "center" }}>
-          <IconButton icon="close" label="Close" onPress={onClose} />
+          <IconButton icon="close" label="Close" onPress={onClose} bg="rgba(255,255,255,0.16)" tint="#fff" />
           <T v="headline" lines={1} center style={{ flex: 1, color: "#fff" }}>{title || "Photo"}</T>
           <T v="footnote" style={{ color: "#bbb", minWidth: 44, textAlign: "right" }}>{photos.length > 1 ? `${i + 1}/${photos.length}` : ""}</T>
         </View>
@@ -35,9 +36,13 @@ export function PhotoViewer({ photos, start = 0, title, onClose }: { photos: str
             haptic.tap();
             try { await sharePhoto(photos[i], name); } catch (e: any) { toast(e?.message || "Could not share", { error: true }); }
           }} />
-          <Button testID="photo-save" title="Save" icon="download" kind="secondary" style={{ flex: 1 }} onPress={async () => {
+          {/* The viewer is always black: white on glass, whatever the app theme. */}
+          <Press testID="photo-save" accessibilityRole="button" accessibilityLabel="Save" scaleTo={0.97} onPress={async () => {
             try { if (await downloadPhoto(photos[i], name)) { haptic.success(); toast("Saved"); } } catch (e: any) { toast(e?.message || "Could not save", { error: true }); }
-          }} />
+          }} style={{ flex: 1, height: 54, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.16)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+            <Icon name="download" size={20} color="#fff" />
+            <T v="headline" style={{ color: "#fff" }}>Save</T>
+          </Press>
         </View>
       </View>
     </Modal>

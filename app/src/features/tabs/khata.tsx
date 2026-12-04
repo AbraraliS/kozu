@@ -9,6 +9,7 @@ import { Account, catOf, flows, isParty, kindOf, monthKey, periodSummary, today,
 import { CATEGORY_ICON, Icon, KIND_ICON } from "../../ui/Icon";
 import { Amount, Card, IconButton, Press, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
 import { Fab, Screen } from "../../ui/Screen";
+import { DatePicker } from "../../ui/DatePicker";
 import { font, radius, space, useTheme } from "../../ui/theme";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -147,6 +148,7 @@ function Month({ accounts, txns }: { accounts: Account[]; txns: any[] }) {
   const t = useTheme();
   const hide = usePrivacy((s) => s.hide);
   const [m, setM] = useState(monthKey(today()));
+  const [picking, setPicking] = useState(false);
   const sum = useMemo(() => periodSummary(txns, m), [txns, m]);
   const fl = useMemo(() => flows(accounts, txns, m).slice(0, 12), [accounts, txns, m]);
   const [y, mo] = m.split("-").map(Number);
@@ -166,9 +168,14 @@ function Month({ accounts, txns }: { accounts: Account[]; txns: any[] }) {
     <View>
       <View style={{ flexDirection: "row", alignItems: "center", marginTop: space.l, gap: 8 }}>
         <IconButton icon="left" label="Previous month" size={34} onPress={() => shift(-1)} />
-        <T v="headline" style={{ flex: 1, textAlign: "center" }}>{MONTHS[mo - 1]} {y}</T>
+        <Press testID="month-title" onPress={() => { haptic.tap(); setPicking(true); }} scaleTo={0.96} accessibilityLabel={`${MONTHS[mo - 1]} ${y}, choose a month`}
+          style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, minHeight: 44 }}>
+          <T v="headline">{MONTHS[mo - 1]} {y}</T>
+          <Icon name="down" size={16} color={t.label3} />
+        </Press>
         <IconButton icon="right" label="Next month" size={34} onPress={() => m < monthKey(today()) && shift(1)} tint={m < monthKey(today()) ? t.label : t.label3} />
       </View>
+      <DatePicker visible={picking} onClose={() => setPicking(false)} mode="month" value={m} onPick={setM} />
       <View style={{ flexDirection: "row", gap: 10, marginTop: space.m }}>
         {([["In", sum.income, "green"], ["Out", sum.expense, "label"], ["Kept", sum.kept, sum.kept < 0 ? "red" : "label"]] as const).map(([l, v, c]) => (
           <Card key={l} style={{ flex: 1, padding: 14 }}>

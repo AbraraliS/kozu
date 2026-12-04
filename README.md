@@ -43,7 +43,8 @@ tampered file cannot replace the app.
 - Day opening and closing balances, and a cash count by notes (₹500 × 3 …) that shows the difference.
 - Bank and UPI SMS are read on the phone and wait in an inbox for one tap. OTPs are skipped.
 - Scan a bill or pick a payment screenshot (Google Pay, PhonePe, Paytm): amount, person and date are filled in.
-- Month view: in, out, kept, where it went.
+- Month view: in, out, kept, where it went. Tap the month to jump to any month.
+- Today: swipe the week strip for earlier weeks; tap the date to pick any day from a calendar.
 
 ### Password manager
 - Logins, net-banking sets (password, transaction password, login PIN, T-PIN, profile password),
@@ -55,7 +56,8 @@ tampered file cannot replace the app.
 
 ### Card and ID wallet
 - One Scan button reads bank cards, Aadhaar (including the secure QR), PAN, driving licence, passport
-  (MRZ), voter ID, RC and bank accounts. Tap a contactless bank card on the phone (NFC) to fill it in.
+  (MRZ), voter ID, RC and bank accounts. Cards are shot inside a card-shaped frame and cropped to it, so
+  nothing is cut off. Tap a contactless bank card on the phone (NFC) to fill it in.
 - Loyalty cards, tickets, insurance and warranties with photos and barcodes shown full-screen. Expiry list.
 
 ### Notes with AI
