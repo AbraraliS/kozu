@@ -1,23 +1,44 @@
-// Add anything: speak (hold the mic), scan a bill or a payment screenshot, or pick a quick entry.
+// Add anything. Speak your day, or "Scan anything": Kosh works out what the camera saw (a card or ID,
+// a payment screenshot, a bill, a UPI QR or a plain page) and goes to the right place. Pick many payment
+// screenshots at once to book them together. Everything is read on the phone; AI only helps when the
+// offline readers find no amount.
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, cancelAnimation, Easing } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { cancelAnimation, Easing, FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { aiConfig, saveSettings, useAccounts, useSettings } from "../lib/hooks";
 import { type Proposal } from "../lib/parse";
 import { readImageAi } from "../lib/ai";
 import { readWords } from "../lib/read";
 import { useDraft } from "../lib/draft";
-import { jpegBase64, pickImage, readText, scanDocuments } from "../lib/capture";
-import { readBill, readPaymentScreenshot } from "../lib/scan";
-import { today, nowTime, EXPENSE_CATEGORIES } from "../lib/money";
+import { jpegBase64, pickImage, pickImages, readQr, readText, scanDocuments } from "../lib/capture";
+import { readBill, readPaymentScreenshot, readUpiQr, whatIs, type Money } from "../lib/scan";
+import { savePhoto, useVault } from "../lib/vault";
+import { today, nowTime, EXPENSE_CATEGORIES, type Account } from "../lib/money";
+import { cardFromUris, useCardDraft } from "./card-new";
 import { Icon, IconName } from "../ui/Icon";
 import { Chip, Press, T, haptic } from "../ui/kit";
+import { Logo } from "../ui/Logo";
 import { toast } from "../ui/toast";
 import { radius, space, useTheme } from "../ui/theme";
 
 const LANGS: [string, string][] = [["en-IN", "English"], ["hi-IN", "हिंदी"], ["gu-IN", "ગુજરાતી"]];
+
+/** Turn what a bill or screenshot said into one entry for the review screen. */
+function toProposal(m: Money, kind: "bill" | "shot", accounts: Account[], day: string, text: string): Proposal {
+  const cash = accounts.find((a) => a.kind === "cash")?.id;
+  const upi = accounts.find((a) => a.kind === "wallet")?.id || cash;
+  const from = kind === "shot" ? upi : cash;
+  const person = accounts.find((a) => (a.kind === "person" || a.kind === "business") && m.party && a.name.toLowerCase() === m.party.toLowerCase());
+  const cat = EXPENSE_CATEGORIES.find(([n, , , kw]) => n === m.category || kw.some((w) => `${m.merchant || m.party || ""}`.toLowerCase().includes(w)))?.[0] || "Other";
+  const date = m.date && m.date <= today() ? m.date : day;
+  const base = { amount: m.amount!, date, time: m.time || (date === today() ? nowTime() : undefined), note: m.party || m.merchant || (kind === "bill" ? "Bill" : "Payment"), confidence: "high" as const, text };
+  return person
+    ? m.direction === "in" ? { ...base, kind: "transfer", from: person.id, to: from } : { ...base, kind: "transfer", from, to: person.id }
+    : m.direction === "in" ? { ...base, kind: "income", to: from, category: "Other" } : { ...base, kind: "expense", from, category: cat };
+}
 
 export default function Capture() {
   const t = useTheme();
@@ -30,6 +51,8 @@ export default function Capture() {
   const finalText = useRef("");
   const lang = settings.voiceLang || "en-IN";
   const day = useDraft((s) => s.day);
+  const ai = aiConfig(settings);
+  const insets = useSafeAreaInsets();
 
   useSpeechRecognitionEvent("result", (e) => {
     const s = e.results[0]?.transcript || "";
@@ -39,7 +62,7 @@ export default function Capture() {
   useSpeechRecognitionEvent("end", () => {
     setListening(false);
     const s = (finalText.current || heard).trim();
-    if (s) finish(s, "voice");
+    if (s) finish(s);
   });
   useSpeechRecognitionEvent("error", (e) => {
     setListening(false);
@@ -65,81 +88,145 @@ export default function Capture() {
     return () => ExpoSpeechRecognitionModule.abort();
   }, []);
 
-  const finish = async (text: string, source: "voice" | "diary") => {
-    setBusy("Reading what you said…");
+  const finish = async (text: string) => {
+    setBusy("Reading what you said");
     const r = await readWords(text, accounts, day, settings);
-    useDraft.getState().set({ proposals: r.entries, words: r.words, text, source, photo: undefined, pendingIds: [] });
+    useDraft.getState().set({ proposals: r.entries, words: r.words, text, source: "voice", photo: undefined, pendingIds: [] });
     setBusy(null);
     router.replace("/review");
   };
 
-  const fromImage = async (uri: string, kind: "bill" | "shot") => {
-    setBusy("Reading it…");
-    try {
-      const [text, photo] = await Promise.all([readText(uri), jpegBase64(uri, 1200, 0.75)]);
-      let m = readPaymentScreenshot(text) || (kind === "bill" ? readBill(text) : null);
-      const ai = aiConfig(settings);
-      if ((!m || !m.amount) && ai) {
-        setBusy("Asking your AI…");
-        try {
-          const a = await readImageAi(ai, photo);
-          if (a?.amount) m = { amount: a.amount, direction: a.direction, party: a.party, date: a.date, category: a.category };
-        } catch {}
-      }
-      if (!m?.amount) {
-        setBusy(null);
-        return toast("Couldn't find an amount. Add it by hand.", { error: true });
-      }
-      const cash = accounts.find((a) => a.kind === "cash")?.id;
-      const upi = accounts.find((a) => a.kind === "wallet")?.id || cash;
-      const from = kind === "shot" ? upi : cash;
-      const person = accounts.find((a) => (a.kind === "person" || a.kind === "business") && m!.party && a.name.toLowerCase() === m!.party.toLowerCase());
-      const cat = EXPENSE_CATEGORIES.find(([n, , , kw]) => n === m!.category || kw.some((w) => `${m!.merchant || m!.party || ""}`.toLowerCase().includes(w)))?.[0] || "Other";
-      const date = m.date && m.date <= today() ? m.date : day;
-      const base = { amount: m.amount, date, time: m.time || (date === today() ? nowTime() : undefined), note: m.party || m.merchant || (kind === "bill" ? "Bill" : "Payment"), confidence: "high" as const, text };
-      const p: Proposal = person
-        ? m.direction === "in" ? { ...base, kind: "transfer", from: person.id, to: from } : { ...base, kind: "transfer", from, to: person.id }
-        : m.direction === "in" ? { ...base, kind: "income", to: from, category: "Other" } : { ...base, kind: "expense", from, category: cat };
-      useDraft.getState().set({ proposals: [p], words: [], text: "", source: "scan", photo, pendingIds: [] });
-      setBusy(null);
-      router.replace("/review");
-    } catch (e: any) {
-      setBusy(null);
-      toast(e.message, { error: true });
+  /** One bill or payment screenshot: offline readers first, then your AI if no amount was found. */
+  const readMoney = async (uri: string, kind: "bill" | "shot", known?: string) => {
+    const [text, photo] = await Promise.all([known ?? readText(uri), jpegBase64(uri, 1200, 0.75)]);
+    let m = readPaymentScreenshot(text) || (kind === "bill" ? readBill(text) : null);
+    if ((!m || !m.amount) && ai) {
+      setBusy("Asking your AI");
+      try {
+        const a = await readImageAi(ai, photo);
+        if (a?.amount) m = { amount: a.amount, direction: a.direction, party: a.party, date: a.date, category: a.category };
+      } catch {}
     }
+    return { m, text, photo };
   };
 
+  const run = async (label: string, job: () => Promise<void>) => {
+    setBusy(label);
+    try { await job(); } catch (e: any) { setBusy(null); toast(e.message || "Something went wrong", { error: true }); }
+  };
+
+  const toReview = (proposals: Proposal[], photo?: string) => {
+    haptic.success();
+    useDraft.getState().set({ proposals, words: [], text: "", source: "scan", photo, pendingIds: [] });
+    setBusy(null);
+    router.replace("/review");
+  };
+
+  const scanAnything = () => run("Looking at it", async () => {
+    const uris = await scanDocuments(4).catch(() => [] as string[]);
+    if (!uris.length) return setBusy(null);
+    const texts = await Promise.all(uris.map(readText));
+    const codes = ((await Promise.all(uris.map(readQr))).filter(Boolean) as { value: string }[]).map((c) => c.value);
+    const kind = whatIs(texts.join("\n"), codes);
+    if (kind === "card") {
+      setBusy("Filling in the card");
+      useCardDraft.getState().set(await cardFromUris(uris, { texts }));
+      haptic.success();
+      return router.replace("/card-edit");
+    }
+    if (kind === "payment" || kind === "bill") {
+      setBusy(kind === "bill" ? "Reading the bill" : "Reading the payment");
+      const { m, text, photo } = await readMoney(uris[0], kind === "bill" ? "bill" : "shot", texts[0]);
+      if (!m?.amount) { setBusy(null); return toast("No amount found. Add it by hand.", { error: true }); }
+      return toReview([toProposal(m, kind === "bill" ? "bill" : "shot", accounts, day, text)], photo);
+    }
+    if (kind === "upi") {
+      const u = codes.map(readUpiQr).find(Boolean)!;
+      setBusy(null);
+      toast(u.name ? `${u.name} · ${u.vpa}` : u.vpa);
+      return router.replace({ pathname: "/entry", params: { kind: "expense", note: u.name || u.vpa, ...(u.amount ? { amount: String(u.amount) } : {}) } });
+    }
+    // A plain page: keep it as a note, photo and text together.
+    setBusy("Making a note");
+    const blocks: { k: "p" | "t"; text: string }[] = [];
+    for (let i = 0; i < uris.length; i++) {
+      blocks.push({ k: "p", text: await savePhoto(await jpegBase64(uris[i], 1600)) });
+      if (texts[i].trim()) blocks.push({ k: "t", text: texts[i].trim() });
+    }
+    const first = texts.join("\n").split("\n").find((l) => l.trim().length > 2)?.trim().slice(0, 60) || "Scanned page";
+    const rec = await useVault.getState().put("note", { title: first, blocks, labels: ["scan"] } as any);
+    haptic.success();
+    router.replace({ pathname: "/note/[id]", params: { id: rec.id } });
+  });
+
+  const manyShots = () => run("Reading screenshots", async () => {
+    const uris = await pickImages(20);
+    if (!uris.length) return setBusy(null);
+    const out: Proposal[] = [];
+    let missed = 0;
+    for (let i = 0; i < uris.length; i++) {
+      setBusy(`Reading ${i + 1} of ${uris.length}`);
+      const { m, text } = await readMoney(uris[i], "shot");
+      if (m?.amount) out.push(toProposal(m, "shot", accounts, day, text)); else missed++;
+    }
+    if (missed) toast(`${missed} had no amount`, { error: !out.length });
+    if (!out.length) return setBusy(null);
+    toReview(out);
+  });
+
+  const oneShot = () => run("Reading it", async () => {
+    const u = await pickImage();
+    if (!u) return setBusy(null);
+    const { m, text, photo } = await readMoney(u, "shot");
+    if (!m?.amount) { setBusy(null); return toast("No amount found. Add it by hand.", { error: true }); }
+    toReview([toProposal(m, "shot", accounts, day, text)], photo);
+  });
+
+  if (busy) {
+    return (
+      <Animated.View entering={FadeIn.duration(160)} style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 18, minHeight: 360 }}>
+        <Logo size={84} loading />
+        <T v="headline" c="label2">{busy}</T>
+      </Animated.View>
+    );
+  }
+
   return (
-    <View style={{ flex: 1, padding: space.l, paddingTop: 28 }}>
-      {busy ? (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }}>
-          <Pulse on />
-          <T v="headline">{busy}</T>
+    <View style={{ padding: space.l, paddingTop: 28, paddingBottom: insets.bottom + space.l }}>
+      <View style={{ alignItems: "center", gap: 14 }}>
+        <Press testID="mic" onPress={listening ? stop : listen} scaleTo={0.94} accessibilityLabel={listening ? "Stop" : "Speak"}>
+          <Pulse on={listening} />
+        </Press>
+        <T v="headline" center>{listening ? "Listening… tap to finish" : "Tap and say your day"}</T>
+        <T v="sub" c="label2" center lines={3} style={{ minHeight: 40, paddingHorizontal: 12 }}>{heard || "“Petrol 500 cash, Rahul ne 2000 wapas diye”"}</T>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {LANGS.map(([code, label]) => <Chip key={code} label={label} active={lang === code} onPress={() => saveSettings({ voiceLang: code })} />)}
         </View>
-      ) : (
-        <>
-          <View style={{ alignItems: "center", gap: 14 }}>
-            <Press testID="mic" onPress={listening ? stop : listen} scaleTo={0.94} accessibilityLabel={listening ? "Stop" : "Speak"}>
-              <Pulse on={listening} />
-            </Press>
-            <T v="headline" center>{listening ? "Listening… tap to finish" : "Tap and say your day"}</T>
-            <T v="sub" c="label2" center lines={3} style={{ minHeight: 40, paddingHorizontal: 12 }}>{heard || "“Petrol 500 cash, Rahul ne 2000 wapas diye, 5000 bank me jama”"}</T>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              {LANGS.map(([code, label]) => <Chip key={code} label={label} active={lang === code} onPress={() => saveSettings({ voiceLang: code })} />)}
-            </View>
+      </View>
+
+      <Animated.View entering={FadeInDown.duration(220).delay(40)}>
+        <Press testID="scan-any" onPress={scanAnything} scaleTo={0.98}
+          style={{ marginTop: space.xxl, borderRadius: radius.xl, backgroundColor: t.accent, padding: 18, flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.12)", alignItems: "center", justifyContent: "center" }}>
+            <Icon name="scan" size={28} color={t.accentInk} />
           </View>
-          <View style={{ flexDirection: "row", gap: 10, marginTop: space.xxl }}>
-            <Tile testID="scan-bill" icon="scan" label="Bill" onPress={async () => { const [u] = await scanDocuments(1).catch(() => []); if (u) fromImage(u, "bill"); }} />
-            <Tile testID="scan-shot" icon="photo" label="Screenshot" onPress={async () => { const u = await pickImage(); if (u) fromImage(u, "shot"); }} />
-            <Tile testID="scan-card" icon="card" label="Card / ID" onPress={() => router.replace("/card-new")} />
+          <View style={{ flex: 1 }}>
+            <T v="headline" style={{ color: t.accentInk }}>Scan anything</T>
+            <T v="footnote" style={{ color: t.accentInk, opacity: 0.75 }}>Bill, card, ID, QR or a page</T>
           </View>
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
-            <Tile testID="quick-out" icon="out" label="Spent" small onPress={() => router.replace({ pathname: "/entry", params: { kind: "expense" } })} />
-            <Tile testID="quick-in" icon="in" label="Got" small onPress={() => router.replace({ pathname: "/entry", params: { kind: "income" } })} />
-            <Tile testID="quick-move" icon="move" label="Moved" small onPress={() => router.replace({ pathname: "/entry", params: { kind: "transfer" } })} />
-          </View>
-        </>
-      )}
+          <Icon name="right" size={18} color={t.accentInk} />
+        </Press>
+      </Animated.View>
+      <Animated.View entering={FadeInDown.duration(220).delay(90)} style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
+        <Tile testID="scan-shot" icon="photo" label="Screenshot" onPress={oneShot} />
+        <Tile testID="scan-many" icon="copy" label="Many at once" onPress={manyShots} />
+        <Tile testID="scan-card" icon="card" label="Card / ID" onPress={() => router.replace("/card-new")} />
+      </Animated.View>
+      <Animated.View entering={FadeInDown.duration(220).delay(140)} style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
+        <Tile testID="quick-out" icon="out" label="Spent" small onPress={() => router.replace({ pathname: "/entry", params: { kind: "expense" } })} />
+        <Tile testID="quick-in" icon="in" label="Got" small onPress={() => router.replace({ pathname: "/entry", params: { kind: "income" } })} />
+        <Tile testID="quick-move" icon="move" label="Moved" small onPress={() => router.replace({ pathname: "/entry", params: { kind: "transfer" } })} />
+      </Animated.View>
     </View>
   );
 }
@@ -147,9 +234,9 @@ export default function Capture() {
 function Tile({ icon, label, onPress, small, testID }: { icon: IconName; label: string; onPress: () => void; small?: boolean; testID?: string }) {
   const t = useTheme();
   return (
-    <Press testID={testID} onPress={() => { haptic.tap(); onPress(); }} style={{ flex: 1, height: small ? 56 : 92, borderRadius: radius.l, backgroundColor: t.bg, alignItems: "center", justifyContent: "center", gap: small ? 0 : 8, flexDirection: small ? "row" : "column" }}>
-      <Icon name={icon} size={small ? 20 : 26} color={t.accent} style={small ? { marginRight: 8 } : undefined} />
-      <T v={small ? "label" : "sub"}>{label}</T>
+    <Press testID={testID} onPress={() => { haptic.tap(); onPress(); }} style={{ flex: 1, height: small ? 56 : 88, borderRadius: radius.l, backgroundColor: t.bg, alignItems: "center", justifyContent: "center", gap: small ? 0 : 8, flexDirection: small ? "row" : "column" }}>
+      <Icon name={icon} size={small ? 20 : 24} color={t.accent} style={small ? { marginRight: 8 } : undefined} />
+      <T v={small ? "label" : "footnote"}>{label}</T>
     </Press>
   );
 }

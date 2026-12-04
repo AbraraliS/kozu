@@ -26,7 +26,7 @@ export default function Inbox() {
   };
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <ScrollView contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 12, paddingBottom: 140 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 12, paddingBottom: 140 }}>
         <View style={{ marginBottom: space.l }}><NavHeader title="From your bank" /></View>
         {pending.length ? (
           <Card pad={false}>

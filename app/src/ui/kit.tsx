@@ -6,6 +6,7 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { create } from "zustand";
 import { Icon, IconName } from "./Icon";
 import { font, motion, nums, radius, space, type, useTheme } from "./theme";
+import { Logo } from "./Logo";
 
 export const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
@@ -152,8 +153,8 @@ export function Button({ title, onPress, kind = "primary", icon, disabled, loadi
   return (
     <Press testID={testID} accessibilityRole="button" accessibilityLabel={title} disabled={disabled || loading} onPress={onPress} haptics={kind === "primary"}
       style={[{ height: small ? 40 : 54, paddingHorizontal: small ? 16 : 22, borderRadius: small ? radius.pill : 16, borderCurve: "continuous", backgroundColor: bg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: disabled ? 0.4 : 1 }, style]}>
-      {icon ? <Icon name={icon} size={small ? 18 : 20} color={fg} /> : null}
-      <Text style={[small ? type.label : type.headline, { color: fg }]}>{loading ? "Please wait…" : title}</Text>
+      {loading ? <Logo size={small ? 22 : 28} loading shadow={false} /> : icon ? <Icon name={icon} size={small ? 18 : 20} color={fg} /> : null}
+      <Text style={[small ? type.label : type.headline, { color: fg, opacity: loading ? 0.7 : 1 }]}>{title}</Text>
     </Press>
   );
 }

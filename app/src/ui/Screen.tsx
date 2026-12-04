@@ -2,12 +2,13 @@
 // translucent bar as you scroll (One UI / iOS large-title pattern), and an optional floating button.
 import { createContext, ReactNode, useContext } from "react";
 import { RefreshControl, View } from "react-native";
-import Animated, { type SharedValue, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from "react-native-reanimated";
+import Animated, { type SharedValue, FadeIn, FadeOut, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from "react-native-reanimated";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, IconName } from "./Icon";
 import { IconButton, Press, T, haptic } from "./kit";
 import { space, useTheme } from "./theme";
+import { Logo } from "./Logo";
 
 /** True inside the swipeable tabs: the tab bar already sits above the system bar, so screens skip that inset. */
 export const InTabs = createContext(false);
@@ -31,17 +32,18 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
   const bottom = useBottom();
   return (
     <View testID={testID} style={{ flex: 1, backgroundColor: t.bg }}>
-      <Animated.ScrollView
+      <Animated.ScrollView showsVerticalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
-        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={barH} tintColor={t.accent} colors={[t.accent]} /> : undefined}
+        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={-200} tintColor="transparent" colors={["transparent"]} progressBackgroundColor="transparent" style={{ backgroundColor: "transparent" }} /> : undefined}
         contentContainerStyle={{ paddingTop: barH, paddingHorizontal: space.l, paddingBottom: bottom + 120 }}
       >
         <Animated.View style={[{ paddingHorizontal: space.xs, marginBottom: space.l }, bigStyle]}>
           {kicker ? <T v="label" c="label2" style={{ textTransform: "uppercase", letterSpacing: 0.6 }}>{kicker}</T> : null}
           <T v="largeTitle" lines={1}>{title}</T>
         </Animated.View>
+        {refreshing ? <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={{ alignItems: "center", marginBottom: space.m }}><Logo size={40} loading shadow={false} /></Animated.View> : null}
         {header}
         <ScrollCtx.Provider value={{ y, barH }}>{children}</ScrollCtx.Provider>
       </Animated.ScrollView>

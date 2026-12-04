@@ -44,7 +44,7 @@ export default function CardDetail() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <ScrollView contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: space.l }}>
           <IconButton icon="back" label="Back" onPress={() => router.back()} />
           <View style={{ flexDirection: "row", gap: 8 }}>

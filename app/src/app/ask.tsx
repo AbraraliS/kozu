@@ -62,7 +62,7 @@ export default function Ask() {
             onAction={() => router.replace({ pathname: "/settings", params: { section: "ai" } })} />
         </View>
       ) : (
-        <FlatList
+        <FlatList showsVerticalScrollIndicator={false}
           data={msgs}
           keyExtractor={(_, i) => String(i)}
           contentContainerStyle={{ padding: space.l, gap: 10, paddingBottom: 120 }}
@@ -76,7 +76,7 @@ export default function Ask() {
           }
           renderItem={({ item }) => (
             <View style={{ alignSelf: item.role === "user" ? "flex-end" : "flex-start", maxWidth: "86%", borderRadius: radius.l, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: item.role === "user" ? t.accent : t.surface }}>
-              <T v="callout" selectable style={{ color: item.role === "user" ? t.accentInk : t.label }}>{item.content || "…"}</T>
+              {item.content ? <T v="callout" selectable style={{ color: item.role === "user" ? t.accentInk : t.label }}>{item.content}</T> : <Logo size={26} loading shadow={false} />}
             </View>
           )}
         />

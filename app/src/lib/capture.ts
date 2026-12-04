@@ -25,6 +25,12 @@ export async function pickImage(): Promise<string | null> {
   return r.canceled ? null : r.assets[0].uri;
 }
 
+/** Several images at once (payment screenshots in a batch). */
+export async function pickImages(max = 10): Promise<string[]> {
+  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, allowsMultipleSelection: true, selectionLimit: max });
+  return r.canceled ? [] : r.assets.map((a) => a.uri);
+}
+
 export async function readText(uri: string) {
   const r = await TextRecognition.recognize(uri);
   return r.text || "";

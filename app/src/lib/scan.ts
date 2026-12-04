@@ -337,3 +337,30 @@ export function readBill(text: string): Money {
   const time = flat.match(/\b(\d{1,2}:\d{2})\s?(am|pm)?\b/i);
   return { amount, date: findDates(flat)[0], time: time ? to24(time[1], time[2]) : undefined, merchant: merchant ? titleCase(merchant) : undefined, direction: "out" };
 }
+
+// ---------- What was scanned ----------
+export type ScanKind = "card" | "payment" | "bill" | "upi" | "doc";
+
+/** Decide what a scanned page is, from its text and any codes found: a card or ID, a payment
+ *  screenshot, a bill, a UPI QR, or just a document (which becomes a note). */
+export function whatIs(text: string, codes: string[] = []): ScanKind {
+  if (codes.some((c) => readAadhaarQr(c))) return "card";
+  if (readPaymentCard(text).fields.number) return "card";
+  const id = readIdText(text);
+  if (id.cardType && id.cardType !== "other" && id.found.length >= 2) return "card";
+  if (readPaymentScreenshot(text)?.amount) return "payment";
+  if (codes.some((c) => /^upi:\/\/pay/i.test(c))) return "upi";
+  const b = readBill(text);
+  if (b.amount && /total|amount|invoice|bill|receipt|qty|gst|subtotal|cash memo/i.test(text)) return "bill";
+  return "doc";
+}
+
+/** Payee from a UPI QR: upi://pay?pa=shop@bank&pn=Shop%20Name&am=120 */
+export function readUpiQr(code: string): { vpa: string; name?: string; amount?: number } | null {
+  if (!/^upi:\/\/pay/i.test(code)) return null;
+  const q = new URLSearchParams(code.slice(code.indexOf("?") + 1));
+  const vpa = q.get("pa");
+  if (!vpa) return null;
+  const am = Number(q.get("am"));
+  return { vpa, name: q.get("pn") || undefined, amount: am > 0 ? am : undefined };
+}

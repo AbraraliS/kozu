@@ -55,6 +55,8 @@ export function WalletStack({ cards, width }: { cards: Card[]; width: number }) 
     router.push({ pathname: "/card/[id]", params: { id: c.id } });
   };
 
+  // The action row rides under the lifted card, wherever the list is scrolled to.
+  const actions = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, scrollY.get() + barH + 8 - stackY.get()) + ch + 14 }] }));
   const restH = (n - 1) * peek + ch;
   const visibleH = screenH - barH - 110; // above the tab bar
   return (
@@ -64,7 +66,7 @@ export function WalletStack({ cards, width }: { cards: Card[]; width: number }) 
           onPress={() => (picked === pos ? open(c) : picked >= 0 ? putBack() : pick(pos))} />
       ))}
       {picked >= 0 ? (
-        <Animated.View entering={FadeIn.delay(160).duration(180)} exiting={FadeOut.duration(100)} style={{ position: "absolute", left: 0, right: 0, top: ch + 14, flexDirection: "row", gap: 10, zIndex: 200 }}>
+        <Animated.View entering={FadeIn.delay(160).duration(180)} exiting={FadeOut.duration(100)} style={[{ position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", gap: 10, zIndex: 200 }, actions]}>
           <Button title="Open" icon="right" small style={{ flex: 1 }} onPress={() => open(order[picked])} />
           {order[picked].number ? (
             <Button title="Copy number" icon="copy" kind="secondary" small style={{ flex: 1 }}

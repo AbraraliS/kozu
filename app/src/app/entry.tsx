@@ -22,13 +22,13 @@ const REPEAT_NEXT = { never: "month", month: "week", week: "never" } as const;
 export default function EntrySheet() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { id, kind } = useLocalSearchParams<{ id?: string; kind?: TxnKind }>();
+  const { id, kind, note, amount } = useLocalSearchParams<{ id?: string; kind?: TxnKind; note?: string; amount?: string }>();
   const existing = useVault((s) => (id ? (s.data.txn[id] as unknown as Txn) : null));
   const accounts = useAccounts();
   const day = useDraft((s) => s.day);
   const cash = accounts.find((a) => a.kind === "cash")?.id;
   const [d, setD] = useState<Partial<Txn>>(
-    existing || { kind: kind || "expense", amount: 0, from: kind === "income" ? undefined : cash, to: kind === "income" ? cash : undefined, category: "Other", date: day, note: "" },
+    existing || { kind: kind || "expense", from: kind === "income" ? undefined : cash, to: kind === "income" ? cash : undefined, category: "Other", date: day, note: note || "", amount: Number(amount) || 0 },
   );
   const [photo, setPhoto] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -65,7 +65,7 @@ export default function EntrySheet() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: insets.bottom + 130 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: insets.bottom + 130 }}>
         <Segmented<TxnKind> value={d.kind!} options={[["expense", "Spent"], ["income", "Got"], ["transfer", "Moved"]]}
           onChange={(k) => set({ kind: k, category: k === "transfer" ? undefined : "Other", to: k === "income" ? d.to || d.from || cash : d.to, from: k === "income" ? undefined : d.from || cash })} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: space.xxl, gap: 6 }}>

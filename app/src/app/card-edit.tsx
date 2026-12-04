@@ -76,7 +76,7 @@ export default function CardEdit() {
         <T v="headline" style={{ flex: 1, textAlign: "center" }}>{existing ? "Edit" : ty.label}</T>
         <Button testID="card-save" title="Save" small onPress={save} />
       </View>
-      <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 60 }}>
+      <KeyboardAwareScrollView showsVerticalScrollIndicator={false} bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 60 }}>
         <WalletCard c={c} width={width - space.l * 2} reveal />
         {found.size ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: space.m, padding: 12, borderRadius: radius.m, backgroundColor: t.accentSoft }}>

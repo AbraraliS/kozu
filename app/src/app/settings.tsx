@@ -34,7 +34,7 @@ export default function Settings() {
   const sec = section && section in TITLES ? section : undefined;
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60 }}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60 }}>
         <NavHeader title={sec ? TITLES[sec] : "Settings"} />
         <Animated.View entering={FadeIn.duration(180)}>
           {!sec ? <Home /> : sec === "security" ? <Security /> : sec === "ai" ? <Ai /> : sec === "autofill" ? <AutoFill /> : sec === "sync" ? <Sync /> : <Data />}

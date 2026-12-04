@@ -49,7 +49,7 @@ export default function Page() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <FlatList
+      <FlatList showsVerticalScrollIndicator={false}
         data={rows}
         keyExtractor={(r) => r.t.id}
         contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 }}

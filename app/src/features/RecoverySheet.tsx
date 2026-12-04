@@ -25,7 +25,7 @@ export default function RecoverySheet({ code }: { code: string }) {
   };
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" visible onRequestClose={() => {}}>
-      <ScrollView style={{ flex: 1, backgroundColor: t.bg }} contentContainerStyle={{ padding: 24, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, flexGrow: 1 }}>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, backgroundColor: t.bg }} contentContainerStyle={{ padding: 24, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, flexGrow: 1 }}>
         <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center" }}>
           <Icon name="lock" size={28} color={t.accent} />
         </View>

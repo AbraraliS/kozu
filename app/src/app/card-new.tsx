@@ -18,7 +18,12 @@ export const useCardDraft = create<{ d: CardDraft | null; set(d: CardDraft | nul
 export async function scanCard(): Promise<CardDraft | null> {
   const uris = await scanDocuments(2);
   if (!uris.length) return null;
-  const texts = await Promise.all(uris.map(readText));
+  return cardFromUris(uris);
+}
+
+/** Work out a card from already-scanned pages (also used by "Scan anything"). */
+export async function cardFromUris(uris: string[], known?: { texts: string[] }): Promise<CardDraft> {
+  const texts = known?.texts || (await Promise.all(uris.map(readText)));
   const text = texts.join("\n");
   const qrs = (await Promise.all(uris.map(readQr))).filter(Boolean) as { value: string; format: string }[];
   const photos = await Promise.all(uris.map((u) => jpegBase64(u, 1400, 0.85)));
@@ -54,7 +59,7 @@ export default function CardNew() {
     }
   };
   return (
-    <ScrollView contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 40 }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 40 }}>
       <Press testID="scan-any" onPress={scan} disabled={busy} style={{ borderRadius: radius.xl, backgroundColor: t.accent, padding: 22, flexDirection: "row", alignItems: "center", gap: 16 }}>
         <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.12)", alignItems: "center", justifyContent: "center" }}>
           <Icon name="scan" size={30} color={t.accentInk} />
