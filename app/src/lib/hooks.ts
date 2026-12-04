@@ -1,3 +1,4 @@
+import type { Recurring } from "./recurring";
 // Reading and changing vault data from screens.
 import { useMemo } from "react";
 import { Account, Txn, balances, byTime, CashCount } from "./money";
@@ -16,6 +17,10 @@ export type Settings = {
   autoLockMin?: number;
   blockScreenshots?: boolean;
   name?: string;
+  /** Nightly "close the book" reminder; on unless turned off. */
+  remindClose?: boolean;
+  closeAt?: string;
+  remindExpiry?: boolean;
 };
 export type Card = Rec & { cardType: string; style?: string; photos?: string[]; barcode?: { value: string; format: string } } & Record<string, any>;
 export type Note = Rec & { title: string; blocks: Block[]; color?: string; pinned?: boolean };
@@ -53,6 +58,10 @@ export function useDiary(date: string) {
 export function useCounts() {
   const c = useVault((s) => s.data.count);
   return useMemo(() => values<CashCount & Rec>(c).sort((a, b) => b.date.localeCompare(a.date)), [c]);
+}
+export function useRecurring() {
+  const r = useVault((s) => s.data.recurring);
+  return useMemo(() => values<Recurring & Rec>(r), [r]);
 }
 export function usePending() {
   const p = useVault((s) => s.data.pending);

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccounts, useTxns } from "../lib/hooks";
 import { Account, KINDS, Kind, today } from "../lib/money";
 import { useVault } from "../lib/vault";
+import { useTabs } from "../lib/tabs";
 import { Icon, KIND_ICON } from "../ui/Icon";
 import { Button, Field, Press, T, haptic } from "../ui/kit";
 import { toast } from "../ui/toast";
@@ -55,7 +56,7 @@ export default function PageEdit() {
               <Button title={del ? "Tap again to delete" : "Delete"} kind="danger" small onPress={async () => {
                 if (!del) return setDel(true);
                 await useVault.getState().remove("account", existing.id);
-                router.dismissTo("/khata");
+                { router.dismissTo("/"); useTabs.getState().go(1); }
               }} />
             ) : null}
           </View>

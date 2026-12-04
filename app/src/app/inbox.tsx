@@ -34,7 +34,7 @@ export default function Inbox() {
           <Card pad={false}>
             {pending.map((p, i) => (
               <View key={p.id}>
-                <EntryRow t={{ ...p.proposal, id: p.id } as any} accounts={accounts} showDate last onPress={() => {
+                <EntryRow swipe={false} t={{ ...p.proposal, id: p.id } as any} accounts={accounts} showDate last onPress={() => {
                   useDraft.getState().set({ proposals: [p.proposal], words: [], text: p.raw, source: "sms", photo: undefined, pendingIds: [p.id] });
                   router.push("/review");
                 }} />

@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DEFAULT_MODEL, testAi } from "../lib/ai";
+import { notifyAllowed } from "../lib/notify";
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric } from "../lib/biometric";
 import { checkSms, smsPermission } from "../lib/capture";
 import { saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
@@ -118,6 +119,28 @@ export default function Settings() {
                 {([["en-IN", "EN"], ["hi-IN", "हि"], ["gu-IN", "ગુ"]] as const).map(([c, l]) => <Chip key={c} label={l} active={(s.voiceLang || "en-IN") === c} onPress={() => saveSettings({ voiceLang: c })} />)}
               </View>} />
           </Card>
+        </Section>
+
+        <Section title="Reminders">
+          <Card pad={false}>
+            <Row icon="bell" tint={t.orange} title="Close the book each night" right={
+              <Switch testID="close-switch" value={s.remindClose !== false} onValueChange={async (v) => {
+                if (v && !(await notifyAllowed(true))) return toast("Notifications are off for Kosh.", { error: true });
+                saveSettings({ remindClose: v });
+              }} />} />
+            {s.remindClose !== false ? (
+              <Row icon="clock" tint={t.label2} title="At" right={
+                <View style={{ flexDirection: "row", gap: 4 }}>
+                  {["20:00", "21:00", "22:00", "23:00"].map((h) => <Chip key={h} label={String(Number(h.slice(0, 2)) - 12) + " pm"} active={(s.closeAt || "21:00") === h} onPress={() => saveSettings({ closeAt: h })} />)}
+                </View>} />
+            ) : null}
+            <Row icon="calendar" tint={t.red} title="Cards and IDs about to expire" sub="30 and 7 days before" last right={
+              <Switch value={s.remindExpiry !== false} onValueChange={async (v) => {
+                if (v && !(await notifyAllowed(true))) return toast("Notifications are off for Kosh.", { error: true });
+                saveSettings({ remindExpiry: v });
+              }} />} />
+          </Card>
+          <Field label="Your name (signs reminders you send)" value={s.name || ""} onChangeText={(v) => saveSettings({ name: v })} style={{ marginTop: space.m }} />
         </Section>
 
         <Section title="Sync between phones">

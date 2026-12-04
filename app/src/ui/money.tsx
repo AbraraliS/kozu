@@ -1,9 +1,13 @@
 // Money pieces shared by Today, Khata and the review sheet.
 import { router } from "expo-router";
-import { View } from "react-native";
+import { useRef } from "react";
+import { Pressable, View } from "react-native";
+import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import { useVault } from "../lib/vault";
+import { toast } from "./toast";
 import { Account, Txn, catOf, kindOf, whoseMoney } from "../lib/money";
 import { CATEGORY_ICON, Icon, KIND_ICON } from "./Icon";
-import { Amount, Press, T, usePrivacy, rupees } from "./kit";
+import { Amount, Press, T, haptic, usePrivacy, rupees } from "./kit";
 import { radius, space, useTheme } from "./theme";
 
 export function txnLook(t: Pick<Txn, "kind" | "category" | "from" | "to" | "note">, accounts: Account[]) {
@@ -27,7 +31,51 @@ export function txnLook(t: Pick<Txn, "kind" | "category" | "from" | "to" | "note
   };
 }
 
-export function EntryRow({ t, accounts, last, onPress, showDate, testID }: { t: Txn; accounts: Account[]; last?: boolean; onPress?: () => void; showDate?: boolean; testID?: string }) {
+/** Swipe an entry: left to delete (with Undo), right to edit. Same feel as Crizo's lists. */
+export function EntryRow(props: { t: Txn; accounts: Account[]; last?: boolean; onPress?: () => void; showDate?: boolean; testID?: string; swipe?: boolean }) {
+  const th = useTheme();
+  const ref = useRef<SwipeableMethods>(null);
+  if (props.swipe === false) return <EntryRowBody {...props} />;
+  const t = props.t;
+  const del = async () => {
+    ref.current?.close();
+    haptic.medium();
+    const copy = { ...t };
+    await useVault.getState().remove("txn", t.id);
+    toast("Entry deleted", { action: { label: "Undo", run: () => useVault.getState().put("txn", copy as any) } });
+  };
+  const edit = () => {
+    ref.current?.close();
+    router.push({ pathname: "/entry", params: { id: t.id } });
+  };
+  return (
+    <ReanimatedSwipeable
+      ref={ref}
+      friction={1.6}
+      overshootFriction={8}
+      leftThreshold={64}
+      rightThreshold={64}
+      renderLeftActions={() => <SwipeAction icon="edit" label="Edit" color={th.blue} onPress={edit} />}
+      renderRightActions={() => <SwipeAction icon="trash" label="Delete" color={th.red} onPress={del} />}
+      onSwipeableWillOpen={() => haptic.light()}
+      onSwipeableOpen={(dir) => (dir === "left" ? del() : edit())}
+      containerStyle={{ backgroundColor: th.surface }}
+    >
+      <EntryRowBody {...props} />
+    </ReanimatedSwipeable>
+  );
+}
+
+function SwipeAction({ icon, label, color, onPress }: { icon: "edit" | "trash"; label: string; color: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityLabel={label} style={{ width: 88, backgroundColor: color, alignItems: "center", justifyContent: "center", gap: 4 }}>
+      <Icon name={icon} size={22} color="#fff" />
+      <T v="caption" style={{ color: "#fff" }}>{label}</T>
+    </Pressable>
+  );
+}
+
+function EntryRowBody({ t, accounts, last, onPress, showDate, testID }: { t: Txn; accounts: Account[]; last?: boolean; onPress?: () => void; showDate?: boolean; testID?: string }) {
   const th = useTheme();
   const look = txnLook(t, accounts);
   const color = t.kind === "income" ? "green" : t.kind === "expense" ? "label" : "label2";

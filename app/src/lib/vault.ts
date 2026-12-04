@@ -13,7 +13,7 @@ export const getStore = () => store;
 let vaultKey: C.VaultKey | null = null;
 const photoCache = new Map<string, string>();
 
-export const TYPES = ["account", "txn", "card", "note", "diary", "count", "pending", "settings"] as const;
+export const TYPES = ["account", "txn", "card", "note", "diary", "count", "pending", "settings", "recurring"] as const;
 export type RecType = (typeof TYPES)[number];
 export type Rec = { id: string; type: RecType; createdAt: number; updatedAt: number; [k: string]: any };
 type Data = Record<RecType, Record<string, Rec>>;

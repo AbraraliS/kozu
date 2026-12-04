@@ -4,7 +4,10 @@ import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, TextInput, View, AppState, type TextInputInstance } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { aiConfig, saveSettings, useBalances, useDiary, usePending, useSettings } from "../../lib/hooks";
+import { aiConfig, saveProposals, saveSettings, useBalances, useDiary, usePending, useRecurring, useSettings } from "../../lib/hooks";
+import { describe, dueRecurring } from "../../lib/recurring";
+import { useVault } from "../../lib/vault";
+import { Button } from "../../ui/kit";
 import { addDays, dayPage, isLiquid, today, totals } from "../../lib/money";
 import { parseDiary } from "../../lib/parse";
 import { parseDiaryAi } from "../../lib/ai";
@@ -116,6 +119,9 @@ export default function TodayScreen() {
         </Press>
       ) : null}
 
+      {/* Repeating entries that are due (rent, EMI, SIP...) */}
+      {day === today() ? <DueList accounts={accounts} /> : null}
+
       {/* Write the day */}
       <Composer day={day} />
 
@@ -219,5 +225,37 @@ function Composer({ day }: { day: string }) {
       )}
       {busy ? <View style={{ position: "absolute", inset: 0, borderRadius: radius.l, backgroundColor: t.surface + "CC", alignItems: "center", justifyContent: "center" }}><T v="sub" c="label2">Reading…</T></View> : null}
     </Animated.View>
+  );
+}
+
+function DueList({ accounts }: { accounts: any[] }) {
+  const t = useTheme();
+  const list = useRecurring();
+  const due = useMemo(() => dueRecurring(list, today()), [list]);
+  if (!due.length) return null;
+  const book = async (i: number, skip: boolean) => {
+    const { r, date } = due[i];
+    if (!skip) await saveProposals([{ kind: r.kind, amount: r.amount, from: r.from, to: r.to, category: r.category, note: r.note, date, confidence: "high", text: "" }], "manual");
+    await useVault.getState().put("recurring", { ...r, last: date } as any);
+    haptic.success();
+    toast(skip ? "Skipped" : "Added");
+  };
+  return (
+    <Section title="Due">
+      <Card pad={false}>
+        {due.slice(0, 5).map(({ r, date }, i) => (
+          <View key={r.id + date} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: space.l, paddingRight: 10, paddingVertical: 12, borderBottomWidth: i === Math.min(due.length, 5) - 1 ? 0 : 0.5, borderColor: t.sep }}>
+            <Icon name="repeat" size={20} color={t.accent} />
+            <View style={{ flex: 1 }}>
+              <T v="callout" lines={1}>{r.note || r.category || "Repeat"}</T>
+              <T v="footnote" c="label2" lines={1}>{date === today() ? "Today" : date.slice(8) + "/" + date.slice(5, 7)} · {describe(r)}</T>
+            </View>
+            <Amount value={r.kind === "expense" ? -r.amount : r.amount} sign={r.kind !== "transfer"} c={r.kind === "income" ? "green" : "label"} />
+            <Button testID={`due-add-${i}`} title="Add" small onPress={() => book(i, false)} />
+            <IconButton icon="close" label="Skip this time" size={34} onPress={() => book(i, true)} />
+          </View>
+        ))}
+      </Card>
+    </Section>
   );
 }

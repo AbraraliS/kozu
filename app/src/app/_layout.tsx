@@ -1,6 +1,6 @@
 import "../lib/polyfills";
 import "../lib/native";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import * as ScreenCapture from "expo-screen-capture";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
@@ -11,8 +11,10 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { sqliteStore } from "../lib/db";
 import { startAutoSync } from "../lib/sync";
+import { planReminders } from "../lib/notify";
+import * as Notifications from "expo-notifications";
 import { setStore, useVault } from "../lib/vault";
-import { useSettings } from "../lib/hooks";
+import { useCards, useSettings } from "../lib/hooks";
 import Lock from "../features/Lock";
 import RecoverySheet from "../features/RecoverySheet";
 import { ToastHost } from "../ui/toast";
@@ -60,6 +62,18 @@ function Open() {
   const settings = useSettings();
   useAutoLock(settings.autoLockMin ?? 1);
   useEffect(() => startAutoSync(), []);
+  const cards = useCards();
+  useEffect(() => {
+    planReminders(settings, cards).catch(() => {});
+  }, [settings, cards]);
+  useEffect(() => {
+    // Tapping a reminder opens the right screen.
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+      const url = r.notification.request.content.data?.url;
+      if (typeof url === "string" && url !== "/") router.push(url as any);
+    });
+    return () => sub.remove();
+  }, []);
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Stack
@@ -69,7 +83,7 @@ function Open() {
           animation: "default",
         }}
       >
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="index" />
         <Stack.Screen name="capture" options={{ presentation: "formSheet", sheetAllowedDetents: [0.62, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.surface } }} />
         <Stack.Screen name="review" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="entry" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />

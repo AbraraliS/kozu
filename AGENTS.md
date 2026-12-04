@@ -5,7 +5,8 @@ encrypted wallet for cards and IDs, and notes, with free AI on the owner's own s
 open source (MIT) and later to work with Crizo.
 
 - `app/`: Expo SDK 58 / React Native 0.88 (New Architecture), expo-router (routes in `app/src/app`),
-  NativeTabs, Reanimated 4, Inter fonts, SF/Material Symbols via expo-symbols (`src/ui/Icon.tsx`).
+  swipeable home tabs (react-native-tab-view + pager-view, `src/app/index.tsx`, screens in
+  `src/features/tabs`), Reanimated 4, Gesture Handler swipe rows, Inter fonts, SF/Material Symbols via expo-symbols (`src/ui/Icon.tsx`).
 - `worker/`: API-only sync server (Hono + D1), live at kosh.crizatech.workers.dev (first Cloudflare account).
   Deploy: `npm run deploy` at the repo root.
 - The first PWA version was removed 2026-12-04 (git history has it); `app/tests/fixtures/web-k1.json` keeps
@@ -24,8 +25,11 @@ open source (MIT) and later to work with Crizo.
 
 ## Commands (in `app/`)
 - `npm test` (vitest), `npx tsc --noEmit`.
-- Build: `npx expo prebuild -p android` then `android/gradlew assembleDebug|assembleRelease`
-  (JDK 17, `android/local.properties` with `sdk.dir=C:/Android/sdk`).
+- Build: on GitHub Actions only (`.github/workflows/android.yml`; push builds the signed release APK,
+  `workflow_dispatch` with `emulator: true` adds an x86_64 debug APK for Metro). Local native builds
+  fail on Windows path length and heat the laptop; the owner asked not to install build tools locally.
+- Native modules in `app/modules`: `kosh-sms` (SMS inbox), `kosh-crypto` (Argon2id via BouncyCastle,
+  same bytes as @noble, makes unlock fast).
 - E2E: `maestro test .maestro` on the `kosh` emulator. Run before every release.
 
 ## Workspace

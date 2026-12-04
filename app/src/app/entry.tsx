@@ -10,7 +10,7 @@ import { parseAmount } from "../lib/parse";
 import { loadPhoto, useVault } from "../lib/vault";
 import { useDraft } from "../lib/draft";
 import { AccountPicker } from "../features/AccountPicker";
-import { dayTitle } from "./(tabs)/index";
+import { dayTitle } from "../features/tabs/today";
 import { CATEGORY_ICON } from "../ui/Icon";
 import { Button, Chip, IconButton, Segmented, T, haptic } from "../ui/kit";
 import { toast } from "../ui/toast";
@@ -29,6 +29,7 @@ export default function EntrySheet() {
   );
   const [photo, setPhoto] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [repeat, setRepeat] = useState<"never" | "month" | "week">("never");
   useEffect(() => {
     if (existing?.photoId) loadPhoto(existing.photoId).then(setPhoto);
   }, [existing?.photoId]);
@@ -45,8 +46,15 @@ export default function EntrySheet() {
       } else await useVault.getState().put("txn", clean as any);
       toast("Saved");
     } else {
-      await saveProposals([{ ...(clean as any), time: d.date === today() ? nowTime() : undefined, confidence: "high", text: "" }], "manual");
-      toast("Added");
+      const [saved] = await saveProposals([{ ...(clean as any), time: d.date === today() ? nowTime() : undefined, confidence: "high", text: "" }], "manual");
+      if (repeat !== "never") {
+        const dt = new Date(d.date + "T00:00:00");
+        await useVault.getState().put("recurring", {
+          kind: saved.kind, amount: saved.amount, from: saved.from, to: saved.to, category: saved.category, note: saved.note || "",
+          every: repeat, day: repeat === "month" ? dt.getDate() : dt.getDay(), start: d.date!, last: d.date!,
+        } as any);
+      }
+      toast(repeat === "never" ? "Added" : "Added. Kosh will ask again next time.");
     }
     haptic.success();
     router.back();
@@ -93,6 +101,16 @@ export default function EntrySheet() {
           placeholderTextColor={t.label3}
           style={{ marginTop: space.l, height: 50, borderRadius: radius.m, backgroundColor: t.surface, paddingHorizontal: 16, color: t.label, fontFamily: font.regular, fontSize: 17 }}
         />
+        {!existing ? (
+          <View style={{ marginTop: space.l }}>
+            <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 2 }}>Repeat</T>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {([["never", "Once"], ["month", "Every month"], ["week", "Every week"]] as const).map(([k, l]) => (
+                <Chip key={k} testID={`repeat-${k}`} label={l} icon={k === "never" ? undefined : "repeat"} active={repeat === k} onPress={() => setRepeat(k)} />
+              ))}
+            </View>
+          </View>
+        ) : null}
         {photo ? <Image source={{ uri: photo }} style={{ marginTop: space.l, height: 240, borderRadius: radius.l }} contentFit="cover" /> : null}
         {existing ? (
           <Button title={confirmDel ? "Tap again to delete" : "Delete entry"} kind="danger" icon="trash" small style={{ alignSelf: "flex-start", marginTop: space.xl }}

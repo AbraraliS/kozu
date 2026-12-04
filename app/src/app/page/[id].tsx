@@ -1,9 +1,10 @@
 // One khata page: balance, settle up, and every entry with the running balance.
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
-import { FlatList, View } from "react-native";
+import { FlatList, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useBalances } from "../../lib/hooks";
+import { useBalances, useSettings } from "../../lib/hooks";
+import { reminderText } from "../../lib/recurring";
 import { isParty, kindOf, nowTime, today, Txn } from "../../lib/money";
 import { useVault } from "../../lib/vault";
 import { Icon, KIND_ICON } from "../../ui/Icon";
@@ -17,6 +18,7 @@ export default function Page() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { accounts, txns, bal } = useBalances();
+  const settings = useSettings();
   const a = accounts.find((x) => x.id === id);
   const rows = useMemo(() => {
     const mine = txns.filter((x) => x.from === id || x.to === id).slice().reverse(); // oldest first
@@ -65,6 +67,8 @@ export default function Page() {
               <Amount testID="page-balance" value={party ? Math.abs(v) : v} v="hero" c={party ? (v > 0 ? "green" : v < 0 ? "red" : "label") : v < 0 ? "red" : "label"} />
             </View>
             <View style={{ flexDirection: "row", gap: 10, marginTop: space.l }}>
+              {party && v > 0 ? <Button testID="remind" title="Remind" icon="send" kind="secondary" style={{ flex: 1 }}
+                onPress={() => Share.share({ message: reminderText(a.name, v, settings.name) })} /> : null}
               {party && v !== 0 ? <Button testID="settle" title="Settle in cash" icon="checkCircle" kind="secondary" style={{ flex: 1 }} onPress={settle} /> : null}
               <Button title="Add entry" icon="add" kind="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: "/entry", params: { kind: party ? "transfer" : "expense" } })} />
             </View>

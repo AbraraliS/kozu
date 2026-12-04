@@ -1,13 +1,20 @@
 // A tab screen: large title in the content that hands over to a small centred title in a
 // translucent bar as you scroll (One UI / iOS large-title pattern), and an optional floating button.
 import { BlurView } from "expo-blur";
-import { ReactNode } from "react";
+import { createContext, ReactNode, useContext } from "react";
 import { RefreshControl, View } from "react-native";
 import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, IconName } from "./Icon";
 import { Press, T, haptic } from "./kit";
 import { space, useTheme } from "./theme";
+
+/** True inside the swipeable tabs: the tab bar already sits above the system bar, so screens skip that inset. */
+export const InTabs = createContext(false);
+const useBottom = () => {
+  const insets = useSafeAreaInsets();
+  return useContext(InTabs) ? 0 : insets.bottom;
+};
 
 export function Screen({ title, kicker, right, children, fab, refreshing, onRefresh, testID, header }: {
   title: string; kicker?: string; right?: ReactNode; children: ReactNode; fab?: ReactNode; refreshing?: boolean; onRefresh?: () => void; testID?: string; header?: ReactNode;
@@ -19,6 +26,7 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
   const barStyle = useAnimatedStyle(() => ({ opacity: interpolate(y.get(), [40, 70], [0, 1], Extrapolation.CLAMP) }));
   const bigStyle = useAnimatedStyle(() => ({ opacity: interpolate(y.get(), [0, 50], [1, 0], Extrapolation.CLAMP) }));
   const barH = insets.top + 52;
+  const bottom = useBottom();
   return (
     <View testID={testID} style={{ flex: 1, backgroundColor: t.bg }}>
       <Animated.ScrollView
@@ -26,7 +34,7 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={barH} tintColor={t.accent} colors={[t.accent]} /> : undefined}
-        contentContainerStyle={{ paddingTop: barH, paddingHorizontal: space.l, paddingBottom: insets.bottom + 140 }}
+        contentContainerStyle={{ paddingTop: barH, paddingHorizontal: space.l, paddingBottom: bottom + 120 }}
       >
         <Animated.View style={[{ paddingHorizontal: space.xs, marginBottom: space.l }, bigStyle]}>
           {kicker ? <T v="label" c="label2" style={{ textTransform: "uppercase", letterSpacing: 0.6 }}>{kicker}</T> : null}
@@ -57,9 +65,9 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
 /** Floating action button, bottom right, in thumb reach. Long press for the shortcut (voice). */
 export function Fab({ icon = "add", onPress, onLongPress, label, testID }: { icon?: IconName; onPress: () => void; onLongPress?: () => void; label: string; testID?: string }) {
   const t = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottom = useBottom();
   return (
-    <View pointerEvents="box-none" style={{ position: "absolute", right: 20, bottom: insets.bottom + 20 }}>
+    <View pointerEvents="box-none" style={{ position: "absolute", right: 20, bottom: bottom + 20 }}>
       <Press testID={testID} accessibilityRole="button" accessibilityLabel={label} scaleTo={0.92}
         onPress={() => { haptic.light(); onPress(); }}
         onLongPress={onLongPress ? () => { haptic.medium(); onLongPress(); } : undefined}
