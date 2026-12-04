@@ -18,5 +18,5 @@ appId: dev.criza.kosh
       - back
 - extendedWaitUntil: { visible: { id: "setup|unlock-pw|today|recovery-code" }, timeout: 120000 }
 # Development builds only: drag the floating dev gear off the top-right corner, where it covers Save buttons.
-- swipe: { start: "94%,10%", end: "94%,62%", duration: 600 }
+- swipe: { start: "94%,10%", end: "3%,74%", duration: 600 }
 

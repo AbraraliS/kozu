@@ -66,13 +66,19 @@ export default function Review() {
 
   return (
     <View style={{ flex: 1 }}>
-      <KeyboardAwareScrollView bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
+      <KeyboardAwareScrollView nestedScrollEnabled bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
         <T v="title">{list.length ? (list.length === 1 ? "1 change" : `${list.length} changes`) : draft.refining ? "Reading your story" : "Nothing to book"}</T>
         {draft.text ? <T v="sub" c="label2" style={{ marginTop: 4 }} lines={3}>“{draft.text}”</T> : null}
         {draft.refining ? (
           <Animated.View entering={FadeIn} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: space.s }}>
             <Logo size={20} loading shadow={false} />
             <T v="footnote" c="label2" style={{ flex: 1 }}>{list.length ? "Kozu AI is checking. You can add these now." : "Kozu AI is reading it all, in order. Entries show here when it is done."}</T>
+          </Animated.View>
+        ) : null}
+        {draft.aiNote && !draft.aiAlt?.length ? (
+          <Animated.View entering={FadeIn} style={{ marginTop: space.m, padding: 12, borderRadius: radius.m, backgroundColor: t.fill, flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Icon name="info" size={18} color={t.label2} />
+            <T v="footnote" c="label2" style={{ flex: 1 }}>{draft.aiNote}</T>
           </Animated.View>
         ) : null}
         {draft.aiAlt?.length ? (

@@ -15,6 +15,19 @@ const BANKS = [
   "Airtel Payments Bank", "Bandhan Bank", "IDBI", "South Indian Bank", "Karnataka Bank", "Kalupur", "Saraswat", "Anand",
 ];
 
+/** The name a card's chip gives its payment app ("SBI DEBIT", "HDFC BANK CREDIT", "RuPay Debit"): bank and type. */
+export function fromChipLabel(label: string) {
+  const flat = String(label || "").replace(/\s+/g, " ").trim();
+  const out: { bank?: string; variant?: string } = {};
+  if (!flat) return out;
+  const bank = BANKS.find((b) => new RegExp(`\\b${b.replace(/\s+/g, "\\s*")}\\b`, "i").test(flat));
+  if (bank) out.bank = bank.length <= 5 ? bank.toUpperCase() : bank;
+  if (/\bdebit\b/i.test(flat)) out.variant = "Debit";
+  else if (/\bcredit\b/i.test(flat)) out.variant = "Credit";
+  else if (/\bprepaid\b/i.test(flat)) out.variant = "Prepaid";
+  return out;
+}
+
 // OCR often reads O as 0, I/l as 1, S as 5, B as 8 inside numbers.
 const digitsFix = (s: string) => s.replace(/[Oo]/g, "0").replace(/[Il|]/g, "1").replace(/S/g, "5").replace(/B/g, "8");
 
@@ -50,23 +63,58 @@ const isNameLine = (s: string) => /^[A-Za-z][A-Za-z .']{2,40}$/.test(s) && s.tri
 const IGNORE_NAME = /(government|india|bank|card|valid|thru|from|date|birth|male|female|income|tax|department|signature|address|authority|licence|license|union|republic|election|commission|platinum|gold|titanium|rupay|visa|master|debit|credit|member|since|customer|identity|transport|father|name)/i;
 
 // ---------- Payment cards ----------
+/** A card number anywhere in OCR text: digit groups in reading order (across line breaks and odd spacing),
+ *  joined into 15, 16 or 19 digits that pass the Luhn check. Embossed digits misread as letters are fixed first. */
+export function cardNumberIn(text: string): string {
+  const tokens = (String(text).match(/[0-9OoIlSB]{3,19}/g) || [])
+    .map((t) => digitsFix(t))
+    .filter((t) => /^\d+$/.test(t));
+  // Card networks start with 2-6 (Visa, Mastercard, RuPay, Amex, Discover) or 8 (some RuPay).
+  const ok = (n: string) => /^[2-68]/.test(n) && luhnOk(n) && !/^(\d)\1+$/.test(n);
+  // One unbroken run of 15, 16 or 19 digits.
+  for (const t of tokens) if ([15, 16, 19].includes(t.length) && ok(t)) return t;
+  // Embossed groups next to each other: 4-4-4-4, 4-6-5 (Amex), 4-4-4-4-3 (19 digits).
+  const shapes = [[4, 4, 4, 4], [4, 6, 5], [4, 4, 4, 4, 3]];
+  for (let i = 0; i < tokens.length; i++) {
+    for (const shape of shapes) {
+      const part = tokens.slice(i, i + shape.length);
+      if (part.length === shape.length && part.every((t, k) => t.length === shape[k]) && ok(part.join(""))) return part.join("");
+    }
+  }
+  return "";
+}
+
+/** The expiry: MM/YY, MM-YY, MM/YYYY; the date beside "valid thru / exp / good thru" wins, else the latest one. */
+export function expiryIn(text: string): string {
+  const flat = String(text).replace(/\n/g, " ");
+  const re = /\b(0[1-9]|1[0-2])\s?[\/\-]\s?(\d{4}|\d{2})\b/g;
+  const all: { v: string; at: number }[] = [];
+  for (const m of flat.matchAll(re)) {
+    const yy = m[2].slice(-2);
+    if (Number(yy) < 15 || Number(yy) > 60) continue; // not a card year
+    all.push({ v: `${m[1]}/${yy}`, at: m.index || 0 });
+  }
+  if (!all.length) return "";
+  const label = flat.search(/valid\s*(thru|through|upto|till)|good\s*thru|exp(iry|ires)?\b|\bthru\b/i);
+  if (label >= 0) {
+    const after = all.filter((d) => d.at > label).sort((a, b) => a.at - b.at)[0];
+    if (after && after.at - label < 40) return after.v;
+  }
+  return all.map((d) => d.v).sort((a, b) => (a.slice(3) + a.slice(0, 2)).localeCompare(b.slice(3) + b.slice(0, 2))).pop()!;
+}
+
 export function readPaymentCard(text: string): Filled {
   const fields: Record<string, string> = {};
   const found: string[] = [];
   const flat = text.replace(/\n/g, " ");
-  const cand = flat.match(/(?:[0-9OoIlSB]{4}[\s-]?){3}[0-9OoIlSB]{4}|[0-9OoIlSB]{4}[\s-]?[0-9OoIlSB]{6}[\s-]?[0-9OoIlSB]{5}/g) || [];
-  for (const c of cand) {
-    const n = digitsFix(c).replace(/\D/g, "");
-    if ((n.length === 16 || n.length === 15) && luhnOk(n)) {
-      fields.number = n;
-      found.push("number");
-      break;
-    }
+  const number = cardNumberIn(text);
+  if (number) {
+    fields.number = number;
+    found.push("number");
   }
-  const exp = [...flat.matchAll(/\b(0[1-9]|1[0-2])\s?\/\s?(\d{2}|\d{4})\b/g)].map((m) => `${m[1]}/${m[2].slice(-2)}`);
-  if (exp.length) {
-    // The later date is "valid thru" (the earlier one is "valid from").
-    fields.expiry = exp.sort((a, b) => (a.slice(3) + a.slice(0, 2)).localeCompare(b.slice(3) + b.slice(0, 2))).pop()!;
+  const expiry = expiryIn(text);
+  if (expiry) {
+    fields.expiry = expiry;
     found.push("expiry");
   }
   const bank = BANKS.find((b) => new RegExp(`\\b${b.replace(/\s+/g, "\\s*")}\\b`, "i").test(flat));

@@ -4,7 +4,8 @@
 //   Off: a plain assistant for anything.
 // - Replies stream with Markdown; copy, share, save as a note, or regenerate. Long-press your own
 //   message to edit and resend it. Speak instead of typing, or attach a photo to ask about it.
-import { PROVIDERS, providerOf } from "../lib/aiproviders";
+import { useBackClose } from "../lib/back";
+import { MODEL_TIPS, modelKind, modelTier, PROVIDERS, providerOf } from "../lib/aiproviders";
 import { away } from "../lib/vault";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import * as Clipboard from "expo-clipboard";
@@ -13,9 +14,9 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Share, TextInput, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, SlideInLeft, SlideOutLeft, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
-import { KeyboardStickyView } from "react-native-keyboard-controller";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ASK_SYSTEM, chat } from "../lib/ai";
+import { ASK_SYSTEM, chat, FREE_SYSTEM } from "../lib/ai";
 import { jpegBase64, pickImage } from "../lib/capture";
 import { buildContext } from "../lib/context";
 import { aiConfig, saveSettings, useBalances, useCards, useNotes, useSettings } from "../lib/hooks";
@@ -46,7 +47,6 @@ const STARTERS: { icon: IconName; q: string; data: boolean }[] = [
 ];
 
 const DATA_SYSTEM = ASK_SYSTEM;
-const FREE_SYSTEM = "You are Kozu, a helpful, friendly assistant on the owner's phone. Answer in the language the owner writes in. Be clear and short unless asked for detail. Use Markdown for lists and headings when it helps.";
 
 export default function Ask() {
   const t = useTheme();
@@ -68,6 +68,9 @@ export default function Ask() {
   const [listening, setListening] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const list = useRef<FlatList<Msg>>(null);
+  // "Jump to latest" shows once the owner scrolls up from the newest message; set only when it flips.
+  const [far, setFar] = useState(false);
+  const farRef = useRef(false);
   const idRef = useRef<string | undefined>(chatId);
   const [booking, setBooking] = useState<number | null>(null);
   /** Turn a message that tells what happened with money into entries, then show them for review. */
@@ -79,7 +82,7 @@ export default function Ask() {
       const day = today();
       const r = await readWords(msgs[i].content, accounts, day, settings, (e) => toast(`AI not reached: ${e.message}`, { error: true }));
       if (!r.entries.length) return toast("No money movement found in that message.");
-      useDraft.getState().set({ aiAlt: undefined, proposals: r.entries, words: [], text: msgs[i].content, source: "diary", photo: undefined, pendingIds: [] });
+      useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, proposals: r.entries, words: [], text: msgs[i].content, source: "diary", photo: undefined, pendingIds: [] });
       router.push("/review");
     } finally {
       setBooking(null);
@@ -200,14 +203,22 @@ export default function Ask() {
     const items = ready.flatMap((p) => {
       const last = (settings.aiModels || {})[p.id] || p.models[0] || "";
       const models = Array.from(new Set([last, ...p.models])).filter(Boolean).slice(0, 3);
-      return models.map((m) => ({
-        label: `${p.name.replace(/ \(.*\)/, "")} · ${m}${p.id === ai?.provider && m === ai?.model ? "  ✓" : ""}`,
-        icon: "star" as const,
+      return models.map((m) => {
+        const on = p.id === ai?.provider && m === ai?.model;
+        const tip = MODEL_TIPS[p.id]?.find((x) => x.id === m);
+        const kind = modelKind(p.id, m);
+        const name = tip?.label || (m.length > 22 ? m.slice(0, 21) + "…" : m);
+        const free = modelTier(p.id, m) === "free" ? " · free" : "";
+        return {
+        label: `${name} · ${p.name.replace(/ \(.*\)/, "")}${free}`,
+        // The current one is ticked; the others show what they are good at.
+        icon: (on ? "check" : p.wire === "ollama" ? "laptop" : kind === "fast" ? "bolt" : kind === "photos" ? "photo" : "ask") as IconName,
         onPress: () => {
           saveSettings({ aiProvider: p.id, aiToken: keys[p.id] || (p.id === settings.aiProvider ? settings.aiToken : "") || "", aiUrl: p.id === "ollama" || p.id === "custom" ? (settings.aiUrls || {})[p.id] || settings.aiUrl || "" : settings.aiUrl, aiModel: m, aiModels: { ...(settings.aiModels || {}), [p.id]: m } });
           haptic.tap();
         },
-      }));
+      };
+      });
     });
     openMenu({ title: "Kozu AI model", items: [...items, { label: "Add or change providers", icon: "settings", onPress: () => router.push({ pathname: "/settings", params: { section: "ai" } }) }] });
   };
@@ -232,12 +243,22 @@ export default function Ask() {
             onAction={() => router.replace({ pathname: "/settings", params: { section: "ai" } })} />
         </View>
       ) : (
-        <FlatList ref={list} showsVerticalScrollIndicator={false}
+        <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={-insets.bottom} style={{ flex: 1 }}>
+        <View style={{ flex: 1 }}>
+        <FlatList ref={list} showsVerticalScrollIndicator={false} style={{ flex: 1 }}
+          scrollEventThrottle={120}
+          onScroll={(e) => {
+            const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+            const next = contentSize.height - contentOffset.y - layoutMeasurement.height > 360;
+            if (next !== farRef.current) { farRef.current = next; setFar(next); }
+          }}
+          // Keyboard opened or the composer grew: keep the newest message in sight.
+          onLayout={() => { if (msgs.length) list.current?.scrollToEnd({ animated: false }); }}
           data={msgs}
           keyExtractor={(_, i) => String(i)}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: space.l, paddingTop: space.s, gap: 18, paddingBottom: 150, flexGrow: 1 }}
-          ListEmptyComponent={<Welcome onPick={(s) => { setUseData(s.data); send(s.q); }} />}
+          contentContainerStyle={{ paddingHorizontal: space.l, paddingTop: space.s, gap: 18, paddingBottom: space.l, flexGrow: 1 }}
+          ListEmptyComponent={<Welcome provider={ai.provider} onPick={(s) => { setUseData(s.data); send(s.q); }} />}
           renderItem={({ item, index }) => item.role === "user" ? (
             <Animated.View entering={FadeInDown.duration(200)} style={{ alignSelf: "flex-end", maxWidth: "84%", gap: 6, alignItems: "flex-end" }}>
               {item.photo ? <ChatPhoto id={item.photo} /> : null}
@@ -282,10 +303,15 @@ export default function Ask() {
             </Animated.View>
           )}
         />
-      )}
-
-      {ai ? (
-        <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }} style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+          {far ? (
+            <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ position: "absolute", bottom: 10, alignSelf: "center" }}>
+              <Press testID="ask-latest" accessibilityLabel="Jump to latest" onPress={() => { haptic.tap(); list.current?.scrollToEnd({ animated: true }); }} scaleTo={0.92}
+                style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.surface, alignItems: "center", justifyContent: "center", borderWidth: 0.5, borderColor: t.sep, boxShadow: "0 4px 14px rgba(0,0,0,0.12)" }}>
+                <Icon name="down" size={20} color={t.label} />
+              </Press>
+            </Animated.View>
+          ) : null}
+        </View>
           <View style={{ paddingHorizontal: space.m, paddingTop: 6, paddingBottom: insets.bottom + 10, backgroundColor: t.bg }}>
             <View style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>
               <Press testID="ask-data" onPress={() => { haptic.tap(); setUseData(!useData); }} scaleTo={0.95}
@@ -315,22 +341,22 @@ export default function Ask() {
               )}
             </View>
           </View>
-        </KeyboardStickyView>
-      ) : null}
+        </KeyboardAvoidingView>
+      )}
 
       {drawer ? <History chats={chats} current={chatId} onClose={() => setDrawer(false)} onOpen={openChat} onNew={newChat} /> : null}
     </View>
   );
 }
 
-function Welcome({ onPick }: { onPick: (s: (typeof STARTERS)[number]) => void }) {
+function Welcome({ onPick, provider }: { onPick: (s: (typeof STARTERS)[number]) => void; provider?: string }) {
   const t = useTheme();
   return (
     <View style={{ flex: 1, justifyContent: "center", gap: space.l, paddingVertical: space.xl }}>
       <View style={{ alignItems: "center", gap: 10 }}>
         <Logo size={64} animate />
         <T v="title" center>What can I help with?</T>
-        <T v="sub" c="label2" center>Private: it runs on your own AI server.</T>
+        <T v="sub" c="label2" center>{!provider || provider === "ollama" ? "Private: it runs on your own AI server." : `Answers by ${providerOf(provider).name.replace(/ \(.*\)/, "")}. Card, ID and account numbers are masked.`}</T>
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {STARTERS.map((s, i) => (
@@ -367,6 +393,7 @@ function History({ chats, current, onClose, onOpen, onNew }: { chats: Record<str
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [q, setQ] = useState("");
+  useBackClose(true, onClose);
   const list = useMemo(() => Object.values(chats)
     .filter((c) => !q.trim() || (c.title + " " + c.msgs.map((m) => m.content).join(" ")).toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || (b.updatedAt || 0) - (a.updatedAt || 0)), [chats, q]);

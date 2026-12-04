@@ -1,4 +1,5 @@
 // Fill or fix a wallet item: live card preview, finish, fields, photos and barcode.
+import { PhotoViewer } from "../ui/PhotoViewer";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -31,6 +32,7 @@ export default function CardEdit() {
   const draft = useCardDraft((s) => s.d);
   const [c, setC] = useState<Partial<Card>>(() => existing || { cardType: draft?.cardType || newType || "other", ...(draft?.fields || {}), barcode: draft?.barcode });
   const [newPhotos, setNewPhotos] = useState<string[]>(draft && !existing ? draft.photos : []);
+  const [viewing, setViewing] = useState<number | null>(null);
   const [oldPhotos, setOldPhotos] = useState<{ id: string; uri: string }[]>([]);
   const found = new Set(existing ? [] : draft?.found || []);
   const qr = useQrResult((s) => s.r);
@@ -184,11 +186,11 @@ export default function CardEdit() {
 
         <T v="title3" style={{ marginTop: space.l, marginBottom: space.s }}>Photos</T>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-          {oldPhotos.map((p) => (
-            <Thumb key={p.id} uri={p.uri} onRemove={() => { useVault.getState().binPhoto(p.id, "card", id, 0); setOldPhotos((x) => x.filter((y) => y.id !== p.id)); }} />
+          {oldPhotos.map((p, i) => (
+            <Thumb key={p.id} uri={p.uri} onOpen={() => setViewing(i)} onRemove={() => { useVault.getState().binPhoto(p.id, "card", id, 0); setOldPhotos((x) => x.filter((y) => y.id !== p.id)); }} />
           ))}
           {newPhotos.map((b, i) => (
-            <Thumb key={i} uri={`data:image/jpeg;base64,${b}`} onRemove={() => setNewPhotos((x) => x.filter((_, j) => j !== i))} />
+            <Thumb key={i} uri={`data:image/jpeg;base64,${b}`} onOpen={() => setViewing(oldPhotos.length + i)} onRemove={() => setNewPhotos((x) => x.filter((_, j) => j !== i))} />
           ))}
           <Press onPress={async () => {
             const uris = await scanDocuments(2).catch(() => []);
@@ -210,14 +212,20 @@ export default function CardEdit() {
           <Button title="Scan barcode or QR" kind="secondary" icon="qr" small style={{ alignSelf: "flex-start" }} onPress={() => router.push({ pathname: "/qr", params: { mode: "pick" } })} />
         )}
       </KeyboardAwareScrollView>
+      {viewing !== null ? (
+        <PhotoViewer photos={[...oldPhotos.map((p) => p.uri), ...newPhotos.map((b) => `data:image/jpeg;base64,${b}`)]} start={viewing}
+          title={c.bank || c.title || ty.label} onClose={() => setViewing(null)} />
+      ) : null}
     </View>
   );
 }
 
-function Thumb({ uri, onRemove }: { uri: string; onRemove: () => void }) {
+function Thumb({ uri, onRemove, onOpen }: { uri: string; onRemove: () => void; onOpen: () => void }) {
   return (
     <View>
-      <Image source={{ uri }} style={{ width: 120, height: 76, borderRadius: radius.m }} contentFit="cover" />
+      <Press onPress={onOpen} scaleTo={0.97} accessibilityLabel="See photo">
+        <Image source={{ uri }} style={{ width: 120, height: 76, borderRadius: radius.m }} contentFit="cover" />
+      </Press>
       <View style={{ position: "absolute", top: 4, right: 4 }}>
         <IconButton icon="close" label="Remove photo" size={26} onPress={onRemove} bg="rgba(0,0,0,0.6)" tint="#fff" />
       </View>

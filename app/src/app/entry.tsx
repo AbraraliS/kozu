@@ -66,7 +66,7 @@ export default function EntrySheet() {
 
   return (
     <View style={{ flex: 1 }}>
-      <KeyboardAwareScrollView bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: insets.bottom + 130 }}>
+      <KeyboardAwareScrollView nestedScrollEnabled bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: insets.bottom + 130 }}>
         <Segmented<TxnKind> value={d.kind!} options={[["expense", "Spent"], ["income", "Got"], ["transfer", "Moved"]]}
           onChange={(k) => set({ kind: k, category: k === "transfer" ? undefined : "Other", to: k === "income" ? d.to || d.from || cash : d.to, from: k === "income" ? undefined : d.from || cash })} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: space.xxl, gap: 6 }}>

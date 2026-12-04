@@ -68,6 +68,9 @@ tampered file cannot replace the app.
   for my sister and she sent me 1900") and Kozu splits it by day, opens pages for new banks and people,
   and turns "give me 5k each month" into a monthly reminder.
 - Wallet photos: swipe through them, share or save one, and browse every photo in one gallery.
+- Bank SMS alerts (optional): a notification when a money message arrives, even with Kozu closed; tap to add it.
+- Tap a contactless card: number, expiry, bank and debit or credit fill in from the chip.
+- First-run welcome: privacy in plain words, each permission asked only when you tap Allow, and a Kozu AI choice.
 - Recycle bin: deleted items wait 30 days and can be restored.
 - Erase everything, behind a typed confirmation.
 - Light and dark themes; hold the round buttons for quick actions.
@@ -76,7 +79,7 @@ tampered file cannot replace the app.
 
 - Every record is encrypted with **AES-256-GCM** under a random vault key before it touches the
   phone's database. The vault key is wrapped by your password (**Argon2id**) and by a recovery code.
-- Leaving the app locks it at once and wipes the key from memory. Fingerprint unlock keeps the key in
+- Kozu locks after 5 minutes away and wipes the key from memory (Settings › Lock & password: at once, 1, 5 or 15 minutes). Fingerprint unlock keeps the key in
   the Android Keystore behind biometric authentication, so opening the app again is instant.
 - Screenshots and screen recording are blocked.
 - Passwords, card numbers and ID numbers are never sent to the AI.
@@ -86,6 +89,11 @@ tampered file cannot replace the app.
   provider with your own key (Groq, Gemini, OpenAI, Claude, OpenRouter, Mistral or any OpenAI-compatible
   address). Before text goes to a cloud provider, phone numbers, emails, UPI IDs, PAN, Aadhaar, IFSC, card
   and account numbers are masked on the phone.
+- Setting it up: paste a key and Kozu knows the provider (Groq, Gemini "AQ." or "AIza", OpenAI, Claude,
+  OpenRouter) and checks it. Models are listed free first, then paid, each marked fast, smart or reads photos.
+  Groq is the suggested start: free, fast, and it does not train on what you send.
+- Chat answers come formatted for a phone: tables, code and messages to send each have their own Copy button,
+  links open, and a story whose AI reading fails keeps the quick reading with a short note instead of an error.
 
 Full details: [Privacy policy](PRIVACY.md). Found a security problem? See [SECURITY.md](SECURITY.md).
 
@@ -104,7 +112,9 @@ passwords into other apps yet.
 own server, which receives only encrypted records.
 
 **What if I forget my password?** Use the recovery code shown when you set Kozu up. Without the
-password or the recovery code nobody, including the developer, can open the vault.
+password or the recovery code nobody, including the developer, can open the vault. After a reset with the
+recovery code Kozu gives you a new one to save (the used one stops working). Settings › Lock & password
+makes a new code at any time; an old code cannot be shown again, because only a locked form of it is kept.
 
 **Which languages does it understand?** English, Hindi, Gujarati and mixed Hinglish, typed or spoken.
 

@@ -54,14 +54,7 @@ export default function Home() {
   // Only while the home is on screen: on a pushed screen, Back closes that screen as usual.
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      const h = history.current;
-      if (h.length > 1) {
-        h.pop();
-        goingBack.current = true;
-        go(h[h.length - 1]);
-        return true;
-      }
-      if (useTabs.getState().index !== 0) { history.current = [0]; go(0); return true; }
+      if (useTabs.getState().index !== 0) { history.current = [0]; goingBack.current = true; go(0); return true; }
       return false;
     });
     return () => sub.remove();

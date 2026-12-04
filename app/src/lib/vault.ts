@@ -105,9 +105,13 @@ export const useVault = create<State>((set, get) => ({
     const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
     const key = C.unwrapWithRecovery(info.recovery, code);
     info.password = await C.wrapForPassword(key, newPassword);
+    // The used code was typed out and may have been seen: replace it and show the new one to save.
+    const fresh = C.createRecovery(key);
+    info.recovery = fresh.record;
     info.changedAt = Date.now();
     await store.setMeta("keyinfo", info);
     await openWith(key, set);
+    set({ recoveryToShow: fresh.code });
   },
 
   async unlockKey(key) {
@@ -136,6 +140,7 @@ export const useVault = create<State>((set, get) => ({
     info.changedAt = Date.now();
     await store.setMeta("keyinfo", info);
     changed();
+    set({ recoveryToShow: code }); // the save sheet opens over the app
     return code;
   },
 

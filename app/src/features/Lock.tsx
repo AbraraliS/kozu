@@ -227,7 +227,7 @@ function Recover({ onBack }: { onBack: () => void }) {
     <View style={{ flex: 1 }}>
       <Back onPress={onBack} />
       <T v="largeTitle" style={{ marginTop: 16 }}>Recovery key</T>
-      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>The 40 letters and numbers you saved. Then choose a new password.</T>
+      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>The 40 letters and numbers you saved. Then choose a new password. You get a new recovery key after.</T>
       <Field placeholder="XXXXX-XXXXX-…" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} multiline style={{ fontFamily: "monospace", minHeight: 80 }} />
       <Field placeholder="New master password" secureTextEntry value={pw} onChangeText={setPw} autoCapitalize="none" />
       {err ? <T v="footnote" c="red">{err}</T> : null}

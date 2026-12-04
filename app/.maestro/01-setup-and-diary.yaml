@@ -17,6 +17,14 @@ appId: dev.criza.kosh
 - runFlow:
     when: { visible: "Not now" }
     commands: [ { tapOn: "Not now" } ]
+- extendedWaitUntil: { visible: { id: "onboard-agree" }, timeout: 10000 }
+- takeScreenshot: shots/00-onboard-consent
+- tapOn: { id: "onboard-agree" }
+- extendedWaitUntil: { visible: { id: "onboard-next" }, timeout: 5000 }
+- takeScreenshot: shots/00-onboard-permissions
+- tapOn: { id: "onboard-next" }
+- takeScreenshot: shots/00-onboard-ai
+- tapOn: { id: "onboard-done" }
 - extendedWaitUntil: { visible: { id: "today" }, timeout: 10000 }
 - takeScreenshot: shots/01-today-empty
 - tapOn: { id: "composer" }

@@ -1,3 +1,6 @@
+import { setSmsAlerts } from "../../modules/kosh-sms";
+import Onboarding from "../features/Onboarding";
+import { Intro } from "../ui/Intro";
 import { setHapticsOn } from "../ui/kit";
 import { useAutoTidy } from "../lib/useAutoTidy";
 import { useUpdate } from "../lib/updateStore";
@@ -19,12 +22,12 @@ import { startAutoSync } from "../lib/sync";
 import { planReminders } from "../lib/notify";
 import * as Notifications from "expo-notifications";
 import { setStore, useVault, awayAllowed } from "../lib/vault";
-import { useCards, useSettings } from "../lib/hooks";
+import { DEFAULT_LOCK_MIN, saveSettings, useCards, useSettings } from "../lib/hooks";
 import Lock from "../features/Lock";
 import RecoverySheet from "../features/RecoverySheet";
 import { ToastHost, toast } from "../ui/toast";
 import { useTheme } from "../ui/theme";
-import { MenuHost } from "../ui/menu";
+import { MenuHost, noteTouch } from "../ui/menu";
 import { loadLook } from "../lib/appearance";
 
 loadLook();
@@ -49,7 +52,11 @@ export default function Root() {
   const recovery = useVault((s) => s.recoveryToShow);
   const settings = useSettings();
   useAutoTidy(status === "open", settings);
+  // The welcome steps are for a new vault; one that already holds entries (an update, a joined phone) skips them.
+  const fresh = useVault((s) => Object.keys(s.data.txn || {}).length === 0);
+  useEffect(() => { if (status === "open" && !settings.onboarded && !fresh && !recovery) saveSettings({ onboarded: true }); }, [status, fresh, recovery]);
   useEffect(() => { setHapticsOn(settings.haptics !== false); }, [settings.haptics]);
+  useEffect(() => { if (status === "open") setSmsAlerts(!!settings.smsOn && !!settings.smsAlerts); }, [status, settings.smsOn, settings.smsAlerts]);
 
   useEffect(() => {
     useVault.getState().init();
@@ -67,7 +74,7 @@ export default function Root() {
   }, []);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }} onTouchStart={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
       <SafeAreaProvider>
         <KeyboardProvider>
           <StatusBar style={t.dark ? "light" : "dark"} />
@@ -77,6 +84,8 @@ export default function Root() {
             <Lock />
           )}
           {status === "open" && recovery ? <RecoverySheet code={recovery} /> : null}
+          {status === "open" && !recovery && !settings.onboarded && fresh ? <Onboarding /> : null}
+          <Intro ready={status !== "loading"} />
           <MenuHost />
           <ToastHost />
         </KeyboardProvider>
@@ -88,7 +97,7 @@ export default function Root() {
 function Open() {
   const t = useTheme();
   const settings = useSettings();
-  useAutoLock(settings.autoLockMin ?? 0);
+  useAutoLock(settings.autoLockMin ?? DEFAULT_LOCK_MIN);
   useEffect(() => startAutoSync(), []);
   const cards = useCards();
   useEffect(() => {
@@ -117,7 +126,7 @@ function Open() {
         <Stack.Screen name="entry" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="count" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="page-edit" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
-        <Stack.Screen name="card-new" options={{ presentation: "formSheet", sheetAllowedDetents: [0.7, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="card-new" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="card-edit" options={{ presentation: "modal" }} />
         <Stack.Screen name="holding" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="passwords" />

@@ -33,7 +33,7 @@ export default function PageEdit() {
   };
   return (
     <View style={{ flex: 1 }}>
-      <KeyboardAwareScrollView bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
+      <KeyboardAwareScrollView nestedScrollEnabled bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
         <T v="title" style={{ marginBottom: space.l }}>{existing ? "Edit page" : "New page"}</T>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: space.l }}>
           {KINDS.map((k) => (

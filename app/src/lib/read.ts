@@ -20,16 +20,23 @@ export async function readWords(text: string, accounts: Account[], day: string, 
   const ai = aiConfig(settings);
   const missed = r.words.some((w) => /\d/.test(w)); // a number the reader could not place
   if (!ai || !(isStory(text) || r.unsure.length || missed || (!r.entries.length && /\d/.test(text)))) return r;
+  let failed = "";
   const asked = parseDiaryAi(ai, text, accounts, day, recent)
     .then((entries) => (entries.length ? entries : null))
-    .catch((e: any) => { onAiError?.(e); return null; });
+    .catch((e: any) => {
+      failed = String(e?.message || "no answer");
+      // The quick reader already has entries: the review screen says it quietly instead of an error.
+      if (!r.entries.length) onAiError?.(e);
+      return null;
+    });
+  const quietNote = () => (failed ? `Kozu AI could not help this time (${failed.replace(/\.$/, "")}). The quick reading below is ready to check.` : undefined);
   // The quick reader found something: show it now, and let Kozu AI improve it in place when it answers.
   if (r.entries.length && !r.story) {
     const early = await Promise.race([asked, new Promise<"slow">((ok) => setTimeout(() => ok("slow"), 1800))]);
     if (early === "slow") {
       asked.then((entries) => {
         const d = useDraft.getState();
-        if (d.text === text) d.set(entries ? { proposals: entries, words: r.words.filter((w) => !/\d/.test(w)), refining: false } : { refining: false });
+        if (d.text === text) d.set(entries ? { proposals: entries, words: r.words.filter((w) => !/\d/.test(w)), refining: false } : { refining: false, aiNote: quietNote() });
       });
       return { ...r, refining: true };
     }
@@ -43,7 +50,7 @@ export async function readWords(text: string, accounts: Account[], day: string, 
     }
     asked.then((entries) => {
       const d = useDraft.getState();
-      if (d.text === text) d.set({ aiAlt: entries || undefined, refining: false });
+      if (d.text === text) d.set({ aiAlt: entries || undefined, refining: false, aiNote: entries ? undefined : quietNote() });
     });
     return { ...r, refining: true };
   }

@@ -1,4 +1,5 @@
 // Wallet: the stack. The card you used last sits in front; tap to open, add with the button.
+import { usePullRefresh } from "../../lib/refresh";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
@@ -13,6 +14,7 @@ import { WalletStack } from "../../ui/WalletStack";
 import { space, useTheme } from "../../ui/theme";
 
 export default function Wallet() {
+  const pull = usePullRefresh();
   const t = useTheme();
   const cards = useCards();
   const { width } = useWindowDimensions();
@@ -23,7 +25,7 @@ export default function Wallet() {
   const peek = Math.round(ch * 0.27);
   const soon = cards.flatMap((c) => expiries(c).filter((e) => e.days <= 60).map((e) => ({ c, e }))).sort((a, b) => a.e.days - b.e.days);
   return (
-    <Screen testID="wallet" title="Wallet">
+    <Screen testID="wallet" title="Wallet" {...pull}>
       {cards.length ? (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8, marginBottom: space.l }}>

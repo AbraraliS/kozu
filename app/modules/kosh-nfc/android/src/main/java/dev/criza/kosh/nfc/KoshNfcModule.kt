@@ -42,7 +42,8 @@ class KoshNfcModule : Module() {
       "number" to number,
       "expiry" to (card.expireDate?.let { SimpleDateFormat("MM/yy", Locale.US).format(it) } ?: ""),
       "network" to (card.type?.getName() ?: ""),
-      "holder" to listOfNotNull(card.holderFirstname, card.holderLastname).joinToString(" ").trim()
+      "holder" to listOfNotNull(card.holderFirstname, card.holderLastname).joinToString(" ").trim(),
+      "label" to (card.applications?.firstOrNull { !it.applicationLabel.isNullOrBlank() }?.applicationLabel?.trim() ?: "")
     )
   }
 

@@ -1,6 +1,6 @@
 // Money pieces shared by Today, Khata and the review sheet.
 import { router } from "expo-router";
-import { useRef } from "react";
+import { useRef, memo } from "react";
 import { Pressable, View } from "react-native";
 import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useVault } from "../lib/vault";
@@ -33,7 +33,10 @@ export function txnLook(t: Pick<Txn, "kind" | "category" | "from" | "to" | "note
 }
 
 /** Swipe an entry: left to delete (with Undo), right to edit. Same feel as Crizo's lists. */
-export function EntryRow(props: { t: Txn; accounts: Account[]; last?: boolean; onPress?: () => void; showDate?: boolean; testID?: string; swipe?: boolean }) {
+type EntryProps = { t: Txn; accounts: Account[]; last?: boolean; onPress?: () => void; showDate?: boolean; testID?: string; swipe?: boolean };
+// Redraw a row only when its own entry, the pages or its position change (lists of hundreds stay smooth).
+export const EntryRow = memo(EntryRowImpl, (a: EntryProps, b: EntryProps) => a.t === b.t && a.accounts === b.accounts && a.last === b.last && a.showDate === b.showDate && a.swipe === b.swipe && a.testID === b.testID);
+function EntryRowImpl(props: EntryProps) {
   const th = useTheme();
   const ref = useRef<SwipeableMethods>(null);
   if (props.swipe === false) return <EntryRowBody {...props} />;

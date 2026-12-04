@@ -1,0 +1,34 @@
+# Kozu AI setup: paste a key and Kozu picks the provider; free and paid models are labelled; the chat composer
+# stays above the keyboard. The key is made up (the check fails on purpose); no real key is ever used in tests.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "settings" }
+- tapOn: { id: "set-ai" }
+- scrollUntilVisible: { element: { id: "ai-p-gemini" }, direction: DOWN, centerElement: true, timeout: 10000 }
+- tapOn: { id: "ai-p-gemini" }
+- scrollUntilVisible: { element: { id: "ai-key" }, direction: UP, centerElement: true, timeout: 10000 }
+- tapOn: { id: "ai-key" }
+- inputText: "gsk_kozuTestKeyNotReal0000000000000000000000"
+- hideKeyboard
+- extendedWaitUntil: { visible: "Groq", timeout: 5000 }
+- tapOn: { id: "ai-save" }
+- extendedWaitUntil: { visible: ".*(refused|key|reach|Connected).*", timeout: 20000 }
+- takeScreenshot: shots/09-ai-connect
+- scrollUntilVisible: { element: "Llama 3.1 8B", direction: DOWN, timeout: 8000 }
+- assertVisible: "Free"
+- takeScreenshot: shots/10-ai-models
+- back
+- back
+- tapOn: { id: "tab-ask" }
+- extendedWaitUntil: { visible: { id: "ask-input" }, timeout: 8000 }
+- tapOn: { id: "ask-model" }
+- takeScreenshot: shots/11-model-picker
+- tapOn: { point: "50%,95%" }
+- tapOn: { id: "ask-input" }
+- inputText: "hi"
+- takeScreenshot: shots/12-chat-keyboard
+- assertVisible: { id: "ask-send" }
+- hideKeyboard
+- back

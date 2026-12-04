@@ -1,0 +1,20 @@
+# A long-press menu opens where the finger is; the chat composer and the newest message stay above the keyboard.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- scrollUntilVisible: { element: { id: "entry-0" }, direction: DOWN, centerElement: true, timeout: 10000 }
+- longPressOn: { id: "entry-0" }
+- extendedWaitUntil: { visible: "Delete", timeout: 3000 }
+- takeScreenshot: shots/07-menu-at-touch
+- tapOn: { point: "50%,8%" }
+- tapOn: { id: "tab-ask" }
+- runFlow:
+    when: { visible: { id: "ask-input" } }
+    commands:
+      - tapOn: { id: "ask-input" }
+      - inputText: "hi"
+      - takeScreenshot: shots/08-chat-keyboard
+      - assertVisible: { id: "ask-send" }
+      - hideKeyboard
+- back

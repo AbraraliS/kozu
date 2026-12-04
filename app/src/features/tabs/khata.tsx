@@ -1,4 +1,5 @@
 // Khata: every page (places and people) with its balance, and the month at a glance.
+import { usePullRefresh } from "../../lib/refresh";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
@@ -17,6 +18,7 @@ const sameWord = (label: string, name: string) => label.toLowerCase().split(/[^a
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export default function Khata() {
+  const pull = usePullRefresh();
   const t = useTheme();
   const { accounts, txns, bal } = useBalances();
   const [tab, setTab] = useState<"places" | "people" | "month" | "ledger">("places");
@@ -28,7 +30,7 @@ export default function Khata() {
   const places = live.filter((a) => !isParty(a));
   const people = live.filter(isParty).sort((a, b) => Math.abs(bal[b.id] || 0) - Math.abs(bal[a.id] || 0));
   return (
-    <Screen testID="khata" title="Khata">
+    <Screen testID="khata" title="Khata" {...pull}>
       <Card pad={false}>
         <LinearGradient colors={[t.accentSoft, t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ padding: space.l }}>
         <T v="footnote" c="label2">Mine, after dues and others' money</T>

@@ -16,6 +16,8 @@ type Draft = {
   refining?: boolean;
   /** For a long story: Kozu AI's own reading, offered next to the quick one instead of replacing it. */
   aiAlt?: Proposal[];
+  /** Why Kozu AI could not add its reading (the quick reading is still there). */
+  aiNote?: string;
   set(p: Partial<Omit<Draft, "set" | "setDay">>): void;
 };
 

@@ -1,7 +1,8 @@
 // Notes: a staggered two-column grid (pinned first, then newest), label filters, archive and search.
+import { usePullRefresh } from "../../lib/refresh";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, memo } from "react";
 import { Share, TextInput, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { Note, useNotes } from "../../lib/hooks";
@@ -17,6 +18,7 @@ import { toast } from "../../ui/toast";
 const ARCHIVE = "\u0000archive";
 
 export default function Notes() {
+  const pull = usePullRefresh();
   const t = useTheme();
   const notes = useNotes();
   const [q, setQ] = useState("");
@@ -29,7 +31,7 @@ export default function Notes() {
   }, [notes, q, label]);
   const shown = cols[0].length + cols[1].length;
   return (
-    <Screen testID="notes" title="Notes">
+    <Screen testID="notes" title="Notes" {...pull}>
       {notes.length ? (
         <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 12 }}>
@@ -72,7 +74,9 @@ export default function Notes() {
   );
 }
 
-function NoteCard({ n }: { n: Note }) {
+// Redraw a card only when its note changes.
+const NoteCard = memo(NoteCardImpl, (a: { n: Note }, b: { n: Note }) => a.n === b.n);
+function NoteCardImpl({ n }: { n: Note }) {
   const t = useTheme();
   const photoId = n.blocks.find((b) => b.k === "p")?.text;
   const [photo, setPhoto] = useState<string | null>(null);

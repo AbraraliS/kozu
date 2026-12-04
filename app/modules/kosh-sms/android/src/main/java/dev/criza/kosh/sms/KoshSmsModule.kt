@@ -10,6 +10,13 @@ class KoshSmsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("KoshSms")
 
+    // "Alert me for new bank messages": read by SmsAlertReceiver, which runs while Kozu is closed.
+    Function("setAlerts") { on: Boolean ->
+      val ctx = appContext.reactContext ?: return@Function null
+      ctx.getSharedPreferences(SmsAlertReceiver.PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean(SmsAlertReceiver.KEY_ALERTS, on).apply()
+      null
+    }
+
     AsyncFunction("list") { since: Double, max: Int ->
       val ctx = appContext.reactContext ?: throw IllegalStateException("No context")
       val out = mutableListOf<Map<String, Any?>>()

@@ -92,7 +92,7 @@ export default function Capture() {
   const finish = async (text: string) => {
     setBusy("Reading what you said");
     const r = await readWords(text, accounts, day, settings);
-    useDraft.getState().set({ aiAlt: undefined, proposals: r.entries, words: r.words, text, source: "voice", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
+    useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, proposals: r.entries, words: r.words, text, source: "voice", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
     setBusy(null);
     router.replace("/review");
   };
@@ -119,7 +119,7 @@ export default function Capture() {
 
   const toReview = (proposals: Proposal[], photo?: string) => {
     haptic.success();
-    useDraft.getState().set({ aiAlt: undefined, refining: false, proposals, words: [], text: "", source: "scan", photo, pendingIds: [] });
+    useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, refining: false, proposals, words: [], text: "", source: "scan", photo, pendingIds: [] });
     setBusy(null);
     router.replace("/review");
   };

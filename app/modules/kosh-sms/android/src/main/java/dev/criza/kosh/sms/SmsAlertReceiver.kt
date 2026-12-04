@@ -1,0 +1,84 @@
+package dev.criza.kosh.sms
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Telephony
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+
+// When a bank or UPI money SMS arrives while Kozu is closed, show one private notification ("₹1,250 debited ·
+// Tap to add"). Off until the owner turns on "Alert me" in Settings. Runs on the phone only: nothing is stored
+// or sent; Kozu reads the inbox itself when it opens. OTP and promotional messages are ignored.
+class SmsAlertReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+    if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ALERTS, false)) return
+    val parts = try { Telephony.Sms.Intents.getMessagesFromIntent(intent) } catch (_: Exception) { null } ?: return
+    val body = parts.joinToString("") { it.messageBody ?: "" }
+    val money = summary(body) ?: return
+    post(context, money)
+  }
+
+  companion object {
+    const val PREFS = "kozu_sms"
+    const val KEY_ALERTS = "alerts"
+    private const val CHANNEL = "kozu-money"
+    private val OTP = Regex("""(?i)\b(otp|one[ -]time password|verification code)\b""")
+    private val PROMO = Regex("""(?i)\b(offer|cashback upto|apply now|pre-approved|loan up ?to|win|congratulations)\b""")
+    private val AMOUNT = Regex("""(?i)(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)""")
+    private val OUT = Regex("""(?i)\b(debited|spent|paid|sent|withdrawn|purchase)\b""")
+    private val IN = Regex("""(?i)\b(credited|received|deposited|refund(ed)?)\b""")
+
+    /** "₹1,250 debited" or "₹500 credited", or null when it is not a money message. */
+    fun summary(body: String): String? {
+      if (OTP.containsMatchIn(body) || PROMO.containsMatchIn(body)) return null
+      val amt = AMOUNT.find(body)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: return null
+      if (amt <= 0) return null
+      val o = OUT.find(body)?.range?.first ?: Int.MAX_VALUE
+      val i = IN.find(body)?.range?.first ?: Int.MAX_VALUE
+      if (o == Int.MAX_VALUE && i == Int.MAX_VALUE) return null
+      val shown = if (amt % 1.0 == 0.0) indian(amt.toLong()) else String.format("%.2f", amt)
+      return "₹$shown " + if (o <= i) "debited" else "credited"
+    }
+
+    private fun indian(n: Long): String {
+      val s = n.toString()
+      if (s.length <= 3) return s
+      val last3 = s.takeLast(3)
+      val rest = s.dropLast(3).reversed().chunked(2).joinToString(",").reversed()
+      return "$rest,$last3"
+    }
+
+    private fun post(context: Context, title: String) {
+      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      if (nm.getNotificationChannel(CHANNEL) == null) {
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Bank messages", NotificationManager.IMPORTANCE_DEFAULT).apply {
+          description = "A new bank or UPI message to add to Kozu"
+          lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+        })
+      }
+      val open = Intent(Intent.ACTION_VIEW, Uri.parse("kosh://inbox")).setPackage(context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+      val pi = PendingIntent.getActivity(context, 7101, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+      val res = context.resources
+      val icon = res.getIdentifier("notification_icon", "drawable", context.packageName).takeIf { it != 0 } ?: context.applicationInfo.icon
+      val public = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(icon).setContentTitle("New bank message").build()
+      val n = NotificationCompat.Builder(context, CHANNEL)
+        .setSmallIcon(icon)
+        .setContentTitle(title)
+        .setContentText("Tap to add it to Kozu")
+        .setContentIntent(pi)
+        .setAutoCancel(true)
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        .setPublicVersion(public)
+        .setOnlyAlertOnce(true)
+        .build()
+      try { NotificationManagerCompat.from(context).notify((System.currentTimeMillis() % 100000).toInt(), n) } catch (_: SecurityException) {}
+    }
+  }
+}

@@ -8,6 +8,7 @@ import java.util.Locale
 // card number and expiry from Track 2 (57) or the PAN (5A) and expiry (5F24) tags. Only standard terminal commands.
 class EmvLite(private val send: (ByteArray) -> ByteArray) {
   val log = StringBuilder()
+  private var label = ""
 
   private val knownAids = listOf(
     "A0000005241010" to "RuPay", "A0000000031010" to "Visa", "A0000000041010" to "Mastercard",
@@ -22,6 +23,8 @@ class EmvLite(private val send: (ByteArray) -> ByteArray) {
     knownAids.forEach { (hex, _) -> val b = hex.hexBytes(); if (aids.none { it.contentEquals(b) }) aids.add(b) }
     for (aid in aids) {
       val fci = cmd(apdu(0x00, 0xA4, 0x04, 0x00, aid), "sel") ?: continue
+      // The app's own name on the chip: preferred name (9F12) or label (50), e.g. "SBI DEBIT", "HDFC BANK CREDIT".
+      label = (Tlv.find(fci, 0x9F12) ?: Tlv.find(fci, 0x50))?.let { String(it, Charsets.ISO_8859_1).trim() } ?: ""
       val network = knownAids.firstOrNull { aid.toHex().startsWith(it.first) }?.second
         ?: Tlv.find(fci, 0x50)?.let { String(it).trim() } ?: ""
       val pdol = Tlv.find(fci, 0x9F38)
@@ -59,14 +62,14 @@ class EmvLite(private val send: (ByteArray) -> ByteArray) {
       if (sep in 12..19 && s.length >= sep + 5) {
         val pan = s.substring(0, sep)
         val yy = s.substring(sep + 1, sep + 3); val mm = s.substring(sep + 3, sep + 5)
-        return mapOf("number" to pan, "expiry" to "$mm/$yy", "network" to network, "holder" to holder(data))
+        return mapOf("number" to pan, "expiry" to "$mm/$yy", "network" to network, "holder" to holder(data), "label" to label)
       }
     }
     val pan = Tlv.find(data, 0x5A)?.toHex()?.trimEnd('F')
     if (pan != null && pan.length in 12..19) {
       val exp = Tlv.find(data, 0x5F24)?.toHex()
       val expiry = if (exp != null && exp.length >= 4) "${exp.substring(2, 4)}/${exp.substring(0, 2)}" else ""
-      return mapOf("number" to pan, "expiry" to expiry, "network" to network, "holder" to holder(data))
+      return mapOf("number" to pan, "expiry" to expiry, "network" to network, "holder" to holder(data), "label" to label)
     }
     return null
   }

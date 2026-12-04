@@ -7,6 +7,8 @@ import type { Proposal } from "./parse";
 import { useVault, SETTINGS_ID, Rec } from "./vault";
 import { DEFAULT_MODEL, type AiConfig } from "./ai";
 
+/** Lock after 5 minutes away unless the owner picks another time. */
+export const DEFAULT_LOCK_MIN = 5;
 export type Settings = {
   id: string;
   voiceLang: string;
@@ -25,6 +27,10 @@ export type Settings = {
   /** Think longer before answering in Ask (slower, better). */
   aiThink?: boolean;
   smsOn?: boolean;
+  /** The first-run welcome (consent, permissions, Kozu AI) was shown. */
+  onboarded?: boolean;
+  /** Notify when a bank SMS arrives while Kozu is closed (native receiver, on the phone only). */
+  smsAlerts?: boolean;
   smsSince?: number;
   autoLockMin?: number;
   blockScreenshots?: boolean;

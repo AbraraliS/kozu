@@ -1,5 +1,6 @@
 // Today: the money diary. What you hold and whose it is, today's page of entries, the places that
 // changed, and a box to write or speak the day in your own words.
+import { usePullRefresh } from "../../lib/refresh";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTabs } from "../../lib/tabs";
@@ -8,7 +9,7 @@ import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { useAnimatedStyle, useSharedValue, withSpring, withTiming, useReducedMotion, Easing } from "react-native-reanimated";
-import { insights, suggestions, week } from "../../lib/insights";
+import { insights, week } from "../../lib/insights";
 import { Logo } from "../../ui/Logo";
 import { aiConfig, saveProposals, saveSettings, useBalances, useDiary, usePending, useRecurring, useSettings } from "../../lib/hooks";
 import { describe, dueRecurring } from "../../lib/recurring";
@@ -59,7 +60,7 @@ export default function TodayScreen() {
   const shown = only ? page.entries.filter((e) => flowOf(e, accounts) === only) : page.entries;
   const tot = useMemo(() => totals(accounts, page.closing), [accounts, page]);
   const places = accounts.filter((a) => !a.archived && isLiquid(a));
-  const [refreshing, setRefreshing] = useState(false);
+  const pull = usePullRefresh();
 
   const refreshSms = async () => {
     try {
@@ -78,8 +79,7 @@ export default function TodayScreen() {
       testID="today"
       title={dayTitle(day)}
       kicker={dayKicker(day)}
-      refreshing={refreshing}
-      onRefresh={async () => { setRefreshing(true); await refreshSms(); setRefreshing(false); }}>
+      {...pull}>
       <WeekStrip txns={txns} day={day} setDay={setDay} hide={hide} />
 
       {/* What I hold: swipe sideways to move between days */}
@@ -206,7 +206,7 @@ function Composer({ day }: { day: string }) {
     setBusy(true);
     try {
       const r = await readWords(s, accounts, day, settings, (e) => toast(`Kozu AI not reached: ${e.message}. Using the quick reader.`, { error: true }));
-      useDraft.getState().set({ aiAlt: undefined, proposals: r.entries, words: r.words, text: s, source: "diary", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
+      useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, proposals: r.entries, words: r.words, text: s, source: "diary", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
       setText("");
       input.current?.blur();
       router.push("/review");
@@ -388,12 +388,11 @@ function Places({ places, closing }: { places: any[]; closing: Record<string, nu
   );
 }
 
-/** What Kozu noticed (offline) and quick questions that open Ask with the question already sent. */
+/** What Kozu noticed (offline). One full-width line opens Kozu AI: no sideways row, which fought the tab swipe. */
 function ForYou({ txns, day, hide }: { txns: any[]; day: string; hide: boolean }) {
   const t = useTheme();
   const list = useMemo(() => insights(txns, day, (n) => (hide ? "₹••••" : rupees(n))), [txns, day, hide]);
-  const qs = useMemo(() => suggestions(txns, day), [txns, day]);
-  if (!txns.length) return null;
+  if (!txns.length || !list.length) return null;
   return (
     <Animated.View entering={FadeInDown.duration(240)} style={{ marginTop: space.m, borderRadius: radius.l, backgroundColor: t.surface, paddingVertical: 14, gap: 10 }}>
       {list.map((i, k) => (
@@ -402,15 +401,12 @@ function ForYou({ txns, day, hide }: { txns: any[]; day: string; hide: boolean }
           <T v="footnote" c="label" style={{ flex: 1, lineHeight: 20 }}>{i.text}</T>
         </View>
       ))}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-        {qs.map((q) => (
-          <Press key={q} onPress={() => { haptic.tap(); router.push({ pathname: "/ask", params: { q } }); }} scaleTo={0.96}
-            style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: t.accentSoft }}>
-            <Icon name="ask" size={14} color={t.accent} />
-            <T v="label" c="accent">{q}</T>
-          </Press>
-        ))}
-      </ScrollView>
+      <Press testID="foryou-ask" onPress={() => { haptic.tap(); router.push("/ask"); }} scaleTo={0.98}
+        style={{ flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 10, paddingHorizontal: 6, minHeight: 44, borderTopWidth: 0.5, borderColor: t.sep }}>
+        <Icon name="ask" size={18} color={t.accent} />
+        <T v="footnote" c="accent" style={{ flex: 1, fontFamily: font.semibold }}>Ask Kozu AI about this</T>
+        <Icon name="right" size={16} color={t.label3} />
+      </Press>
     </Animated.View>
   );
 }

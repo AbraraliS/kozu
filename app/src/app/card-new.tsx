@@ -1,10 +1,11 @@
 // Add to wallet: one big "Scan" that works out what the card is and fills it in, or pick a type.
+import { fromChipLabel } from "../lib/scan";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { create } from "zustand";
 import { CARD_TYPES } from "../lib/cards";
-import { jpegBase64, readQr, readText, scanDocuments } from "../lib/capture";
+import { jpegBase64, readQr, readText, readTextTurned, scanDocuments } from "../lib/capture";
 import { readAadhaarQr, readIdText, readPaymentCard } from "../lib/scan";
 import { CARD_ICON, Icon } from "../ui/Icon";
 import { Press, T, haptic } from "../ui/kit";
@@ -38,7 +39,15 @@ export async function cardFromUris(uris: string[], known?: { texts: string[] }):
       return { cardType: "aadhaar", fields: { ...a.fields, ...(fromText.cardType === "aadhaar" && fromText.fields.number ? { number: fromText.fields.number } : {}) }, photos, found: a.found };
     }
   }
-  const pay = readPaymentCard(text);
+  let pay = readPaymentCard(text);
+  // No number, but the photo looks like a card: it may be sideways. Try it turned both ways (on the phone).
+  if (!pay.fields.number && uris[0] && !readIdText(text).cardType) {
+    for (const deg of [90, 270] as const) {
+      const turned = await readTextTurned(uris[0], deg).catch(() => "");
+      const p2 = readPaymentCard(`${turned}\n${text}`);
+      if (p2.fields.number) { pay = p2; break; }
+    }
+  }
   if (pay.fields.number) return { cardType: "payment", fields: pay.fields, photos, found: pay.found };
   const id = readIdText(text);
   const barcode = qrs[0];
@@ -61,6 +70,10 @@ export default function CardNew() {
       haptic.success();
       const fields: Record<string, string> = { number: r.number.replace(/(\d{4})(?=\d)/g, "$1 "), expiry: r.expiry };
       if (r.holder) fields.holder = r.holder;
+      // The chip's own app name often says the bank and whether it is debit or credit.
+      const chip = fromChipLabel(r.label || "");
+      if (chip.bank) fields.bank = chip.bank;
+      if (chip.variant) fields.variant = chip.variant;
       useCardDraft.getState().set({ cardType: "payment", fields, photos: [], found: Object.keys(fields) });
       router.replace("/card-edit");
     } catch (e: any) {
@@ -88,7 +101,7 @@ export default function CardNew() {
     }
   };
   return (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 40 }}>
+    <ScrollView showsVerticalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 40 }}>
       <Press testID="scan-any" onPress={scan} disabled={busy} style={{ borderRadius: radius.xl, backgroundColor: t.accent, padding: 22, flexDirection: "row", alignItems: "center", gap: 16 }}>
         <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.12)", alignItems: "center", justifyContent: "center" }}>
           <Icon name="scan" size={30} color={t.accentInk} />

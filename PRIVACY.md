@@ -20,7 +20,7 @@ code. Without one of them nobody, including the developer, can read it.
 | Investment prices | Fund codes and coin names you track | mfapi.in and CoinGecko |
 | Update check | A normal request for the latest release | GitHub (api.github.com) |
 
-Bank SMS are read on the phone and never uploaded. NFC card reading happens on the phone.
+Bank SMS are read on the phone and never uploaded. If you turn on "Alert me for new ones", a small part of Kozu runs when an SMS arrives, even while Kozu is closed: it checks on the phone whether the message is a bank or UPI payment and, if so, shows a notification with the amount only (the lock screen shows just "New bank message"). It stores nothing and sends nothing. NFC card reading happens on the phone.
 
 ## What Kozu does not do
 

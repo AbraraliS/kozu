@@ -58,7 +58,7 @@ export default function HoldingEdit() {
   const preview = h.invested ? holdingValue({ id: "x", name: "", asset: type, invested: Number(h.invested), ...h } as Holding, today()) : 0;
 
   return (
-    <KeyboardAwareScrollView bottomOffset={24} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: 24, paddingBottom: 60 }}>
+    <KeyboardAwareScrollView nestedScrollEnabled bottomOffset={24} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: 24, paddingBottom: 60 }}>
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: space.l }}>
         <T v="title3" style={{ flex: 1 }}>{existing ? "Edit investment" : "New investment"}</T>
         <Button testID="holding-save" title="Save" small onPress={save} />

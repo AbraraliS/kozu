@@ -9,3 +9,8 @@ version = '1.0.0'
 android {
   namespace "dev.criza.kosh.sms"
 }
+
+dependencies {
+  // NotificationCompat for the new-bank-message alert (already in every Expo app; declared for the compiler).
+  implementation "androidx.core:core-ktx:1.13.1"
+}

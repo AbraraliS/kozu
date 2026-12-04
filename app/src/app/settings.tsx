@@ -1,5 +1,6 @@
 // Settings in two layers: the first page holds what is used often (fingerprint, lock, support);
 // each group opens its own page (/settings?section=...). Security, AI, auto-fill, sync, data.
+import { setSmsAlerts } from "../../modules/kosh-sms";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { away } from "../lib/vault";
 import * as Clipboard from "expo-clipboard";
@@ -14,7 +15,7 @@ import { DEFAULT_MODEL, testAi } from "../lib/ai";
 import { notifyAllowed } from "../lib/notify";
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric } from "../lib/biometric";
 import { checkSms, smsPermission } from "../lib/capture";
-import { aiConfig, saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
+import { aiConfig, DEFAULT_LOCK_MIN, saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
 import { DEFAULT_SERVER, disableSync, enableSync, linkCode, syncConfig, syncNow, SyncCfg } from "../lib/sync";
 import { getStore, integrity, keyInfo, useVault } from "../lib/vault";
 import { toCsv } from "../lib/money";
@@ -23,16 +24,16 @@ import { Icon } from "../ui/Icon";
 import { NavHeader } from "../ui/Screen";
 import { Logo } from "../ui/Logo";
 import { toast } from "../ui/toast";
-import { space, useTheme } from "../ui/theme";
+import { font, space, useTheme } from "../ui/theme";
 import { useLook } from "../lib/appearance";
 import { useUpdate } from "../lib/updateStore";
-import { PROVIDERS, providerOf, type ProviderId } from "../lib/aiproviders";
+import { BEST_START, detectProvider, MODEL_TIPS, modelKind, modelTier, PROVIDERS, providerOf, TIER, type ProviderId } from "../lib/aiproviders";
 import { installUpdate } from "../lib/installer";
 
 const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.12.0";
+const VERSION = "1.13.0";
 type Sec = "security" | "ai" | "autofill" | "sync" | "data" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data", updates: "Updates" };
 
@@ -66,7 +67,7 @@ function Home() {
   };
   useEffect(() => { refresh(); }, []);
   const binCount = useVault((v) => Object.keys(v.data.bin).length);
-  const lock = s.autoLockMin ?? 0;
+  const lock = s.autoLockMin ?? DEFAULT_LOCK_MIN;
   const look = useLook((x) => x.look);
   const setLook = useLook((x) => x.set);
   const hasUpdate = useUpdate((u) => !!u.rel);
@@ -143,7 +144,7 @@ function Security() {
     <>
       <Section title="Lock after">
         <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-          {lockMins.map(([m, l]) => <Chip key={m} label={l} active={(s.autoLockMin ?? 0) === m} onPress={() => { haptic.tap(); saveSettings({ autoLockMin: m }); }} />)}
+          {lockMins.map(([m, l]) => <Chip key={m} label={l} active={(s.autoLockMin ?? DEFAULT_LOCK_MIN) === m} onPress={() => { haptic.tap(); saveSettings({ autoLockMin: m }); }} />)}
         </View>
       </Section>
       <Section title="Password">
@@ -167,7 +168,7 @@ function Security() {
                   catch { toast("Password is wrong", { error: true }); }
                 }} />
               </View>
-              <T v="footnote" c="label3" style={{ marginTop: 8 }}>A new recovery code needs only the current password. The old code stops working.</T>
+              <T v="footnote" c="label3" style={{ marginTop: 8 }}>A new recovery code needs only the current password. It opens on screen to save; the old code stops working. Kozu cannot show an old code again: only a locked form of it is kept.</T>
             </View>
           ) : null}
         </Card>
@@ -176,10 +177,27 @@ function Security() {
   );
 }
 
+const KIND_ICON = { fast: "bolt", smart: "ask", photos: "photo" } as const;
+const KIND_WORD = { fast: "Fast", smart: "Smart", photos: "Reads photos" } as const;
+
+/** A small Free / Paid / Private label. */
+function TierBadge({ tier, best }: { tier: "free" | "paid" | "own"; best?: boolean }) {
+  const t = useTheme();
+  const look = best ? { bg: t.accentSoft, fg: t.accent, word: "Best start" }
+    : tier === "free" ? { bg: t.dark ? "rgba(48,209,88,0.18)" : "rgba(52,199,89,0.14)", fg: t.green, word: "Free" }
+    : tier === "own" ? { bg: t.fill, fg: t.label2, word: "Private" }
+    : { bg: t.dark ? "rgba(255,159,10,0.18)" : "rgba(255,149,0,0.14)", fg: t.orange, word: "Paid" };
+  return (
+    <View style={{ paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: look.bg, alignItems: "center", justifyContent: "center" }}>
+      <T v="caption" style={{ color: look.fg, fontFamily: font.semibold }}>{look.word}</T>
+    </View>
+  );
+}
+
 function Ai() {
   const t = useTheme();
   const s = useSettings();
-  const [prov, setProv] = useState<ProviderId>(s.aiProvider || (s.aiUrl ? "ollama" : "groq"));
+  const [prov, setProv] = useState<ProviderId>(s.aiProvider || (s.aiUrl ? "ollama" : BEST_START));
   const P = providerOf(prov);
   const keys = s.aiKeys || {};
   const [ai, setAi] = useState({
@@ -190,59 +208,166 @@ function Ai() {
   });
   const [models, setModels] = useState<string[]>([]);
   const [state, setState] = useState(aiConfig(s) ? "Connected" : "");
-  const pick = (id: ProviderId) => {
+  const [busy, setBusy] = useState(false);
+  const needsUrl = prov === "ollama" || prov === "custom";
+  const tips = MODEL_TIPS[prov] || [];
+  // The live list from the provider, without the ones already suggested; free ones first.
+  const more = models.filter((m) => !tips.some((x) => x.id === m))
+    .sort((a, b) => Number(modelTier(prov, b) === "free") - Number(modelTier(prov, a) === "free")).slice(0, 40);
+
+  const fieldsFor = (id: ProviderId, token?: string) => {
     const N = providerOf(id);
+    return {
+      url: id === "ollama" || id === "custom" ? (s.aiUrls || {})[id] || (s.aiProvider === id ? s.aiUrl : "") || "" : "",
+      token: token ?? ((s.aiProvider === id ? s.aiToken : keys[id]) || ""),
+      model: (s.aiModels || {})[id] || (s.aiProvider === id ? s.aiModel : "") || N.models[0] || "",
+      vision: (s.aiProvider === id ? s.aiVisionModel : "") || N.vision || "",
+    };
+  };
+  const pick = (id: ProviderId) => {
     haptic.tap();
     setProv(id);
     setModels([]);
     setState("");
-    setAi({ url: id === "ollama" || id === "custom" ? s.aiUrl || "" : "", token: (s.aiProvider === id ? s.aiToken : keys[id]) || "", model: (s.aiProvider === id ? s.aiModel : "") || N.models[0] || "", vision: (s.aiProvider === id ? s.aiVisionModel : "") || N.vision || "" });
+    setAi(fieldsFor(id));
   };
-  const needsUrl = prov === "ollama" || prov === "custom";
-  const list = Array.from(new Set([...P.models, ...models])).slice(0, 40);
-  const save = async () => {
-    const cfg = { provider: prov, url: needsUrl ? ai.url : "", token: ai.token, model: ai.model, visionModel: ai.vision || undefined };
-    saveSettings({ aiProvider: prov, aiUrl: cfg.url, aiToken: ai.token, aiModel: ai.model, aiVisionModel: ai.vision, aiKeys: { ...keys, [prov]: ai.token }, aiModels: { ...(s.aiModels || {}), [prov]: ai.model }, aiUrls: needsUrl ? { ...(s.aiUrls || {}), [prov]: ai.url } : s.aiUrls });
-    if (needsUrl ? !ai.url : !ai.token) return setState("Add the " + (needsUrl ? "address" : "key") + " first");
-    setState("Testing…");
+
+  const test = async (id: ProviderId, f: typeof ai) => {
+    const url = id === "ollama" || id === "custom" ? f.url : "";
+    const cfg = { provider: id, url, token: f.token, model: f.model, visionModel: f.vision || undefined };
+    saveSettings({ aiProvider: id, aiUrl: url, aiToken: f.token, aiModel: f.model, aiVisionModel: f.vision, aiKeys: { ...keys, [id]: f.token }, aiModels: { ...(s.aiModels || {}), [id]: f.model }, aiUrls: url ? { ...(s.aiUrls || {}), [id]: url } : s.aiUrls });
+    if (url === "" && (id === "ollama" || id === "custom")) return setState("Add the server address first");
+    if (id !== "ollama" && id !== "custom" && !f.token) return setState("Paste the key first");
+    setBusy(true);
+    setState("Checking the key…");
     try {
       const r = await testAi(cfg);
       setModels(r.models);
-      setState(r.hasModel ? "Connected" : `Connected. "${ai.model}" is not in its list: pick one below.`);
+      setState(r.hasModel ? "Connected" : `Connected. Pick a model below.`);
       haptic.success();
-    } catch (e: any) { setState(e.message); }
+    } catch (e: any) {
+      setState(e.message);
+    } finally {
+      setBusy(false);
+    }
   };
+
+  // Paste a key: Kozu knows the provider from its first letters, switches to it and checks the key at once.
+  const onKey = (v: string) => {
+    const key = v.trim();
+    const found = detectProvider(key);
+    if (found && found !== prov && !needsUrl) {
+      const f = fieldsFor(found, key);
+      setProv(found);
+      setModels([]);
+      setAi(f);
+      toast(`${providerOf(found).name.replace(/ \(.*\)/, "")} key`);
+      if (key.length >= 30) test(found, f);
+      return;
+    }
+    const f = { ...ai, token: key };
+    setAi(f);
+    if (found && key.length >= 30 && key !== ai.token && v.length - ai.token.length > 10) test(prov, f); // pasted, not typed
+  };
+
+  const choose = (m: string) => {
+    haptic.tap();
+    const f = { ...ai, model: m, vision: modelKind(prov, m) === "photos" ? m : ai.vision };
+    setAi(f);
+    if (state === "Connected" || state.startsWith("Connected")) {
+      saveSettings({ aiProvider: prov, aiModel: m, aiVisionModel: f.vision, aiModels: { ...(s.aiModels || {}), [prov]: m } });
+      setState("Connected");
+    }
+  };
+
+  const groups: [string, ProviderId[]][] = [
+    ["Free to start", PROVIDERS.filter((x) => TIER[x.id] === "free").map((x) => x.id)],
+    ["Paid", PROVIDERS.filter((x) => TIER[x.id] === "paid").map((x) => x.id)],
+    ["Your own", PROVIDERS.filter((x) => TIER[x.id] === "own").map((x) => x.id)],
+  ];
+  const ok = state.startsWith("Connected");
+
   return (
     <>
-      <Section title="Provider">
-        <Card pad={false}>
-          {PROVIDERS.map((x, i) => (
-            <Row key={x.id} testID={`ai-p-${x.id}`} title={x.name} sub={x.note} last={i === PROVIDERS.length - 1}
-              right={prov === x.id ? <Icon name="check" size={20} color={t.accent} /> : undefined} onPress={() => pick(x.id)} />
-          ))}
-        </Card>
-      </Section>
-      <Section title={P.name}>
+      <Section title="Connect">
         <Card>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.m }}>
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center" }}>
+              <Icon name={needsUrl ? "laptop" : "ask"} size={20} color={t.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <T v="headline" lines={1}>{P.name}</T>
+              <T v="caption" c="label3" lines={2}>{P.note}</T>
+            </View>
+            <TierBadge tier={TIER[prov]} best={prov === BEST_START} />
+          </View>
           {needsUrl ? <Field label="Server address" placeholder={prov === "ollama" ? "https://ai.example.com" : "https://host/v1"} autoCapitalize="none" keyboardType="url" value={ai.url} onChangeText={(v) => setAi((a) => ({ ...a, url: v.trim() }))} /> : null}
-          <Field testID="ai-key" label={prov === "ollama" ? "Token" : "API key"} placeholder={P.keyHint} secureTextEntry autoCapitalize="none" value={ai.token} onChangeText={(v) => setAi((a) => ({ ...a, token: v.trim() }))} />
-          {P.keyUrl ? <Press onPress={() => Linking.openURL(P.keyUrl!)}><T v="footnote" c="accent" style={{ marginBottom: space.m }}>Get a key</T></Press> : null}
-          <Field label="Model" autoCapitalize="none" value={ai.model} onChangeText={(v) => setAi((a) => ({ ...a, model: v.trim() }))} />
-          {list.length ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: space.m }} contentContainerStyle={{ gap: 6 }}>
-              {list.map((m) => <Chip key={m} label={m.length > 28 ? m.slice(0, 27) + "…" : m} active={ai.model === m} onPress={() => setAi((a) => ({ ...a, model: m }))} />)}
-            </ScrollView>
+          <Field testID="ai-key" label={prov === "ollama" ? "Token" : "API key"} placeholder={needsUrl ? P.keyHint : "Paste a key: Groq, Gemini, OpenAI, Claude…"} secureTextEntry autoCapitalize="none" autoCorrect={false} value={ai.token} onChangeText={onKey} />
+          {P.keyUrl ? (
+            <Press onPress={() => Linking.openURL(P.keyUrl!)} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: space.m, minHeight: 32 }}>
+              <Icon name="out" size={16} color={t.accent} />
+              <T v="footnote" c="accent">{TIER[prov] === "free" ? `Get a free ${P.name.replace(/ \(.*\)/, "")} key` : `Get a ${P.name.replace(/ \(.*\)/, "")} key`}</T>
+            </Press>
           ) : null}
-          <Field label="Model for photos" placeholder="Same as above" autoCapitalize="none" value={ai.vision} onChangeText={(v) => setAi((a) => ({ ...a, vision: v.trim() }))} />
           <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-            <Button testID="ai-save" title="Save and test" small onPress={save} />
-            <T v="footnote" c={state === "Connected" ? "green" : "label2"} style={{ flex: 1 }} lines={3}>{state}</T>
+            <Button testID="ai-save" title={ok ? "Check again" : "Save and check"} small loading={busy} onPress={() => test(prov, ai)} />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+              {ok ? <Icon name="checkCircle" size={18} color={t.green} /> : null}
+              <T v="footnote" c={ok ? "green" : "label2"} style={{ flex: 1 }} lines={3}>{state}</T>
+            </View>
           </View>
         </Card>
         <T v="footnote" c="label3" style={{ marginTop: space.s, marginHorizontal: 4 }}>
-          {prov === "ollama" ? "Stays on your own server." : `What you send to Kozu AI goes to ${P.name}. Passwords, card and ID numbers never do.`} Keys are kept encrypted in Kozu.
+          {needsUrl ? "Stays on your own server." : `What you ask Kozu AI goes to ${P.name}, with numbers masked. Passwords, card and ID numbers never do.`} Keys are kept encrypted in Kozu.
         </T>
       </Section>
+
+      <Section title="Model">
+        <Card pad={false}>
+          {tips.map((m, i) => (
+            <Row key={m.id} testID={`ai-m-${m.id}`} icon={KIND_ICON[m.kind]} tint={m.kind === "fast" ? t.orange : m.kind === "photos" ? t.blue : t.purple}
+              title={m.label} sub={`${KIND_WORD[m.kind]} · ${m.note}`} last={i === tips.length - 1 && !more.length}
+              right={<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><TierBadge tier={m.tier} />{ai.model === m.id ? <Icon name="check" size={20} color={t.accent} /> : <View style={{ width: 20 }} />}</View>}
+              onPress={() => choose(m.id)} />
+          ))}
+          {more.length ? (
+            <View style={{ padding: space.m, gap: 8 }}>
+              <T v="footnote" c="label2">More from {P.name.replace(/ \(.*\)/, "")}</T>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {more.map((m) => {
+                  const short = m.length > 30 ? m.slice(0, 29) + "…" : m;
+                  return <Chip key={m} label={modelTier(prov, m) === "free" && prov === "openrouter" ? `${short} · free` : short} active={ai.model === m} onPress={() => choose(m)} />;
+                })}
+              </ScrollView>
+            </View>
+          ) : null}
+          {!tips.length && !more.length ? <View style={{ padding: space.m }}><T v="footnote" c="label3">Check the connection to see this server's models.</T></View> : null}
+        </Card>
+        <View style={{ marginTop: space.m }}>
+          <Card>
+            <Field label="Model name" placeholder="Any model this provider has" autoCapitalize="none" autoCorrect={false} value={ai.model} onChangeText={(v) => setAi((a) => ({ ...a, model: v.trim() }))} />
+            <Field label="Model for photos" placeholder="Same as above" autoCapitalize="none" autoCorrect={false} value={ai.vision} onChangeText={(v) => setAi((a) => ({ ...a, vision: v.trim() }))} />
+          </Card>
+        </View>
+      </Section>
+
+      {groups.map(([title, ids]) => (
+        <Section key={title} title={title}>
+          <Card pad={false}>
+            {ids.map((id, i) => {
+              const x = providerOf(id);
+              const saved = !!keys[id] || !!(s.aiUrls || {})[id];
+              return (
+                <Row key={id} testID={`ai-p-${id}`} icon={TIER[id] === "own" ? "laptop" : "globe"} tint={TIER[id] === "free" ? t.green : TIER[id] === "paid" ? t.orange : t.label2}
+                  title={x.name} sub={saved ? `Key saved · ${x.note}` : x.note} last={i === ids.length - 1}
+                  right={<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{id === BEST_START ? <TierBadge tier="free" best /> : null}{prov === id ? <Icon name="check" size={20} color={t.accent} /> : <View style={{ width: 20 }} />}</View>}
+                  onPress={() => pick(id)} />
+              );
+            })}
+          </Card>
+        </Section>
+      ))}
+
       <Section title="">
         <Card pad={false}>
           <Row icon="bolt" tint={t.purple} title="Tidy by itself" sub="Sorts uncategorised entries while Kozu is open" right={<Switch testID="ai-auto" value={!!s.aiAuto} onValueChange={(v) => { saveSettings({ aiAuto: v }); }} />} />
@@ -270,8 +395,17 @@ function AutoFill() {
             <Switch testID="sms-switch" value={!!s.smsOn} onValueChange={async (v) => {
               if (v && !(await smsPermission())) return toast("SMS permission is off for Kozu.", { error: true });
               saveSettings({ smsOn: v, smsSince: s.smsSince || Date.now() - 3 * 86400_000 });
+              if (!v && s.smsAlerts) { saveSettings({ smsAlerts: false }); setSmsAlerts(false); }
               if (v) setTimeout(() => checkSms({ ...s, smsOn: true }, accounts, txns).then((n) => n && toast(`${n} found in messages`)), 100);
             }} />} />
+          {s.smsOn ? (
+            <Row icon="bell" tint={t.orange} title="Alert me for new ones" sub="Even when Kozu is closed. Amount only, hidden on the lock screen." right={
+              <Switch testID="sms-alert-switch" value={!!s.smsAlerts} onValueChange={async (v) => {
+                if (v && !(await notifyAllowed(true))) return toast("Notifications are off for Kozu.", { error: true });
+                saveSettings({ smsAlerts: v });
+                setSmsAlerts(v);
+              }} />} />
+          ) : null}
           <Row icon="mic" tint={t.purple} title="Voice language" last right={
             <View style={{ flexDirection: "row", gap: 4 }}>
               {([["en-IN", "EN"], ["hi-IN", "हि"], ["gu-IN", "ગુ"]] as const).map(([c, l]) => <Chip key={c} label={l} active={(s.voiceLang || "en-IN") === c} onPress={() => saveSettings({ voiceLang: c })} />)}

@@ -37,6 +37,12 @@ export async function readText(uri: string) {
   return r.text || "";
 }
 
+/** Read text from the photo turned by 90 or 270 degrees: a card held sideways in the shot. */
+export async function readTextTurned(uri: string, deg: 90 | 270) {
+  const r = await manipulateAsync(uri, [{ rotate: deg }], { compress: 0.95, format: SaveFormat.JPEG });
+  return readText(r.uri);
+}
+
 export async function readQr(uri: string) {
   try {
     const found = await scanFromURLAsync(uri, ["qr", "pdf417", "code128", "ean13", "code39", "aztec", "datamatrix"]);
