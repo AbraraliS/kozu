@@ -2,7 +2,7 @@
 // translucent bar as you scroll (One UI / iOS large-title pattern), and an optional floating button.
 import { createContext, ReactNode, useContext } from "react";
 import { RefreshControl, View } from "react-native";
-import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from "react-native-reanimated";
+import Animated, { type SharedValue, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from "react-native-reanimated";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, IconName } from "./Icon";
@@ -11,6 +11,8 @@ import { space, useTheme } from "./theme";
 
 /** True inside the swipeable tabs: the tab bar already sits above the system bar, so screens skip that inset. */
 export const InTabs = createContext(false);
+/** The tab screen's scroll position and top bar height, for content that reacts to scrolling (the wallet stack). */
+export const ScrollCtx = createContext<{ y: SharedValue<number>; barH: number } | null>(null);
 const useBottom = () => {
   const insets = useSafeAreaInsets();
   return useContext(InTabs) ? 0 : insets.bottom;
@@ -41,7 +43,7 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
           <T v="largeTitle" lines={1}>{title}</T>
         </Animated.View>
         {header}
-        {children}
+        <ScrollCtx.Provider value={{ y, barH }}>{children}</ScrollCtx.Provider>
       </Animated.ScrollView>
       {/* Top bar: transparent at rest, frosted with a small title once scrolled */}
       <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: barH }}>

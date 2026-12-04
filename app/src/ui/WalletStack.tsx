@@ -1,0 +1,114 @@
+// The wallet stack, Samsung Wallet style.
+// - Cards overlap, each showing its top band; the front card (most recently used) is whole.
+// - Scrolling pins cards under the top bar, where they shrink into a pile.
+// - Tap a card: it springs up to the top, the rest drop into a pile at the bottom, and quick actions
+//   appear. Tap it again to open; tap the pile (or the card's close) to put it back.
+// Everything moves on the UI thread (shared values); only the selection is React state.
+import { router } from "expo-router";
+import { useContext, useState } from "react";
+import { useWindowDimensions, View } from "react-native";
+import Animated, {
+  Extrapolation, FadeIn, FadeOut, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, type SharedValue,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { copySecret } from "../lib/clip";
+import { typeOf } from "../lib/cards";
+import type { Card } from "../lib/hooks";
+import { useVault } from "../lib/vault";
+import { Button, IconButton, Press, haptic } from "./kit";
+import { ScrollCtx } from "./Screen";
+import { CARD_RATIO, WalletCard } from "./WalletCard";
+
+const SPRING = { duration: 420, dampingRatio: 0.82 };
+
+export function WalletStack({ cards, width }: { cards: Card[]; width: number }) {
+  const ctx = useContext(ScrollCtx);
+  const { height: screenH } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const ch = width / CARD_RATIO;
+  const peek = Math.round(ch * 0.3);
+  const n = cards.length;
+  const fallbackY = useSharedValue(0);
+  const scrollY = ctx?.y || fallbackY;
+  const barH = ctx?.barH || insets.top + 52;
+  const stackY = useSharedValue(0); // the stack's top inside the scroll content
+  const sel = useSharedValue(-1);
+  const lift = useSharedValue(0); // 0 = stacked, 1 = one card lifted
+  const [picked, setPicked] = useState<number>(-1);
+  // Top-to-bottom order: oldest at the top, the front (most recent) card last and whole.
+  const order = [...cards].reverse();
+
+  const pick = (pos: number) => {
+    haptic.light();
+    sel.set(pos);
+    lift.set(reduced ? 1 : withSpring(1, SPRING));
+    setPicked(pos);
+  };
+  const putBack = () => {
+    haptic.tap();
+    lift.set(reduced ? 0 : withSpring(0, SPRING));
+    setPicked(-1);
+  };
+  const open = (c: Card) => {
+    useVault.getState().put("card", { ...c, usedAt: Date.now() } as any);
+    router.push({ pathname: "/card/[id]", params: { id: c.id } });
+  };
+
+  const restH = (n - 1) * peek + ch;
+  const visibleH = screenH - barH - 110; // above the tab bar
+  return (
+    <View onLayout={(e) => stackY.set(e.nativeEvent.layout.y)} style={{ height: picked >= 0 ? Math.max(restH, ch * 2 + 120 + n * 10) : restH }}>
+      {order.map((c, pos) => (
+        <StackCard key={c.id} c={c} pos={pos} n={n} width={width} ch={ch} peek={peek} scrollY={scrollY} stackY={stackY} barH={barH} sel={sel} lift={lift} visibleH={visibleH}
+          onPress={() => (picked === pos ? open(c) : picked >= 0 ? putBack() : pick(pos))} />
+      ))}
+      {picked >= 0 ? (
+        <Animated.View entering={FadeIn.delay(160).duration(180)} exiting={FadeOut.duration(100)} style={{ position: "absolute", left: 0, right: 0, top: ch + 14, flexDirection: "row", gap: 10, zIndex: 200 }}>
+          <Button title="Open" icon="right" small style={{ flex: 1 }} onPress={() => open(order[picked])} />
+          {order[picked].number ? (
+            <Button title="Copy number" icon="copy" kind="secondary" small style={{ flex: 1 }}
+              onPress={() => copySecret(typeOf(order[picked].cardType).fields.find((f) => f.key === "number")?.label || "Number", String(order[picked].number).replace(/\s/g, ""))} />
+          ) : null}
+          <IconButton icon="close" label="Put back" onPress={putBack} />
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lift, visibleH, onPress }: {
+  c: Card; pos: number; n: number; width: number; ch: number; peek: number; scrollY: SharedValue<number>; stackY: SharedValue<number>; barH: number;
+  sel: SharedValue<number>; lift: SharedValue<number>; visibleH: number; onPress: () => void;
+}) {
+  const style = useAnimatedStyle(() => {
+    const base = pos * peek;
+    // Where the top of the visible area is, in the stack's own coordinates.
+    const viewTop = scrollY.get() + barH + 8 - stackY.get();
+    const pinAt = viewTop + pos * 6;
+    const pinned = Math.max(0, pinAt - base);
+    const yRest = base + pinned;
+    const squeeze = interpolate(pinned, [0, ch], [0, 1], Extrapolation.CLAMP);
+    // Lifted layout: the chosen card at the top of the view, the rest in a shallow pile at the bottom.
+    const s = sel.get();
+    const isSel = s === pos;
+    const k = pos < s ? pos : pos - 1; // order among the others
+    const top = Math.max(0, viewTop);
+    const yLift = isSel ? top : top + ch + 84 + k * 10;
+    const l = lift.get();
+    const y = yRest + (yLift - yRest) * l;
+    const scale = (1 - squeeze * 0.07) * (1 - (isSel ? 0 : l * (0.1 - k * 0.008)));
+    return {
+      transform: [{ translateY: y }, { scale }],
+      opacity: 1 - squeeze * 0.35,
+      zIndex: isSel && l > 0.01 ? 100 : pos,
+    };
+  });
+  return (
+    <Animated.View style={[{ position: "absolute", top: 0, left: 0, width, height: ch }, style]}>
+      <Press testID={`card-${typeOf(c.cardType).id}-${n - 1 - pos}`} scaleTo={0.98} onPress={onPress} accessibilityLabel={c.title || typeOf(c.cardType).label}>
+        <WalletCard c={c} width={width} />
+      </Press>
+    </Animated.View>
+  );
+}

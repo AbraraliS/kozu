@@ -8,7 +8,8 @@ import { useCards } from "../../lib/hooks";
 import { CARD_ICON } from "../../ui/Icon";
 import { Card, Chip, Empty, IconButton, Press, Row, Section, T } from "../../ui/kit";
 import { Fab, Screen } from "../../ui/Screen";
-import { CARD_RATIO, WalletCard } from "../../ui/WalletCard";
+import { CARD_RATIO } from "../../ui/WalletCard";
+import { WalletStack } from "../../ui/WalletStack";
 import { space, useTheme } from "../../ui/theme";
 
 export default function Wallet() {
@@ -29,20 +30,7 @@ export default function Wallet() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8, marginBottom: space.l }}>
             {GROUPS.map(([k, l]) => <Chip key={k} label={l} active={group === k} onPress={() => setGroup(k)} />)}
           </ScrollView>
-          <View style={{ height: shown.length ? ch + peek * (shown.length - 1) : 0 }}>
-            {/* Back to front: the first card (most recently used) is drawn last, fully visible at the bottom of the stack */}
-            {[...shown].reverse().map((c, i) => {
-              const pos = shown.length - 1 - i; // 0 = front
-              const top = (shown.length - 1 - pos) * peek;
-              return (
-                <Animated.View key={c.id} layout={LinearTransition.duration(260)} entering={FadeIn.duration(200)} style={{ position: "absolute", top, left: 0 }}>
-                  <Press testID={`card-${typeOf(c.cardType).id}-${pos}`} scaleTo={0.98} onPress={() => router.push({ pathname: "/card/[id]", params: { id: c.id } })}>
-                    <WalletCard c={c} width={cw} />
-                  </Press>
-                </Animated.View>
-              );
-            })}
-          </View>
+          <WalletStack key={group} cards={shown} width={cw} />
           {soon.length ? (
             <Section title="Coming up">
               <Card pad={false}>

@@ -13,17 +13,11 @@ import { Icon } from "../../ui/Icon";
 import { Barcode, isSquare } from "../../ui/Barcode";
 import { Button, Card as Box, IconButton, Press, T, haptic } from "../../ui/kit";
 import { toast } from "../../ui/toast";
+import { copySecret } from "../../lib/clip";
 import { radius, space, useTheme } from "../../ui/theme";
 import { WalletCard } from "../../ui/WalletCard";
 
-async function copy(label: string, value: string) {
-  await Clipboard.setStringAsync(value);
-  haptic.light();
-  toast(`${label} copied. Clears in 45 s.`);
-  setTimeout(async () => {
-    if ((await Clipboard.getStringAsync()) === value) Clipboard.setStringAsync("");
-  }, 45_000);
-}
+const copy = copySecret;
 
 export default function CardDetail() {
   const t = useTheme();
