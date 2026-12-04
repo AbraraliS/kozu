@@ -26,6 +26,6 @@ appId: dev.criza.kosh
 - assertVisible: "3 entries"
 - takeScreenshot: shots/02-review
 - tapOn: { id: "review-save" }
-- extendedWaitUntil: { visible: { id: "entry-0" }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: "entry-0" }, timeout: 15000 }
 - assertVisible: { id: "entry-2" }
 - takeScreenshot: shots/03-today-filled

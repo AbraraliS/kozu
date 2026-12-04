@@ -9,6 +9,6 @@ appId: dev.criza.kosh
 - tapOn: { id: "add-check" }
 - inputText: "Milk"
 - hideKeyboard
-- back
+- tapOn: "Back"
 - extendedWaitUntil: { visible: { id: "note-Shopping" }, timeout: 5000 }
 - takeScreenshot: shots/10-notes

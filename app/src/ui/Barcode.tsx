@@ -1,5 +1,5 @@
 // Draws a stored barcode or QR code (bwip-js, pure JS, any format) for a shop scanner.
-import bwipjs from "bwip-js";
+import bwipjs from "bwip-js/generic";
 import { useMemo } from "react";
 import { View } from "react-native";
 import { SvgXml } from "react-native-svg";

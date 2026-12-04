@@ -9,6 +9,8 @@ appId: dev.criza.kosh
 - tapOn: { id: "type-pan" }
 - tapOn: { id: "f-number" }
 - inputText: "ABCDE1234F"
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "f-holder" }, direction: DOWN }
 - tapOn: { id: "f-holder" }
 - inputText: "Test Person"
 - hideKeyboard

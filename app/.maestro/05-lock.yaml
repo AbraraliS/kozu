@@ -2,6 +2,8 @@
 appId: dev.criza.kosh
 ---
 - launchApp
+- runFlow: { file: unlock.yaml }
+- tapOn: "Today"
 - tapOn: { id: "settings" }
 - tapOn: "Lock now"
 - tapOn: { id: "unlock-pw" }
