@@ -6,12 +6,14 @@ import { useMemo, useState } from "react";
 import * as Sharing from "expo-sharing";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { ledger, meaning, periods, side, statementHtml } from "../../lib/ledger";
-import { FlatList, Share, View } from "react-native";
+import { deltaFor, oldestOpen, touches } from "../../lib/postings";
+import { FlatList, Modal, Pressable, Share, TextInput, View } from "react-native";
+import { useBackClose } from "../../lib/back";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBalances, useSettings } from "../../lib/hooks";
 import { reminderText } from "../../lib/recurring";
-import { isParty, kindOf, nowTime, today, Txn } from "../../lib/money";
+import { isLiquid, isParty, kindOf, nowTime, today, Txn } from "../../lib/money";
 import { useVault } from "../../lib/vault";
 import { Icon, KIND_ICON } from "../../ui/Icon";
 import { Amount, Button, Card, Chip, IconButton, Press, Segmented, SwipeTabs, T, haptic, rupees, usePrivacy } from "../../ui/kit";
@@ -32,11 +34,12 @@ export default function Page() {
   const period = per.find((x) => x.id === pid)!;
   const led = useMemo(() => (a ? ledger(a, txns as Txn[], accounts, period.from, period.to) : null), [a, txns, accounts, period]);
   const hide = usePrivacy((s) => s.hide);
+  const [settling, setSettling] = useState(false);
   const rows = useMemo(() => {
-    const mine = txns.filter((x) => x.from === id || x.to === id).slice().reverse(); // oldest first
+    const mine = txns.filter((x) => touches(x as Txn, id)).slice().reverse(); // oldest first
     let run = a?.opening || 0;
     const out = mine.map((x) => {
-      const delta = (x.to === id ? x.amount : 0) - (x.from === id ? x.amount : 0);
+      const delta = deltaFor(x as Txn, id);
       run += delta;
       return { t: x, delta, run };
     });
@@ -47,16 +50,8 @@ export default function Page() {
   const k = kindOf(a.kind);
   const party = isParty(a);
   const headline = party ? (v > 0 ? `${a.name} owes you` : v < 0 ? (a.kind === "business" ? `You hold ${a.name}'s` : `You owe ${a.name}`) : "All settled") : "Balance";
-  const cash = accounts.find((x) => x.kind === "cash")?.id;
-  const settle = async () => {
-    if (!v || !cash) return;
-    const e = v > 0
-      ? { kind: "transfer", amount: v, from: a.id, to: cash, note: "Settled", date: today(), time: nowTime(), source: "manual" }
-      : { kind: "transfer", amount: -v, from: cash, to: a.id, note: "Settled", date: today(), time: nowTime(), source: "manual" };
-    const rec = await useVault.getState().put("txn", e as any);
-    haptic.success();
-    toast("Settled in cash", { action: { label: "Undo", run: () => useVault.getState().remove("txn", rec.id, { forever: true }) } });
-  };
+  const since = party && v ? oldestOpen(a.id, Number(a.opening) || 0, a.openingDate, txns as Txn[]) : null;
+  const sinceDays = since ? Math.max(0, Math.round((Date.parse(today()) - Date.parse(since)) / 86400000)) : 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -81,12 +76,13 @@ export default function Page() {
               <T v="title" style={{ marginTop: 8 }}>{a.name}</T>
               <T v="sub" c="label2">{headline}</T>
               <Amount testID="page-balance" value={party ? Math.abs(v) : v} v="hero" c={party ? (v > 0 ? "green" : v < 0 ? "red" : "label") : v < 0 ? "red" : "label"} />
+              {since ? <T testID="due-since" v="footnote" c={sinceDays > 30 ? "orange" : "label3"}>Open since {shortDate(since)}{sinceDays ? ` · ${sinceDays} day${sinceDays === 1 ? "" : "s"}` : ""}</T> : null}
             </LinearGradient>
             </View>
             <View style={{ flexDirection: "row", gap: 10, marginTop: space.l }}>
               {party && v > 0 ? <Button testID="remind" title="Remind" icon="send" kind="secondary" style={{ flex: 1 }}
                 onPress={() => Share.share({ message: reminderText(a.name, v, settings.name) })} /> : null}
-              {party && v !== 0 ? <Button testID="settle" title="Settle in cash" icon="checkCircle" kind="secondary" style={{ flex: 1 }} onPress={settle} /> : null}
+              {party && v !== 0 ? <Button testID="settle" title="Settle" icon="checkCircle" kind="secondary" style={{ flex: 1 }} onPress={() => { haptic.tap(); setSettling(true); }} /> : null}
               <Button title="Add entry" icon="add" kind="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: "/entry", params: { kind: party ? "transfer" : "expense" } })} />
             </View>
             <View style={{ marginTop: space.xl, marginBottom: space.m }}>
@@ -136,7 +132,49 @@ export default function Page() {
         ListEmptyComponent={view === "ledger" ? undefined : <Card><T v="sub" c="label2" center>No entries yet{a.opening ? `. Opening balance ${rupees(a.opening)}.` : "."}</T></Card>}
       />
       </SwipeTabs>
+      {a && party ? <SettleSheet visible={settling} onClose={() => setSettling(false)} page={a} balance={v} accounts={accounts} /> : null}
     </View>
+  );
+}
+
+/** Settle all or part of a balance, in cash, bank or UPI. One entry, with Undo. */
+function SettleSheet({ visible, onClose, page, balance, accounts }: { visible: boolean; onClose: () => void; page: any; balance: number; accounts: any[] }) {
+  const t = useTheme();
+  const places = accounts.filter((x) => !x.archived && isLiquid(x) && !isParty(x));
+  const [amt, setAmt] = useState("");
+  const [via, setVia] = useState<string | undefined>(undefined);
+  useBackClose(visible, onClose);
+  const full = Math.abs(balance);
+  const value = Number(amt.replace(/[^\d.]/g, "")) || full;
+  const place = via || places[0]?.id;
+  const go = async () => {
+    if (!place || value <= 0) return;
+    const theyPay = balance > 0;
+    const e = { kind: "transfer", amount: value, from: theyPay ? page.id : place, to: theyPay ? place : page.id, note: value >= full ? "Settled" : "Part payment", date: today(), time: nowTime(), source: "manual" };
+    const rec = await useVault.getState().put("txn", e as any);
+    haptic.success();
+    onClose();
+    setAmt("");
+    toast(value >= full ? "Settled" : `${rupees(value)} recorded, ${rupees(full - value)} left`, { action: { label: "Undo", run: () => useVault.getState().remove("txn", rec.id, { forever: true }) } });
+  };
+  return (
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-start", padding: space.l, paddingTop: "18%" }}>
+        <Pressable testID="settle-sheet" onPress={() => {}} style={{ backgroundColor: t.elevated, borderRadius: 28, padding: space.l, gap: space.m }}>
+          <T v="headline">{balance > 0 ? `${page.name} pays you` : `You pay ${page.name}`}</T>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <T style={{ fontFamily: font.semibold, fontSize: 28, color: t.label2 }}>₹</T>
+            <TextInput testID="settle-amount" keyboardType="decimal-pad" value={amt} onChangeText={setAmt} placeholder={String(full)} placeholderTextColor={t.label3}
+              style={{ flex: 1, fontFamily: font.bold, fontSize: 36, color: t.label, padding: 0, fontVariant: ["tabular-nums"] }} />
+          </View>
+          <T v="footnote" c="label3">Leave empty to settle all {rupees(full)}. A smaller amount is a part payment.</T>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {places.map((x) => <Chip key={x.id} testID={`settle-via-${x.name}`} label={x.name} icon={KIND_ICON[x.kind]} active={place === x.id} onPress={() => setVia(x.id)} />)}
+          </View>
+          <Button testID="settle-go" title={value >= full ? `Settle ${rupees(full)}` : `Record ${rupees(value)}`} onPress={go} disabled={!place} />
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 

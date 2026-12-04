@@ -131,6 +131,8 @@ function Open() {
         <Stack.Screen name="holding" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="passwords" />
         <Stack.Screen name="bin" />
+        <Stack.Screen name="reports" />
+        <Stack.Screen name="audit" />
         <Stack.Screen name="photos" />
         <Stack.Screen name="qr" options={{ presentation: "fullScreenModal", animation: "fade" }} />
         <Stack.Screen name="card-scan" options={{ presentation: "fullScreenModal", animation: "fade" }} />

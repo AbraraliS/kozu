@@ -11,6 +11,7 @@ import { parseAmount } from "../lib/parse";
 import { loadPhoto, useVault } from "../lib/vault";
 import { useDraft } from "../lib/draft";
 import { AccountPicker } from "../features/AccountPicker";
+import { SplitBox, SplitToggle, splitStateOf, splitsFor, type SplitState } from "../features/SplitBox";
 import { dayTitle } from "../features/tabs/today";
 import { CATEGORY_ICON } from "../ui/Icon";
 import { Button, Chip, IconButton, Segmented, T, haptic } from "../ui/kit";
@@ -35,15 +36,20 @@ export default function EntrySheet() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
   const [repeat, setRepeat] = useState<"never" | "month" | "week">("never");
+  // Split with people (Spent only): their shares go on their pages, my share is the spending.
+  const [split, setSplit] = useState<SplitState>(() => splitStateOf(existing?.splits));
+  const [splitOn, setSplitOn] = useState(!!existing?.splits?.length);
   useEffect(() => {
     if (existing?.photoId) loadPhoto(existing.photoId).then(setPhoto);
   }, [existing?.photoId]);
   const set = (p: Partial<Txn>) => setD((x) => ({ ...x, ...p }));
   const cats = d.kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-  const valid = (d.amount || 0) > 0 && (d.kind === "income" ? !!d.to : d.kind === "expense" ? !!d.from : !!d.from && !!d.to && d.from !== d.to);
+  const parts = splitOn && d.kind === "expense" ? splitsFor(split, d.amount || 0) : [];
+  const splitOk = parts.reduce((s, p) => s + p.amount, 0) <= (d.amount || 0) + 0.001;
+  const valid = splitOk && (d.amount || 0) > 0 && (d.kind === "income" ? !!d.to : d.kind === "expense" ? !!d.from : !!d.from && !!d.to && d.from !== d.to);
 
   const save = async () => {
-    const clean = { ...d, from: d.kind === "income" ? undefined : d.from, to: d.kind === "expense" ? undefined : d.to, category: d.kind === "transfer" ? undefined : d.category };
+    const clean = { ...d, from: d.kind === "income" ? undefined : d.from, to: d.kind === "expense" ? undefined : d.to, category: d.kind === "transfer" ? undefined : d.category, splits: parts.length ? parts : undefined };
     if (existing) {
       if (clean.from?.startsWith("new:") || clean.to?.startsWith("new:")) {
         await useVault.getState().remove("txn", existing.id, { forever: true }); // replaced by the saved copy
@@ -93,6 +99,12 @@ export default function EntrySheet() {
             </View>
           </View>
         ) : null}
+        {d.kind === "expense" ? (
+          <View style={{ marginTop: space.l }}>
+            <SplitToggle on={splitOn} onPress={() => setSplitOn(!splitOn)} />
+            {splitOn ? <SplitBox value={split} onChange={setSplit} accounts={accounts} amount={d.amount || 0} /> : null}
+          </View>
+        ) : null}
         <View style={{ marginTop: space.l, flexDirection: "row", alignItems: "center", gap: 8 }}>
           <IconButton icon="left" label="Day before" size={36} onPress={() => set({ date: addDays(d.date!, -1) })} />
           <T v="callout" style={{ flex: 1, textAlign: "center" }}>{dayTitle(d.date!)}</T>
@@ -113,6 +125,16 @@ export default function EntrySheet() {
           style={{ marginTop: space.l, height: 50, borderRadius: radius.m, backgroundColor: t.surface, paddingHorizontal: 16, color: t.label, fontFamily: font.regular, fontSize: 17 }}
         />
         {photo ? <Image source={{ uri: photo }} style={{ marginTop: space.l, height: 240, borderRadius: radius.l }} contentFit="cover" /> : null}
+        {existing?.rev?.length ? (
+          <View testID="entry-history" style={{ marginTop: space.l, padding: space.m, borderRadius: radius.l, backgroundColor: t.surface, gap: 6 }}>
+            <T v="caption" c="label2">Edited {existing.rev.length} time{existing.rev.length === 1 ? "" : "s"}. Before:</T>
+            {existing.rev.slice().reverse().slice(0, 5).map((r, i) => (
+              <T key={i} v="footnote" c="label2">
+                {new Date(r.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} · ₹{r.amount.toLocaleString("en-IN")}{r.category ? ` · ${r.category}` : ""}{r.note ? ` · ${r.note}` : ""}{r.date !== existing.date ? ` · ${r.date}` : ""}
+              </T>
+            ))}
+          </View>
+        ) : null}
         {existing ? (
           <Button title={confirmDel ? "Tap again to delete" : "Delete entry"} kind="danger" icon="trash" small style={{ alignSelf: "flex-start", marginTop: space.xl }}
             onPress={async () => {

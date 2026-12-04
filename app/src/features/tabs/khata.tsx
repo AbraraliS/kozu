@@ -106,6 +106,16 @@ function TrialBalance({ pages, bal }: { pages: Account[]; bal: Record<string, nu
   const cell = { fontSize: width < 380 ? 13 : 14, fontVariant: ["tabular-nums" as const] };
   return (
     <View style={{ marginTop: space.m }}>
+      <View style={{ flexDirection: "row", gap: 10, marginBottom: space.m }}>
+        <Press testID="open-reports" onPress={() => router.push("/reports")} scaleTo={0.97} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingHorizontal: 14, borderRadius: 16, backgroundColor: t.surface }}>
+          <Icon name="chart" size={18} color={t.accent} />
+          <T v="callout" style={{ flex: 1 }}>Reports</T>
+        </Press>
+        <Press testID="open-audit" onPress={() => router.push("/audit")} scaleTo={0.97} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingHorizontal: 14, borderRadius: 16, backgroundColor: t.surface }}>
+          <Icon name="clock" size={18} color={t.accent} />
+          <T v="callout" style={{ flex: 1 }}>Changes</T>
+        </Press>
+      </View>
       <View testID="trial" style={{ borderRadius: 20, backgroundColor: t.surface, overflow: "hidden" }}>
         <View style={{ flexDirection: "row", paddingHorizontal: space.l, paddingVertical: 10, backgroundColor: t.accentSoft }}>
           <T style={{ flex: 1, fontFamily: font.semibold, fontSize: 12, color: t.label2 }}>Page</T>

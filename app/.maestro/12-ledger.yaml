@@ -1,0 +1,46 @@
+# Ledger: split a bill with Rahul (his share lands on his page), settle part of it, then Reports and Changes.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "tab-today" }
+- runFlow:
+    when: { visible: { id: "composer-send" } }
+    commands:
+      - tapOn: { id: "composer" }
+      - eraseText: 60
+      - hideKeyboard
+- tapOn: { id: "fab" }
+- tapOn: { id: "quick-out" }
+- tapOn: { id: "entry-amount" }
+- inputText: "900"
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "entry-split" }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: "entry-split" }
+- scrollUntilVisible: { element: { id: "split-Rahul" }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: "split-Rahul" }
+- scrollUntilVisible: { element: "Your share (spending)", direction: DOWN, timeout: 8000 }
+- takeScreenshot: shots/23-split
+- tapOn: { id: "entry-save" }
+- tapOn: { id: "tab-khata" }
+- tapOn: "People"
+- tapOn: { id: "person-Rahul" }
+- extendedWaitUntil: { visible: { id: "page-balance" }, timeout: 5000 }
+- takeScreenshot: shots/24-rahul
+- tapOn: { id: "settle" }
+- tapOn: { id: "settle-amount" }
+- inputText: "100"
+# (no hideKeyboard: on Android it presses Back, which closes the sheet; the sheet sits above the keyboard)
+- tapOn: { id: "settle-go" }
+- assertNotVisible: { id: "settle-sheet" }
+- back
+- tapOn: "Ledger"
+- tapOn: { id: "open-reports" }
+- tapOn: "Trial balance"
+- extendedWaitUntil: { visible: "Balanced", timeout: 5000 }
+- takeScreenshot: shots/25-trial
+- tapOn: "Balance sheet"
+- takeScreenshot: shots/26-balance-sheet
+- tapOn: "Changes to entries"
+- extendedWaitUntil: { visible: { id: "audit-0" }, timeout: 5000 }
+- takeScreenshot: shots/27-changes

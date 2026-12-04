@@ -1,6 +1,7 @@
 // The open vault: the key, decrypted records in memory and every change that is saved.
 // The vault key lives only in this module while unlocked; locking drops it. Fingerprint unlock
 // keeps a copy in the Android Keystore through expo-secure-store (see biometric.ts), never here.
+import { withRevision } from "./audit";
 import { create } from "zustand";
 import * as C from "./crypto";
 import type { Store, Row } from "./store";
@@ -155,7 +156,12 @@ export const useVault = create<State>((set, get) => ({
   async put(type, value) {
     if (!vaultKey) throw new Error("Vault is locked");
     const now = Date.now();
-    const rec = { ...value, type, id: value.id || C.newId(), createdAt: value.createdAt || now, updatedAt: now } as Rec;
+    let rec = { ...value, type, id: value.id || C.newId(), createdAt: value.createdAt || now, updatedAt: now } as Rec;
+    // Audit trail: an edited entry keeps what it was before (last 20 versions), so every balance can be traced.
+    if (type === "txn" && value.id) {
+      const prev = get().data.txn[value.id] as any;
+      if (prev) rec = { ...rec, rev: withRevision(prev, rec as any, now) } as any;
+    }
     await store.put({ id: rec.id, updatedAt: now, deleted: 0, dirty: 1, blob: C.encryptJson(vaultKey, rec.id, rec) });
     set((s) => ({ data: { ...s.data, [type]: { ...s.data[type], [rec.id]: rec } }, version: s.version + 1 }));
     changed();

@@ -40,7 +40,16 @@ tampered file cannot replace the app.
 - Writing your day: a Kozu AI chip chooses AI or the quick reader for each line, long or short. Unsent
   writing is kept (encrypted) if the app closes.
 - A page for every place money sits (cash, bank, UPI, card, loan, investment, gold) and every person or
-  business, each with a running balance, plus "settle in cash" for people.
+  business, each with a running balance. Every entry is double-entry: moving money or settling with
+  someone changes both pages at once.
+- Split a bill with people: equal shares (with or without you) or your own amounts. Their shares go on
+  their pages as money owed to you; only your share counts as spending.
+- Settle all or part of what someone owes, in cash, bank or UPI, with "open since" showing how long it
+  has been due.
+- Reports: profit and loss, balance sheet (what you have, what you owe, net worth) and a trial balance
+  that always matches, for this month, last month, the financial year or all time. Share any as a PDF.
+- Changes: every entry added, edited (with the old amount) and deleted, and each entry shows its own
+  edit history.
 - "In hand": how much money you have right now, and whose it is.
 - Day opening and closing balances, and a cash count by notes (₹500 × 3 …) that shows the difference.
 - Bank and UPI SMS are read on the phone and wait in an inbox for one tap. OTPs are skipped.

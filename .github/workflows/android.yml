@@ -122,7 +122,11 @@ jobs:
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" kozu-*.apk --title "Kozu $VERSION" --notes "Signed Android build. Installs over earlier versions."
+        # The release notes are the tagged commit's message body (the list of changes), which the app's
+        # updater shows before installing.
+        run: |
+          { echo "## What's new in Kozu $VERSION"; echo; git log -1 --format=%b "$GITHUB_SHA" | sed '/^$/d'; echo; echo "Signed Android build. Installs over earlier versions."; } > notes.md
+          gh release create "$GITHUB_REF_NAME" kozu-*.apk --title "Kozu $VERSION" --notes-file notes.md
 
   emulator:
     if: github.event_name == 'workflow_dispatch' && inputs.emulator

@@ -1,18 +1,21 @@
 // Small offline insights for the Today page. Pure, so it is tested. Spending = expense entries,
 // without "Balance fix" corrections.
 import { addDays, BALANCE_FIX, type Txn } from "./money";
+import { spendParts, spentIn } from "./postings";
 
 const spent = (t: Txn) => t.kind === "expense" && t.category !== BALANCE_FIX;
+// My own share: a split dinner counts only what I ate, not what friends owe.
+const mine = (t: Txn) => (t.splits?.length ? spentIn(t) : t.amount);
 
 /** Spending per day for the 7 days ending on `day` (oldest first). */
 export function week(txns: Txn[], day: string) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(day, i - 6));
   const sum = new Map(days.map((d) => [d, 0]));
-  for (const t of txns) if (spent(t) && sum.has(t.date)) sum.set(t.date, sum.get(t.date)! + t.amount);
+  for (const t of txns) if (spent(t) && sum.has(t.date)) sum.set(t.date, sum.get(t.date)! + mine(t));
   return days.map((d) => ({ day: d, out: sum.get(d)! }));
 }
 
-const total = (txns: Txn[], from: string, to: string) => txns.filter((t) => spent(t) && t.date >= from && t.date <= to).reduce((s, t) => s + t.amount, 0);
+const total = (txns: Txn[], from: string, to: string) => txns.filter((t) => spent(t) && t.date >= from && t.date <= to).reduce((s, t) => s + mine(t), 0);
 
 export type Insight = { icon: "trend" | "tag" | "calm"; text: string };
 
@@ -29,7 +32,7 @@ export function insights(txns: Txn[], day: string, fmt: (n: number) => string): 
   } else if (thisWeek) out.push({ icon: "trend", text: `${fmt(thisWeek)} spent in the last 7 days` });
   const month = day.slice(0, 7);
   const cats = new Map<string, number>();
-  for (const t of txns) if (spent(t) && t.date.startsWith(month)) cats.set(t.category || "Other", (cats.get(t.category || "Other") || 0) + t.amount);
+  for (const t of txns) if (spent(t) && t.date.startsWith(month)) for (const p of spendParts(t)) cats.set(p.category, (cats.get(p.category) || 0) + p.amount);
   const top = [...cats.entries()].sort((a, b) => b[1] - a[1])[0];
   const all = [...cats.values()].reduce((a, b) => a + b, 0);
   if (top && cats.size > 1) out.push({ icon: "tag", text: `${top[0]} is ${Math.round((top[1] / all) * 100)}% of this month's spending (${fmt(top[1])})` });
@@ -48,7 +51,7 @@ export function suggestions(txns: Txn[], day: string): string[] {
 /** Spending per day (YYYY-MM-DD -> rupees), built once so the week strip and calendar can page freely. */
 export function spentByDay(txns: Txn[]) {
   const m = new Map<string, number>();
-  for (const t of txns) if (spent(t)) m.set(t.date, (m.get(t.date) || 0) + t.amount);
+  for (const t of txns) if (spent(t)) m.set(t.date, (m.get(t.date) || 0) + mine(t));
   return m;
 }
 

@@ -4,6 +4,7 @@
 // carried forward (c/f), period totals. For a person, a Dr balance means they owe you ("lena"),
 // Cr means you owe them ("dena"). Pure and tested; the screen and the PDF statement only draw it.
 import { BALANCE_FIX, type Account, type Txn } from "./money";
+import { deltaFor, touches } from "./postings";
 
 export type Period = { id: string; label: string; from?: string; to?: string };
 export type LedgerRow = { id: string; date: string; particulars: string; dr: number; cr: number; balance: number; txn: Txn };
@@ -33,13 +34,13 @@ export function ledger(account: Account, txns: Txn[], accounts: Account[], from?
   const id = account.id;
   const name = (x?: string) => accounts.find((a) => a.id === x)?.name || "—";
   const mine = txns
-    .filter((t) => t.from === id || t.to === id)
+    .filter((t) => touches(t, id))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.time || "").localeCompare(b.time || "") || (a.createdAt || 0) - (b.createdAt || 0));
   const od = account.openingDate;
   const openInPeriod = !!account.opening && !!od && (!from || od >= from) && (!to || od <= to);
   const openingBase = openInPeriod || (od && to && od > to) ? 0 : Number(account.opening) || 0;
   let opening = openingBase;
-  for (const t of mine) if (from && t.date < from) opening += t.to === id ? t.amount : -t.amount;
+  for (const t of mine) if (from && t.date < from) opening += deltaFor(t, id);
   let bal = r2(opening);
   // An opening balance that starts inside the period shows as its own first row.
   const rows: LedgerRow[] = [];
@@ -50,14 +51,21 @@ export function ledger(account: Account, txns: Txn[], accounts: Account[], from?
   }
   for (const t of mine) {
     if ((from && t.date < from) || (to && t.date > to)) continue;
-    const isDr = t.to === id;
+    const delta = deltaFor(t, id);
+    if (!delta) continue;
+    const isDr = delta > 0;
+    const amt = Math.abs(delta);
     const other = isDr ? t.from : t.to;
+    const split = !!t.splits?.length;
     const what = t.category === BALANCE_FIX ? "Balance fix"
+      : split && t.from && t.from !== id ? `Share of ${t.category || "split"} · paid by ${name(t.from)}`
+      : split && t.to && t.to !== id ? `Share of ${t.category || "split"} · into ${name(t.to)}`
+      : split ? `Split ${t.category || ""}`.trim()
       : t.kind === "transfer" ? (isDr ? `By ${name(other)}` : `To ${name(other)}`)
       : t.kind === "income" ? `By ${t.category || "Income"}`
       : `To ${t.category || "Expense"}`;
-    bal = r2(bal + (isDr ? t.amount : -t.amount));
-    rows.push({ id: t.id, date: t.date, particulars: t.note && t.note !== t.category ? `${what} · ${t.note}` : what, dr: isDr ? t.amount : 0, cr: isDr ? 0 : t.amount, balance: bal, txn: t });
+    bal = r2(bal + delta);
+    rows.push({ id: t.id, date: t.date, particulars: t.note && t.note !== t.category ? `${what} · ${t.note}` : what, dr: isDr ? amt : 0, cr: isDr ? 0 : amt, balance: bal, txn: t });
   }
   const dr = r2(rows.reduce((s, x) => s + x.dr, 0));
   const cr = r2(rows.reduce((s, x) => s + x.cr, 0));

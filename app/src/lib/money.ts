@@ -27,6 +27,7 @@ export type TxnKind = "expense" | "income" | "transfer";
 /** Category of entries that only correct a balance ("SBI has 20,000"): not income or spending. */
 export const BALANCE_FIX = "Balance fix";
 const counts = (t: { category?: string }) => t.category !== BALANCE_FIX;
+import { incomeParts, postingsOf, spendParts, spentIn, type Split } from "./postings";
 export type Txn = {
   id: string;
   kind: TxnKind;
@@ -41,7 +42,13 @@ export type Txn = {
   ref?: string;
   photoId?: string;
   createdAt?: number;
+  /** One payment in parts: my spending plus what others owe, or several categories (lib/postings). */
+  splits?: Split[];
+  /** Earlier versions of this entry, newest last: the audit trail (kept by vault.put). */
+  rev?: Revision[];
 };
+/** What an entry looked like before an edit. */
+export type Revision = { at: number; kind: TxnKind; amount: number; from?: string; to?: string; date: string; category?: string; note?: string; splits?: Split[] };
 export type CashCount = { id: string; date: string; account: string; denoms: Record<string, number>; counted: number; book: number; createdAt?: number };
 
 export const KINDS: { id: Kind; label: string; icon: string; tint: string; liability?: boolean; party?: boolean; place?: boolean }[] = [
@@ -119,9 +126,13 @@ export function balances(accounts: Account[], txns: Txn[], upTo?: string, before
   for (const a of accounts) bal[a.id] = inRange(a.openingDate) ? Number(a.opening) || 0 : 0;
   for (const t of txns) {
     if (!inRange(t.date)) continue;
-    const amt = Number(t.amount) || 0;
-    if ((t.kind === "expense" || t.kind === "transfer") && t.from && t.from in bal) bal[t.from] -= amt;
-    if ((t.kind === "income" || t.kind === "transfer") && t.to && t.to in bal) bal[t.to] += amt;
+    if (!t.splits?.length) {
+      const amt = Number(t.amount) || 0;
+      if ((t.kind === "expense" || t.kind === "transfer") && t.from && t.from in bal) bal[t.from] -= amt;
+      if ((t.kind === "income" || t.kind === "transfer") && t.to && t.to in bal) bal[t.to] += amt;
+      continue;
+    }
+    for (const p of postingsOf(t)) if (p.key.startsWith("acc:") && p.key.slice(4) in bal) bal[p.key.slice(4)] += p.amount;
   }
   return bal;
 }
@@ -192,6 +203,13 @@ export function dayPage(accounts: Account[], txns: Txn[], date: string): DayPage
   let moved = 0;
   for (const t of entries) {
     if (!counts(t)) continue;
+    if (t.splits?.length && t.kind !== "transfer") {
+      // A split: only my share is income or spending; the rest is money moved to or from people.
+      const mine = t.kind === "expense" ? spentIn(t) : incomeParts(t).reduce((s, p) => s + p.amount, 0);
+      if (t.kind === "expense") expense += mine; else income += mine;
+      moved += t.amount - mine;
+      continue;
+    }
     const f = flowOf(t, accounts);
     if (f === "income") income += t.amount;
     else if (f === "expense") expense += t.amount;
@@ -217,11 +235,13 @@ export function periodSummary(txns: Txn[], period: string) {
   for (const t of txns) {
     if (period !== "all" && monthKey(t.date) !== period) continue;
     if (!counts(t)) continue;
-    if (t.kind === "income") income += t.amount;
+    if (t.kind === "income") for (const p of incomeParts(t)) income += p.amount;
     if (t.kind === "expense") {
-      expense += t.amount;
-      byCat[t.category || "Other"] = (byCat[t.category || "Other"] || 0) + t.amount;
-      byDay[t.date] = (byDay[t.date] || 0) + t.amount;
+      for (const p of spendParts(t)) {
+        expense += p.amount;
+        byCat[p.category] = (byCat[p.category] || 0) + p.amount;
+        byDay[t.date] = (byDay[t.date] || 0) + p.amount;
+      }
     }
   }
   return {
@@ -244,6 +264,18 @@ export function flows(accounts: Account[], txns: Txn[], period: string) {
   for (const t of txns) {
     if (period !== "all" && monthKey(t.date) !== period) continue;
     if (!counts(t)) continue;
+    if (t.splits?.length && t.kind !== "transfer") {
+      // Each part of a split is its own flow: page to category, or page to person.
+      const home = t.kind === "expense" ? t.from : t.to;
+      if (!home || !acc[home]) continue;
+      for (const p of postingsOf(t)) {
+        if (p.key === `acc:${home}`) continue;
+        const other = p.key.startsWith("acc:") ? p.key : p.key.startsWith("exp:") ? `out:${p.key.slice(4)}` : `in:${p.key.slice(4)}`;
+        if (p.key.startsWith("acc:") && !acc[p.key.slice(4)]) continue;
+        if (t.kind === "expense") add(`acc:${home}`, other, p.amount); else add(other, `acc:${home}`, -p.amount);
+      }
+      continue;
+    }
     if (t.kind === "income" && t.to && acc[t.to]) add(`in:${t.category || "Other"}`, `acc:${t.to}`, t.amount);
     if (t.kind === "expense" && t.from && acc[t.from]) add(`acc:${t.from}`, `out:${t.category || "Other"}`, t.amount);
     if (t.kind === "transfer" && t.from && t.to && acc[t.from] && acc[t.to]) add(`acc:${t.from}`, `acc:${t.to}`, t.amount);

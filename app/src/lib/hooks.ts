@@ -160,6 +160,7 @@ export async function applyProposals(list: Proposal[], source: Txn["source"]) {
       source,
       ...((p as any).ref ? { ref: (p as any).ref } : {}),
       ...((p as any).smsId ? { smsId: (p as any).smsId } : {}),
+      ...((p as any).splits?.length ? { splits: (p as any).splits } : {}),
     } as any);
   }
   const saved = (await v().putMany("txn", txns as any)) as unknown as Txn[];

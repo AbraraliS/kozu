@@ -11,7 +11,7 @@ import { Amount, Press, T, haptic, usePrivacy, rupees } from "./kit";
 import { radius, space, useTheme } from "./theme";
 import { openMenu } from "./menu";
 
-export function txnLook(t: Pick<Txn, "kind" | "category" | "from" | "to" | "note">, accounts: Account[]) {
+export function txnLook(t: Pick<Txn, "kind" | "category" | "from" | "to" | "note"> & { splits?: Txn["splits"] }, accounts: Account[]) {
   const name = (id?: string) => (id?.startsWith("new:") ? id.slice(4) : accounts.find((a) => a.id === id)?.name || "—");
   const acc = (id?: string) => accounts.find((a) => a.id === id);
   if (t.kind === "transfer") {
@@ -28,7 +28,8 @@ export function txnLook(t: Pick<Txn, "kind" | "category" | "from" | "to" | "note
     icon: CATEGORY_ICON[cat] || "other",
     tint,
     title: t.note || cat,
-    sub: t.kind === "expense" ? `${cat} · ${name(t.from)}` : `${cat} · into ${name(t.to)}`,
+    // A split shows who shared it: "Food · Cash · split with Rahul, Amit".
+    sub: (t.kind === "expense" ? `${cat} · ${name(t.from)}` : `${cat} · into ${name(t.to)}`) + (t.splits?.length ? ` · split with ${t.splits.filter((x) => x.acct).map((x) => name(x.acct)).join(", ")}` : ""),
   };
 }
 
