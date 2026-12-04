@@ -20,6 +20,7 @@ import Lock from "../features/Lock";
 import RecoverySheet from "../features/RecoverySheet";
 import { ToastHost } from "../ui/toast";
 import { useTheme } from "../ui/theme";
+import { MenuHost } from "../ui/menu";
 
 setStore(sqliteStore);
 // The native splash stays until the vault knows whether it is new or locked, then fades into the
@@ -58,6 +59,7 @@ export default function Root() {
             <Lock />
           )}
           {status === "open" && recovery ? <RecoverySheet code={recovery} /> : null}
+          <MenuHost />
           <ToastHost />
         </KeyboardProvider>
       </SafeAreaProvider>

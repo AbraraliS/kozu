@@ -41,6 +41,7 @@
     "fuse.js": "^7.5.0",
     "mrz": "^5.0.2",
     "pako": "^3.0.3",
+    "phosphor-react-native": "^3.0.6",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-document-scanner-plugin": "^2.0.4",

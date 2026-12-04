@@ -253,8 +253,8 @@ export default function NoteEditor() {
         ) : null}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: space.m, paddingTop: 6, paddingBottom: insets.bottom + 6, borderTopWidth: 0.5, borderColor: t.sep, backgroundColor: bg }}>
           <Tool testID="add-check" icon="checklist" label="Checklist" active={blocks[focus]?.k === "c"} onPress={() => toggleKind("c")} />
-          <Tool icon="more" label="Bullets" active={blocks[focus]?.k === "b"} onPress={() => toggleKind("b")} glyph="•" />
-          <Tool icon="edit" label="Heading" active={blocks[focus]?.k === "h"} onPress={() => toggleKind("h")} glyph="H" />
+          <Tool icon="bullets" label="Bullets" active={blocks[focus]?.k === "b"} onPress={() => toggleKind("b")} />
+          <Tool icon="heading" label="Heading" active={blocks[focus]?.k === "h"} onPress={() => toggleKind("h")} />
           <Tool icon="photo" label="Add photo" onPress={() => addPhoto(false)} />
           <Tool icon="star" label="Colour" active={panel === "colour"} onPress={() => setPanel(panel === "colour" ? null : "colour")} swatch={color || t.surface} />
           <View style={{ flex: 1 }} />

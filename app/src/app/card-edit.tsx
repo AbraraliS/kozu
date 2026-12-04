@@ -2,12 +2,14 @@
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ScrollView, useWindowDimensions, View } from "react-native";
+import { ScrollView, Switch, useWindowDimensions, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { STYLES, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES } from "../lib/cards";
 import { jpegBase64, readQr, scanDocuments } from "../lib/capture";
-import type { Card } from "../lib/hooks";
+import { useBalances, type Card } from "../lib/hooks";
+import { amountLabel, fromBalance, linkKind, linkPlan } from "../lib/link";
+import { kindOf, today } from "../lib/money";
 import { loadPhoto, savePhoto, useVault, deletePhoto } from "../lib/vault";
 import { useCardDraft } from "./card-new";
 import { useQrResult } from "./qr";
@@ -30,6 +32,15 @@ export default function CardEdit() {
   const found = new Set(existing ? [] : draft?.found || []);
   const qr = useQrResult((s) => s.r);
   const ty = typeOf(c.cardType);
+  // Count this card in my money (bank account, credit card, debit or prepaid card).
+  const { accounts, bal } = useBalances();
+  const lk = linkKind(c as any);
+  const linked = accounts.find((a) => a.id === c.accountId);
+  const [count, setCount] = useState(!!linked);
+  const [pageId, setPageId] = useState<string | undefined>(linked?.id);
+  const page = accounts.find((a) => a.id === pageId);
+  const [amount, setAmount] = useState(linked && lk ? String(fromBalance(lk, bal[linked.id] || 0)) : "");
+  const sameKind = lk ? accounts.filter((a) => a.kind === lk && !a.archived) : [];
 
   useEffect(() => {
     (async () => {
@@ -53,7 +64,14 @@ export default function CardEdit() {
   const save = async () => {
     const photos = [...oldPhotos.map((p) => p.id)];
     for (const b64 of newPhotos) photos.push(await savePhoto(b64));
-    await useVault.getState().put("card", { ...c, photos, usedAt: Date.now() } as any);
+    let accountId: string | undefined = count ? c.accountId : undefined;
+    if (count && lk) {
+      const plan = linkPlan(c as any, { account: page, current: page ? bal[page.id] || 0 : 0, amount: Number(amount.replace(/,/g, "")) || 0, day: today() });
+      const acc = await useVault.getState().put("account", plan.account as any);
+      accountId = acc.id;
+      if (plan.fix) await useVault.getState().put("txn", plan.fix as any);
+    }
+    await useVault.getState().put("card", { ...c, accountId, photos, usedAt: Date.now() } as any);
     useCardDraft.getState().set(null);
     haptic.success();
     toast(existing ? "Saved" : "Added to wallet");
@@ -121,6 +139,33 @@ export default function CardEdit() {
             {f.key === "number" && c.cardType === "payment" && network(c.number) ? <T v="footnote" c="label2" style={{ marginTop: -6, marginBottom: 10, marginLeft: 4 }}>{network(c.number)}</T> : null}
           </View>
         ))}
+        {lk ? (
+          <View style={{ marginTop: space.s, marginBottom: space.l, borderRadius: radius.l, backgroundColor: t.surface, padding: space.l, gap: space.m }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <Icon name={lk === "card" ? "card" : lk === "wallet" ? "upi" : "bank"} size={22} color={t.accent} weight="duotone" />
+              <View style={{ flex: 1 }}>
+                <T v="callout">Count in my money</T>
+                <T v="footnote" c="label2">{lk === "card" ? "Shows what you owe on Today and Khata" : "Adds it to what you hold"}</T>
+              </View>
+              <Switch testID="count-switch" value={count} onValueChange={(v) => { haptic.tap(); setCount(v); }} trackColor={{ true: t.accent, false: t.fill }} thumbColor="#fff" />
+            </View>
+            {count ? (
+              <>
+                {sameKind.length ? (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    <Chip label="New page" active={!pageId} onPress={() => { setPageId(undefined); setAmount(""); }} />
+                    {sameKind.map((a) => (
+                      <Chip key={a.id} label={a.name + (a.last4 ? ` ·${a.last4}` : "")} active={pageId === a.id}
+                        onPress={() => { setPageId(a.id); setAmount(String(fromBalance(lk, bal[a.id] || 0))); }} />
+                    ))}
+                  </View>
+                ) : null}
+                <Field testID="count-amount" label={amountLabel(lk)} placeholder="0" value={amount} onChangeText={(v) => setAmount(v.replace(/[^\d.,]/g, ""))} keyboardType="decimal-pad" />
+                <T v="footnote" c="label3" style={{ marginTop: -8 }}>{page ? `Changing it books a balance fix on ${page.name}.` : `Makes a ${kindOf(lk).label.toLowerCase()} page.`}</T>
+              </>
+            ) : null}
+          </View>
+        ) : null}
         <Field label="Note" value={c.note || ""} onChangeText={(v) => set("note", v)} multiline />
 
         <T v="title3" style={{ marginTop: space.l, marginBottom: space.s }}>Photos</T>

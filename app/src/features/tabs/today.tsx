@@ -2,7 +2,7 @@
 // changed, and a box to write or speak the day in your own words.
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, TextInput, View, AppState, type TextInputInstance } from "react-native";
+import { ScrollView, TextInput, View, AppState, useWindowDimensions, type TextInputInstance } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
@@ -78,12 +78,13 @@ export default function TodayScreen() {
       right={
         <>
           <IconButton testID="privacy" icon={hide ? "eyeOff" : "eye"} label={hide ? "Show amounts" : "Hide amounts"} onPress={() => { haptic.tap(); togglePrivacy(); }} />
-          <IconButton testID="ask" icon="ask" label="Ask Kosh" tint={t.accent} onPress={() => router.push("/ask")} />
           <IconButton testID="settings" icon="settings" label="Settings" onPress={() => router.push("/settings")} />
         </>
       }
       fab={<Fab testID="fab" label="Add" onPress={() => router.push("/capture")} onLongPress={() => router.push({ pathname: "/capture", params: { voice: "1" } })} />}
     >
+      <WeekStrip txns={txns} day={day} setDay={setDay} hide={hide} />
+
       {/* What I hold: swipe sideways to move between days */}
       <SwipeDay day={day} setDay={setDay}>
       <Card testID="inhand" pad={false}>
@@ -109,15 +110,8 @@ export default function TodayScreen() {
       </Card>
       </SwipeDay>
 
-      <WeekStrip txns={txns} day={day} setDay={setDay} hide={hide} />
-
-      {/* Places */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l, marginTop: space.m }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 10, alignItems: "stretch" }}>
-        {places.map((a) => <PlaceTile key={a.id} a={a} value={page.closing[a.id] || 0} />)}
-        <Press onPress={() => router.push("/page-edit")} accessibilityLabel="Add a place" style={{ width: 64, alignSelf: "stretch", borderRadius: radius.l, backgroundColor: t.fill, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="add" size={24} color={t.label2} />
-        </Press>
-      </ScrollView>
+      {/* Places: an even grid that always fits the screen; "Add" is the last cell */}
+      <Places places={places} closing={page.closing} />
 
       {/* Bank messages waiting */}
       {pending.length ? (
@@ -299,24 +293,29 @@ function SwipeDay({ day, setDay, children }: { day: string; setDay: (d: string) 
   );
 }
 
-/** Seven days of spending as small bars; the chosen day is filled. Tap a day to open it. */
+/** The week, iOS Calendar style: weekday letters, dates in circles (the chosen day filled, today in
+ *  accent), and a dot under days with spending that grows with the amount. Tap a day to open it. */
 function WeekStrip({ txns, day, setDay, hide }: { txns: any[]; day: string; setDay: (d: string) => void; hide: boolean }) {
   const t = useTheme();
   const end = day < today() && addDays(day, 3) <= today() ? addDays(day, 3) : today();
   const w = useMemo(() => week(txns, end), [txns, end]);
   const max = Math.max(1, ...w.map((d) => d.out));
   return (
-    <View style={{ flexDirection: "row", gap: 6, marginTop: space.m, paddingHorizontal: 4 }}>
+    <View style={{ flexDirection: "row", marginBottom: space.m, marginTop: -space.s }}>
       {w.map((d) => {
         const on = d.day === day;
+        const isToday = d.day === today();
         const [y, m, dd] = d.day.split("-").map(Number);
         const wd = DAYS[new Date(y, m - 1, dd).getDay()][0];
+        const dot = d.out > 0 ? 4 + Math.round((d.out / max) * 4) : 0;
         return (
-          <Press key={d.day} testID={`week-${d.day}`} onPress={() => { haptic.tap(); setDay(d.day); }} accessibilityLabel={`${dayKicker(d.day)}, spent ${rupees(d.out)}`} scaleTo={0.94}
-            style={{ flex: 1, height: 74, borderRadius: 14, backgroundColor: on ? t.accent : t.surface, alignItems: "center", justifyContent: "flex-end", paddingBottom: 8, gap: 4, overflow: "hidden" }}>
-            <Bar h={hide ? 0.15 : d.out / max} on={on} />
-            <T v="caption" style={{ color: on ? t.accentInk : t.label2, fontFamily: on ? font.semibold : font.regular }}>{wd}</T>
-            <T v="caption" style={{ color: on ? t.accentInk : t.label3, marginTop: -4 }}>{dd}</T>
+          <Press key={d.day} testID={`week-${d.day}`} onPress={() => { haptic.tap(); setDay(d.day); }} accessibilityLabel={`${dayKicker(d.day)}${hide ? "" : `, spent ${rupees(d.out)}`}`} scaleTo={0.9}
+            style={{ flex: 1, alignItems: "center", gap: 4 }}>
+            <T v="caption" style={{ color: on ? t.label : t.label3, fontFamily: font.semibold, fontSize: 11 }}>{wd}</T>
+            <DayCircle n={dd} on={on} isToday={isToday} />
+            <View style={{ height: 8, justifyContent: "center" }}>
+              {dot && !hide ? <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: on ? t.accent : t.label3 }} /> : null}
+            </View>
           </Press>
         );
       })}
@@ -324,12 +323,35 @@ function WeekStrip({ txns, day, setDay, hide }: { txns: any[]; day: string; setD
   );
 }
 
-function Bar({ h, on }: { h: number; on: boolean }) {
+function DayCircle({ n, on, isToday }: { n: number; on: boolean; isToday: boolean }) {
   const t = useTheme();
-  const v = useSharedValue(0);
-  useEffect(() => { v.set(withTiming(Math.max(h, 0.06), { duration: 420, easing: Easing.bezier(0.23, 1, 0.32, 1) })); }, [h]);
-  const st = useAnimatedStyle(() => ({ transform: [{ scaleY: v.get() }] }));
-  return <Animated.View style={[{ width: 6, height: 26, borderRadius: 3, backgroundColor: on ? t.accentInk : t.accent, opacity: on ? 0.85 : 0.55, transformOrigin: "bottom" }, st]} />;
+  const v = useSharedValue(on ? 1 : 0);
+  useEffect(() => { v.set(withSpring(on ? 1 : 0, { duration: 320, dampingRatio: 0.75 })); }, [on]);
+  const fill = useAnimatedStyle(() => ({ opacity: v.get(), transform: [{ scale: 0.6 + v.get() * 0.4 }] }));
+  return (
+    <View style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center" }}>
+      <Animated.View style={[{ position: "absolute", width: 38, height: 38, borderRadius: 19, backgroundColor: isToday ? t.accent : t.label }, fill]} />
+      <T style={{ fontFamily: on || isToday ? font.bold : font.medium, fontSize: 17, color: on ? (isToday ? t.accentInk : t.bg) : isToday ? t.accent : t.label }}>{n}</T>
+    </View>
+  );
+}
+
+/** Cash, bank, UPI... as an even 3-column grid; the last cell adds a place. */
+function Places({ places, closing }: { places: any[]; closing: Record<string, number> }) {
+  const t = useTheme();
+  const { width } = useWindowDimensions();
+  const gap = 10;
+  const w = Math.floor((width - space.l * 2 - gap * 2) / 3);
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap, marginTop: space.m }}>
+      {places.map((a) => <PlaceTile key={a.id} a={a} value={closing[a.id] || 0} width={w} />)}
+      <Press testID="add-place" onPress={() => router.push("/page-edit")} accessibilityLabel="Add a place" scaleTo={0.96}
+        style={{ width: places.length % 3 === 0 ? width - space.l * 2 : w, height: places.length % 3 === 0 ? 48 : 86, borderRadius: radius.l, borderWidth: 1.5, borderStyle: "dashed", borderColor: t.sep, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6 }}>
+        <Icon name="add" size={18} color={t.label2} />
+        <T v="footnote" c="label2">Add place</T>
+      </Press>
+    </View>
+  );
 }
 
 /** What Kosh noticed (offline) and quick questions that open Ask with the question already sent. */

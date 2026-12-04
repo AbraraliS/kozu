@@ -19,6 +19,7 @@ import type { Card } from "../lib/hooks";
 import { useVault } from "../lib/vault";
 import { Button, IconButton, Press, haptic } from "./kit";
 import { ScrollCtx } from "./Screen";
+import { openMenu } from "./menu";
 import { CARD_RATIO, WalletCard } from "./WalletCard";
 
 const SPRING = { duration: 420, dampingRatio: 0.82 };
@@ -67,6 +68,11 @@ export function WalletStack({ cards, width }: { cards: Card[]; width: number }) 
     <View onLayout={(e) => stackY.set(e.nativeEvent.layout.y)} style={{ height: picked >= 0 ? Math.max(restH, ch * 2 + 120 + n * 10) : restH }}>
       {order.map((c, pos) => (
         <StackCard key={c.id} c={c} pos={pos} n={n} width={width} ch={ch} peek={peek} scrollY={scrollY} stackY={stackY} barH={barH} sel={sel} lift={lift} drag={drag} visibleH={visibleH} picked={picked === pos} onDismiss={putBack}
+          onLong={() => openMenu({ title: c.title || c.bank || typeOf(c.cardType).label, sub: typeOf(c.cardType).label, items: [
+            { label: "Open", icon: "right", onPress: () => open(c) },
+            ...(c.number ? [{ label: "Copy number", icon: "copy" as const, onPress: () => copySecret(typeOf(c.cardType).fields.find((f) => f.key === "number")?.label || "Number", String(c.number).replace(/\s/g, "")) }] : []),
+            { label: "Edit", icon: "edit", onPress: () => router.push({ pathname: "/card-edit", params: { id: c.id } }) },
+          ] })}
           onPress={() => (picked === pos ? open(c) : picked >= 0 ? putBack() : pick(pos))} />
       ))}
       {picked >= 0 ? (
@@ -83,9 +89,9 @@ export function WalletStack({ cards, width }: { cards: Card[]; width: number }) 
   );
 }
 
-function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lift, drag, visibleH, picked, onDismiss, onPress }: {
+function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lift, drag, visibleH, picked, onDismiss, onLong, onPress }: {
   c: Card; pos: number; n: number; width: number; ch: number; peek: number; scrollY: SharedValue<number>; stackY: SharedValue<number>; barH: number;
-  sel: SharedValue<number>; lift: SharedValue<number>; drag: SharedValue<number>; visibleH: number; picked: boolean; onDismiss: () => void; onPress: () => void;
+  sel: SharedValue<number>; lift: SharedValue<number>; drag: SharedValue<number>; visibleH: number; picked: boolean; onDismiss: () => void; onLong: () => void; onPress: () => void;
 }) {
   const pan = Gesture.Pan()
     .enabled(picked)
@@ -121,7 +127,7 @@ function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lif
   return (
     <GestureDetector gesture={pan}>
     <Animated.View style={[{ position: "absolute", top: 0, left: 0, width, height: ch }, style]}>
-      <Press testID={`card-${typeOf(c.cardType).id}-${n - 1 - pos}`} scaleTo={0.98} onPress={onPress} accessibilityLabel={c.title || typeOf(c.cardType).label}>
+      <Press testID={`card-${typeOf(c.cardType).id}-${n - 1 - pos}`} scaleTo={0.98} onPress={onPress} onLongPress={onLong} accessibilityLabel={c.title || typeOf(c.cardType).label}>
         <WalletCard c={c} width={width} />
       </Press>
     </Animated.View>

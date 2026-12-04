@@ -106,7 +106,7 @@ export function Section({ title, action, onAction, children, style }: { title?: 
 export function Bubble({ icon, tint, size = 40, filled = false }: { icon: IconName; tint: string; size?: number; filled?: boolean }) {
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2.6, borderCurve: "continuous", backgroundColor: filled ? tint : tint + "22", alignItems: "center", justifyContent: "center" }}>
-      <Icon name={icon} size={size * 0.52} color={filled ? "#fff" : tint} />
+      <Icon name={icon} size={size * 0.52} color={filled ? "#fff" : tint} weight={filled ? "fill" : "duotone"} />
     </View>
   );
 }

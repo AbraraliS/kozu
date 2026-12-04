@@ -5,10 +5,11 @@ import { Pressable, View } from "react-native";
 import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useVault } from "../lib/vault";
 import { toast } from "./toast";
-import { Account, Txn, catOf, kindOf, whoseMoney } from "../lib/money";
+import { Account, Txn, catOf, kindOf, today, whoseMoney } from "../lib/money";
 import { CATEGORY_ICON, Icon, KIND_ICON } from "./Icon";
 import { Amount, Press, T, haptic, usePrivacy, rupees } from "./kit";
 import { radius, space, useTheme } from "./theme";
+import { openMenu } from "./menu";
 
 export function txnLook(t: Pick<Txn, "kind" | "category" | "from" | "to" | "note">, accounts: Account[]) {
   const name = (id?: string) => (id?.startsWith("new:") ? id.slice(4) : accounts.find((a) => a.id === id)?.name || "—");
@@ -80,7 +81,13 @@ function EntryRowBody({ t, accounts, last, onPress, showDate, testID }: { t: Txn
   const look = txnLook(t, accounts);
   const color = t.kind === "income" ? "green" : t.kind === "expense" ? "label" : "label2";
   return (
-    <Press testID={testID} onPress={onPress ?? (() => router.push({ pathname: "/entry", params: { id: t.id } }))} scaleTo={1}>
+    <Press testID={testID} onPress={onPress ?? (() => router.push({ pathname: "/entry", params: { id: t.id } }))} scaleTo={0.99}
+      onLongPress={() => openMenu({ title: look.title, sub: rupees(t.amount), items: [
+        { label: "Edit", icon: "edit", onPress: () => router.push({ pathname: "/entry", params: { id: t.id } }) },
+        { label: "Book again today", icon: "repeat", onPress: async () => { const { id, createdAt, ...rest } = t as any; await useVault.getState().put("txn", { ...rest, date: today(), time: undefined } as any); toast("Added for today"); } },
+        { label: "Ask AI about this", icon: "ask", onPress: () => router.push({ pathname: "/ask", params: { q: `Tell me about my ${look.title} spending: how often and how much.` } }) },
+        { label: "Delete", icon: "trash", danger: true, onPress: async () => { const copy = { ...t }; await useVault.getState().remove("txn", t.id); toast("Entry deleted", { action: { label: "Undo", run: () => useVault.getState().put("txn", copy as any) } }); } },
+      ] })}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.l, gap: space.m, backgroundColor: th.surface }}>
         <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: look.tint + "22", alignItems: "center", justifyContent: "center" }}>
           <Icon name={look.icon as any} size={20} color={look.tint} />
@@ -125,18 +132,20 @@ export function WhoseBar({ accounts, bal }: { accounts: Account[]; bal: Record<s
   );
 }
 
-export function PlaceTile({ a, value, onPress }: { a: Account; value: number; onPress?: () => void }) {
+export function PlaceTile({ a, value, onPress, width = 132 }: { a: Account; value: number; onPress?: () => void; width?: number }) {
   const th = useTheme();
   const k = kindOf(a.kind);
+  const tint = a.color || k.tint;
   return (
-    <Press onPress={onPress ?? (() => router.push({ pathname: "/page/[id]", params: { id: a.id } }))} style={{ width: 132, padding: 14, borderRadius: radius.l, backgroundColor: th.surface, gap: 10 }}>
-      <View style={{ width: 32, height: 32, borderRadius: 11, backgroundColor: (a.color || k.tint) + "22", alignItems: "center", justifyContent: "center" }}>
-        <Icon name={KIND_ICON[a.kind]} size={18} color={a.color || k.tint} />
+    <Press testID={`place-${a.name}`} onPress={onPress ?? (() => router.push({ pathname: "/page/[id]", params: { id: a.id } }))} scaleTo={0.96}
+      style={{ width, height: 86, paddingHorizontal: 12, paddingVertical: 12, borderRadius: radius.l, borderCurve: "continuous", backgroundColor: th.surface, justifyContent: "space-between" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+        <View style={{ width: 26, height: 26, borderRadius: 9, backgroundColor: tint + "22", alignItems: "center", justifyContent: "center" }}>
+          <Icon name={KIND_ICON[a.kind]} size={16} color={tint} weight="duotone" />
+        </View>
+        <T v="footnote" c="label2" lines={1} style={{ flex: 1 }}>{a.name}</T>
       </View>
-      <View>
-        <T v="footnote" c="label2" lines={1}>{a.name}</T>
-        <Amount value={value} v="headline" c={value < 0 ? "red" : "label"} short />
-      </View>
+      <Amount value={value} v="headline" c={value < 0 ? "red" : "label"} short={Math.abs(value) >= 1e5} style={{ letterSpacing: -0.3 }} />
     </Press>
   );
 }

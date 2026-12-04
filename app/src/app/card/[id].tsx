@@ -11,8 +11,9 @@ import type { Card } from "../../lib/hooks";
 import { loadPhoto, useVault, deletePhoto } from "../../lib/vault";
 import { Icon } from "../../ui/Icon";
 import { Barcode, isSquare } from "../../ui/Barcode";
-import { Button, Card as Box, IconButton, Press, T, haptic } from "../../ui/kit";
+import { Amount, Button, Card as Box, IconButton, Press, T, haptic } from "../../ui/kit";
 import { toast } from "../../ui/toast";
+import { useBalances } from "../../lib/hooks";
 import { copySecret } from "../../lib/clip";
 import { radius, space, useTheme } from "../../ui/theme";
 import { WalletCard } from "../../ui/WalletCard";
@@ -25,6 +26,7 @@ export default function CardDetail() {
   const { width } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useVault((s) => s.data.card[id] as Card | undefined);
+  const { accounts, bal } = useBalances();
   const [reveal, setReveal] = useState(false);
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const [photos, setPhotos] = useState<string[]>([]);
@@ -37,6 +39,7 @@ export default function CardDetail() {
   useEffect(() => {
     (async () => setPhotos(((await Promise.all((c?.photos || []).map(loadPhoto))) as string[]).filter(Boolean)))();
   }, [c?.photos?.join()]);
+  const page = c?.accountId ? accounts.find((x) => x.id === c.accountId) : undefined;
   if (!c) return null;
   const ty = typeOf(c.cardType);
   const exp = expiries(c);
@@ -61,6 +64,18 @@ export default function CardDetail() {
           {c.number ? <Action testID="copy-number" icon="copy" label="Copy number" onPress={() => copy(ty.fields.find((f) => f.key === "number")?.label || "Number", String(c.number).replace(/\s/g, ""))} /> : null}
           {photos.length ? <Action icon="photo" label="Photos" onPress={() => setBig(photos[0])} /> : null}
         </View>
+
+        {page ? (
+          <Press testID="card-page" onPress={() => router.push({ pathname: "/page/[id]", params: { id: page.id } })}
+            style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: space.l, padding: 14, borderRadius: radius.l, backgroundColor: t.surface }}>
+            <Icon name={page.kind === "card" ? "card" : page.kind === "wallet" ? "upi" : "bank"} size={22} color={t.accent} weight="duotone" />
+            <View style={{ flex: 1 }}>
+              <T v="caption" c="label2">{page.kind === "card" ? "Used so far" : "Balance in Kosh"}</T>
+              <Amount value={page.kind === "card" ? Math.max(0, -(bal[page.id] || 0)) : bal[page.id] || 0} v="headline" />
+            </View>
+            <Icon name="right" size={16} color={t.label3} />
+          </Press>
+        ) : null}
 
         {exp.length ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: space.l, padding: 14, borderRadius: radius.l, backgroundColor: exp[0].days <= 30 ? t.orange + "22" : t.surface }}>
