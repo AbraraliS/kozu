@@ -14,6 +14,7 @@ import { Amount, Button, Card, Empty, IconButton, Press, Segmented, T, haptic, r
 import { Logo } from "../ui/Logo";
 import { toast } from "../ui/toast";
 import { font, radius, space, useTheme } from "../ui/theme";
+import { Fab } from "../ui/Screen";
 
 export default function Invest() {
   const t = useTheme();
@@ -52,9 +53,9 @@ export default function Invest() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
         <T v="headline" center style={{ flex: 1 }}>Investments</T>
-        <IconButton testID="holding-add" icon="add" label="Add investment" onPress={() => router.push("/holding")} />
+        <View style={{ width: 40 }} />
       </View>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 40, width: "100%", maxWidth: 760, alignSelf: "center" }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}>
         {!list.length ? (
           <Card>
             <Empty icon="chart" title="Track what you invest" sub="Shares, mutual funds, FDs, RDs, crypto, gold, PPF, NPS. Where each one is held and what it is worth now."
@@ -120,6 +121,7 @@ export default function Invest() {
           </>
         )}
       </ScrollView>
+      {list.length ? <Fab testID="holding-add" label="Add investment" onPress={() => router.push("/holding")} /> : null}
     </View>
   );
 }

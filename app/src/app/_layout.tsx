@@ -14,7 +14,7 @@ import { sqliteStore } from "../lib/db";
 import { startAutoSync } from "../lib/sync";
 import { planReminders } from "../lib/notify";
 import * as Notifications from "expo-notifications";
-import { setStore, useVault } from "../lib/vault";
+import { setStore, useVault, awayAllowed } from "../lib/vault";
 import { useCards, useSettings } from "../lib/hooks";
 import Lock from "../features/Lock";
 import RecoverySheet from "../features/RecoverySheet";
@@ -73,7 +73,7 @@ export default function Root() {
 function Open() {
   const t = useTheme();
   const settings = useSettings();
-  useAutoLock(settings.autoLockMin ?? 1);
+  useAutoLock(settings.autoLockMin ?? 0);
   useEffect(() => startAutoSync(), []);
   const cards = useCards();
   useEffect(() => {
@@ -105,6 +105,8 @@ function Open() {
         <Stack.Screen name="card-new" options={{ presentation: "formSheet", sheetAllowedDetents: [0.7, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="card-edit" options={{ presentation: "modal" }} />
         <Stack.Screen name="holding" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="passwords" />
+        <Stack.Screen name="bin" />
         <Stack.Screen name="qr" options={{ presentation: "fullScreenModal", animation: "fade" }} />
       </Stack>
     </View>
@@ -117,7 +119,12 @@ function useAutoLock(minutes: number) {
   useEffect(() => {
     if (__DEV__ && process.env.EXPO_PUBLIC_DEV_PASSWORD) return; // emulator testing: stay open
     const sub = AppState.addEventListener("change", (s) => {
-      if (s === "background") left.current = Date.now();
+      if (s === "background") {
+        if (awayAllowed()) return; // a picker or share sheet Kosh opened
+        // "At once": wipe the key now, so nothing readable stays in memory while the app is away.
+        if (minutes === 0) useVault.getState().lock();
+        else left.current = Date.now();
+      }
       if (s === "active" && left.current) {
         if (Date.now() - left.current >= minutes * 60_000) useVault.getState().lock();
         left.current = null;

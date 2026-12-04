@@ -1,16 +1,17 @@
-// Ask Kosh: a full chat with your own AI, like ChatGPT but private.
+// Kosh AI: a full chat with your own AI, like ChatGPT but private.
 // - Chats are saved (encrypted, in the vault) with a history drawer: search, pin, delete, start new.
 // - "My data" on: the AI sees a money/notes summary (lib/context.ts; card and ID numbers never go in).
 //   Off: a plain assistant for anything.
 // - Replies stream with Markdown; copy, share, save as a note, or regenerate. Long-press your own
 //   message to edit and resend it. Speak instead of typing, or attach a photo to ask about it.
+import { away } from "../lib/vault";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Share, TextInput, useWindowDimensions, View } from "react-native";
-import Animated, { FadeIn, FadeInDown, FadeOut, SlideInLeft, SlideOutLeft } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, FadeInDown, FadeOut, SlideInLeft, SlideOutLeft, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ASK_SYSTEM, chat } from "../lib/ai";
@@ -55,7 +56,7 @@ export default function Ask() {
   const cards = useCards();
   const chats = useVault((s) => s.data.chat) as unknown as Record<string, Chat>;
   const ai = aiConfig(settings);
-  const params = useLocalSearchParams<{ q?: string; voice?: string; chat?: string }>();
+  const params = useLocalSearchParams<{ q?: string; voice?: string; chat?: string; photo?: string }>();
   const [chatId, setChatId] = useState<string | undefined>(params.chat);
   const [msgs, setMsgs] = useState<Msg[]>(() => (params.chat ? chats[params.chat]?.msgs || [] : []));
   const [useData, setUseData] = useState(params.chat ? chats[params.chat]?.data !== false : true);
@@ -87,6 +88,7 @@ export default function Ask() {
   useEffect(() => {
     if (params.q && ai) setTimeout(() => send(params.q!), 250);
     if (params.voice && ai) setTimeout(listen, 300);
+    if (params.photo) setTimeout(async () => { const u = await pickImage(); if (u) setPhoto(await jpegBase64(u, 1024, 0.7)); }, 300);
     return () => { abort.current?.abort(); ExpoSpeechRecognitionModule.abort(); };
   }, []);
 
@@ -95,7 +97,7 @@ export default function Ask() {
   useSpeechRecognitionEvent("end", () => setListening(false));
   useSpeechRecognitionEvent("error", () => setListening(false));
   const listen = async () => {
-    const p = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    const p = await away(() => ExpoSpeechRecognitionModule.requestPermissionsAsync());
     if (!p.granted) return toast("Microphone is off for Kosh.", { error: true });
     haptic.medium();
     setListening(true);
@@ -179,7 +181,7 @@ export default function Ask() {
 
   useEffect(() => { if (msgs.length) setTimeout(() => list.current?.scrollToEnd({ animated: true }), 60); }, [msgs.length, busy]);
 
-  const title = chatId ? chats[chatId]?.title || "Ask Kosh" : "Ask Kosh";
+  const title = chatId ? chats[chatId]?.title || "Kosh AI" : "Kosh AI";
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -194,7 +196,7 @@ export default function Ask() {
       {!ai ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl, paddingBottom: insets.bottom + 80 }}>
           <Logo size={72} animate />
-          <Empty title="Your own private AI" sub="Connect your AI server once. Your questions never leave it." action="Connect AI"
+          <Empty title="Kosh AI" sub="Your own private AI. Connect your server once. Your questions never leave it." action="Connect Kosh AI"
             onAction={() => router.replace({ pathname: "/settings", params: { section: "ai" } })} />
         </View>
       ) : (
@@ -226,7 +228,12 @@ export default function Ask() {
             <Animated.View entering={FadeIn.duration(200)} style={{ flexDirection: "row", gap: 10 }}>
               <View style={{ marginTop: 2 }}><Logo size={26} loading={busy && index === msgs.length - 1} shadow={false} /></View>
               <View style={{ flex: 1, gap: 8 }}>
-                {item.content ? <Markdown text={item.content} /> : <T v="callout" c="label3">Thinking…</T>}
+                {item.content ? (
+                  <View>
+                    <Markdown text={item.content} />
+                    {busy && index === msgs.length - 1 ? <Caret /> : null}
+                  </View>
+                ) : <Typing />}
                 {item.content && !(busy && index === msgs.length - 1) ? (
                   <View style={{ flexDirection: "row", gap: 2, marginLeft: -8 }}>
                     <Tiny icon="copy" label="Copy" onPress={() => { Clipboard.setStringAsync(plain(item.content)); haptic.light(); toast("Copied"); }} />
@@ -367,4 +374,30 @@ function History({ chats, current, onClose, onOpen, onNew }: { chats: Record<str
       </Animated.View>
     </View>
   );
+}
+
+/** Kosh AI is thinking: three gold dots in a soft wave (opacity and a small lift only). */
+function Typing() {
+  const t = useTheme();
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel="Kosh AI is thinking" style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 26 }}>
+      {[0, 1, 2].map((i) => <Dot key={i} delay={i * 140} color={t.accent} />)}
+    </View>
+  );
+}
+function Dot({ delay, color }: { delay: number; color: string }) {
+  const v = useSharedValue(0);
+  useEffect(() => {
+    v.set(withDelay(delay, withRepeat(withSequence(withTiming(1, { duration: 320, easing: Easing.bezier(0.23, 1, 0.32, 1) }), withTiming(0, { duration: 420 })), -1)));
+  }, []);
+  const st = useAnimatedStyle(() => ({ opacity: 0.35 + v.get() * 0.65, transform: [{ translateY: -v.get() * 4 }] }));
+  return <Animated.View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }, st]} />;
+}
+/** A soft gold cursor at the end of a reply while it streams in. */
+function Caret() {
+  const t = useTheme();
+  const v = useSharedValue(1);
+  useEffect(() => { v.set(withRepeat(withSequence(withTiming(0.2, { duration: 450 }), withTiming(1, { duration: 450 })), -1)); }, []);
+  const st = useAnimatedStyle(() => ({ opacity: v.get() }));
+  return <Animated.View style={[{ width: 9, height: 9, borderRadius: 5, backgroundColor: t.accent, marginTop: 4 }, st]} />;
 }

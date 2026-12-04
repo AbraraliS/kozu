@@ -1,5 +1,6 @@
 // Phone-side capture: document scanner (ML Kit), text reading (ML Kit), QR from a photo, SMS inbox.
 // Everything here runs on the phone.
+import { away } from "./vault";
 import TextRecognition from "@react-native-ml-kit/text-recognition";
 import { scanFromURLAsync } from "expo-camera";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
@@ -16,18 +17,18 @@ import { saveSettings, type Settings } from "./hooks";
 
 /** Camera with edge detection and auto-crop. Returns image uris (front, back...) or [] if cancelled. */
 export async function scanDocuments(max = 2): Promise<string[]> {
-  const r = await DocumentScanner.scanDocument({ maxNumDocuments: max, croppedImageQuality: 92 } as any);
+  const r = await away(() => DocumentScanner.scanDocument({ maxNumDocuments: max, croppedImageQuality: 92 } as any));
   return (r?.scannedImages || []) as string[];
 }
 
 export async function pickImage(): Promise<string | null> {
-  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
+  const r = await away(() => ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 }));
   return r.canceled ? null : r.assets[0].uri;
 }
 
 /** Several images at once (payment screenshots in a batch). */
 export async function pickImages(max = 10): Promise<string[]> {
-  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, allowsMultipleSelection: true, selectionLimit: max });
+  const r = await away(() => ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, allowsMultipleSelection: true, selectionLimit: max }));
   return r.canceled ? [] : r.assets.map((a) => a.uri);
 }
 
@@ -56,7 +57,7 @@ export async function smsPermission(ask = true) {
   if (Platform.OS !== "android") return false;
   const has = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS);
   if (has || !ask) return has;
-  return (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_SMS)) === PermissionsAndroid.RESULTS.GRANTED;
+  return (await away(() => PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_SMS))) === PermissionsAndroid.RESULTS.GRANTED;
 }
 
 /** Read new bank/UPI SMS since the last check and add them to the inbox for one-tap confirm. */

@@ -13,7 +13,8 @@ export const getStore = () => store;
 let vaultKey: C.VaultKey | null = null;
 const photoCache = new Map<string, string>();
 
-export const TYPES = ["account", "txn", "card", "note", "diary", "count", "pending", "settings", "recurring", "chat", "holding"] as const;
+import { BINNABLE, binExpired, type BinItem } from "./bin";
+export const TYPES = ["account", "txn", "card", "note", "diary", "count", "pending", "settings", "recurring", "chat", "holding", "bin"] as const;
 export type RecType = (typeof TYPES)[number];
 export type Rec = { id: string; type: RecType; createdAt: number; updatedAt: number; [k: string]: any };
 type Data = Record<RecType, Record<string, Rec>>;
@@ -48,7 +49,12 @@ type State = {
   lock(): void;
   put<T extends Partial<Rec>>(type: RecType, value: T): Promise<Rec & T>;
   putMany(type: RecType, values: Partial<Rec>[]): Promise<Rec[]>;
-  remove(type: RecType, id: string): Promise<void>;
+  /** Deletes go to the recycle bin (30 days) unless forever is set (undo of something just made, emptying the bin). */
+  remove(type: RecType, id: string, opts?: { forever?: boolean }): Promise<void>;
+  restore(binId: string): Promise<void>;
+  emptyBin(onlyExpired?: boolean): Promise<number>;
+  /** Erase everything on this phone: records, photos and keys. Back to first setup. */
+  eraseEverything(): Promise<void>;
   reload(): Promise<void>;
   clearRecovery(): void;
 };
@@ -145,6 +151,10 @@ export const useVault = create<State>((set, get) => ({
     await store.put({ id: rec.id, updatedAt: now, deleted: 0, dirty: 1, blob: C.encryptJson(vaultKey, rec.id, rec) });
     set((s) => ({ data: { ...s.data, [type]: { ...s.data[type], [rec.id]: rec } }, version: s.version + 1 }));
     changed();
+    if (type !== "bin") {
+      const stale = (Object.values(get().data.bin) as unknown as BinItem[]).find((b) => b.rec?.id === rec.id);
+      if (stale) await get().remove("bin", stale.id, { forever: true });
+    }
     return rec as any;
   },
 
@@ -158,7 +168,11 @@ export const useVault = create<State>((set, get) => ({
     return recs;
   },
 
-  async remove(type, id) {
+  async remove(type, id, opts) {
+    const rec = get().data[type]?.[id];
+    if (rec && !opts?.forever && (BINNABLE as readonly string[]).includes(type) && vaultKey) {
+      await get().put("bin", { of: type, rec, deletedAt: Date.now() } as any);
+    }
     await store.put({ id, updatedAt: Date.now(), deleted: 1, dirty: 1, blob: "" });
     set((s) => {
       const next = { ...s.data[type] };
@@ -166,6 +180,35 @@ export const useVault = create<State>((set, get) => ({
       return { data: { ...s.data, [type]: next }, version: s.version + 1 };
     });
     changed();
+  },
+
+  async restore(binId) {
+    const b = get().data.bin[binId] as unknown as BinItem | undefined;
+    if (!b) return;
+    await get().put(b.of as RecType, b.rec);
+    await get().remove("bin", binId, { forever: true });
+  },
+
+  async emptyBin(onlyExpired) {
+    const items = Object.values(get().data.bin) as unknown as BinItem[];
+    let n = 0;
+    for (const b of items) {
+      if (onlyExpired && !binExpired(b)) continue;
+      // Photos of a card or note go with it for good.
+      const photos: string[] = [...(b.rec?.photos || []), ...((b.rec?.blocks || []).filter((x: any) => x.k === "p").map((x: any) => x.text))];
+      for (const p of photos) await deletePhoto(p).catch(() => {});
+      await get().remove("bin", b.id, { forever: true });
+      n++;
+    }
+    return n;
+  },
+
+  async eraseEverything() {
+    await store.wipe(); // the caller also turns off fingerprint unlock (lib/biometric)
+    vaultKey?.fill(0);
+    vaultKey = null;
+    photoCache.clear();
+    set({ status: "new", data: emptyData(), recoveryToShow: null, version: get().version + 1 });
   },
 
   async reload() {
@@ -268,3 +311,17 @@ async function seedDefaults() {
 }
 
 export type { Row };
+
+// Leaving the app locks the vault at once (key wiped from memory), like Bitwarden's "Immediately" and KeePassDX.
+// Screens Kosh itself opens (file picker, document scanner, share sheet, permission prompts) are not "leaving":
+// wrap them in away() so the vault is still open when they return.
+let awayUntil = 0;
+export const awayAllowed = () => Date.now() < awayUntil;
+export async function away<T>(run: () => Promise<T>): Promise<T> {
+  awayUntil = Date.now() + 10 * 60_000;
+  try {
+    return await run();
+  } finally {
+    awayUntil = Date.now() + 1500; // the app turns active a moment after the picker closes
+  }
+}

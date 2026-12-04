@@ -2,6 +2,7 @@
 // a payment screenshot, a bill, a UPI QR or a plain page) and goes to the right place. Pick many payment
 // screenshots at once to book them together. Everything is read on the phone; AI only helps when the
 // offline readers find no amount.
+import { away } from "../lib/vault";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -70,7 +71,7 @@ export default function Capture() {
   });
 
   const listen = async () => {
-    const p = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    const p = await away(() => ExpoSpeechRecognitionModule.requestPermissionsAsync());
     if (!p.granted) return toast("Microphone is off for Kosh. Turn it on in Android settings.", { error: true });
     finalText.current = "";
     setHeard("");

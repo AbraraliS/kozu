@@ -1,5 +1,6 @@
 // Settings in two layers: the first page holds what is used often (fingerprint, lock, support);
 // each group opens its own page (/settings?section=...). Security, AI, auto-fill, sync, data.
+import { away } from "../lib/vault";
 import * as Clipboard from "expo-clipboard";
 import { File, Paths } from "expo-file-system";
 import { router, useLocalSearchParams } from "expo-router";
@@ -24,9 +25,9 @@ import { space, useTheme } from "../ui/theme";
 import { useLook } from "../lib/appearance";
 
 const COFFEE = "https://buymeacoffee.com/abraralis";
-const VERSION = "1.1.0";
+const VERSION = "1.9.0";
 type Sec = "security" | "ai" | "autofill" | "sync" | "data";
-const TITLES: Record<Sec, string> = { security: "Security", ai: "Your AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data" };
+const TITLES: Record<Sec, string> = { security: "Security", ai: "Kosh AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data" };
 
 export default function Settings() {
   const t = useTheme();
@@ -57,7 +58,8 @@ function Home() {
     setSync((await syncConfig()) || null);
   };
   useEffect(() => { refresh(); }, []);
-  const lock = s.autoLockMin ?? 1;
+  const binCount = useVault((v) => Object.keys(v.data.bin).length);
+  const lock = s.autoLockMin ?? 0;
   const look = useLook((x) => x.look);
   const setLook = useLook((x) => x.set);
   return (
@@ -93,10 +95,17 @@ function Home() {
       <Section title="">
         <Card pad={false}>
           <Row tile testID="set-security" icon="shield" tint={t.green} title="Security" right={lock === 0 ? "Locks at once" : `Locks after ${lock} min`} rightColor="label3" chevron onPress={() => open("security")} />
-          <Row tile testID="set-ai" icon="star" tint={t.purple} title="Your AI" right={s.aiUrl ? "On" : "Off"} rightColor={s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
+          <Row tile testID="set-ai" icon="star" tint={t.purple} title="Kosh AI" right={s.aiUrl ? "On" : "Off"} rightColor={s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
           <Row tile testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} chevron onPress={() => open("autofill")} />
           <Row tile testID="set-sync" icon="sync" tint={t.orange} title="Sync" right={sync?.enabled ? "On" : "Off"} rightColor={sync?.enabled ? "green" : "label3"} chevron onPress={() => open("sync")} />
           <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backup & export" chevron last onPress={() => open("data")} />
+        </Card>
+      </Section>
+
+      <Section title="">
+        <Card pad={false}>
+          <Row tile testID="set-passwords" icon="lock" tint="#3E6AE1" title="Passwords" chevron onPress={() => router.push("/passwords")} />
+          <Row tile testID="set-bin" icon="trash" tint="#8E8E93" title="Recycle bin" right={binCount ? String(binCount) : undefined} rightColor="label3" chevron last onPress={() => router.push("/bin")} />
         </Card>
       </Section>
 
@@ -119,7 +128,7 @@ function Security() {
     <>
       <Section title="Lock after">
         <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-          {lockMins.map(([m, l]) => <Chip key={m} label={l} active={(s.autoLockMin ?? 1) === m} onPress={() => { haptic.tap(); saveSettings({ autoLockMin: m }); }} />)}
+          {lockMins.map(([m, l]) => <Chip key={m} label={l} active={(s.autoLockMin ?? 0) === m} onPress={() => { haptic.tap(); saveSettings({ autoLockMin: m }); }} />)}
         </View>
       </Section>
       <Section title="Password">
@@ -265,18 +274,52 @@ function Data() {
           const rows = await getStore().all();
           const f = new File(Paths.cache, `kosh-backup-${new Date().toISOString().slice(0, 10)}.kosh`);
           f.write(JSON.stringify({ format: "kosh-backup-1", keyinfo: await keyInfo(), rows }));
-          await Sharing.shareAsync(f.uri, { mimeType: "application/json", dialogTitle: "Save backup" });
+          await away(() => Sharing.shareAsync(f.uri, { mimeType: "application/json", dialogTitle: "Save backup" }));
         }} />
         <Row icon="share" tint={t.orange} title="Export entries (CSV)" sub="Not encrypted" chevron onPress={async () => {
           const f = new File(Paths.cache, `kosh-entries.csv`);
           f.write(toCsv(accounts, txns));
-          await Sharing.shareAsync(f.uri, { mimeType: "text/csv" });
+          await away(() => Sharing.shareAsync(f.uri, { mimeType: "text/csv" }));
         }} />
         <Row icon="checkCircle" tint={t.green} title="Check data" chevron last onPress={async () => {
           const r = await integrity();
           toast(r.bad ? `${r.bad} of ${r.total} records can't be opened` : `All ${r.total} records are fine`, { error: !!r.bad });
         }} />
       </Card>
+      <Erase />
     </Section>
+  );
+}
+
+/** Erase everything on this phone. The owner types ERASE to confirm; the server copy (if sync is on) stays. */
+function Erase() {
+  const t = useTheme();
+  const [open, setOpen] = useState(false);
+  const [word, setWord] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ok = word.trim().toUpperCase() === "ERASE";
+  return (
+    <View style={{ marginTop: space.xxl }}>
+      <Card>
+        <T v="headline" c="red">Erase everything</T>
+        <T v="footnote" c="label2" style={{ marginTop: 4 }}>Deletes all entries, pages, wallet items, passwords, notes and photos from this phone, and the keys that open them. It cannot be undone. Make a backup first.</T>
+        {open ? (
+          <View style={{ marginTop: space.m, gap: space.s }}>
+            <Field testID="erase-word" label="Type ERASE to confirm" value={word} onChangeText={setWord} autoCapitalize="characters" autoCorrect={false} autoFocus />
+            <Button testID="erase-go" title="Erase this phone" kind="danger" icon="trash" disabled={!ok} loading={busy} onPress={async () => {
+              setBusy(true);
+              await disableBiometric().catch(() => {});
+              await disableSync().catch(() => {});
+              await useVault.getState().eraseEverything();
+              haptic.success();
+              router.dismissAll();
+            }} />
+            <Button title="Cancel" kind="secondary" onPress={() => { setOpen(false); setWord(""); }} />
+          </View>
+        ) : (
+          <Button testID="erase-open" title="Erase everything" kind="danger" small icon="trash" style={{ alignSelf: "flex-start", marginTop: space.m }} onPress={() => setOpen(true)} />
+        )}
+      </Card>
+    </View>
   );
 }

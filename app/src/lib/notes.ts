@@ -1,5 +1,5 @@
 // Note logic, kept pure so it is tested: typing shortcuts, search, labels, sharing as text.
-export type BlockKind = "t" | "h" | "c" | "b" | "p";
+export type BlockKind = "t" | "h" | "c" | "b" | "p" | "tb";
 /** t text · h heading · c checklist item · b bullet · p photo (text holds the photo id). */
 export type Block = { k: BlockKind; text: string; done?: boolean };
 export type NoteLike = { title: string; blocks: Block[]; labels?: string[]; archived?: boolean; pinned?: boolean; updatedAt?: number };

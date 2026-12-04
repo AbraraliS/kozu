@@ -8,6 +8,7 @@ import { Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-n
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { expiries, fmtDate, typeOf, type Extra } from "../../lib/cards";
 import { totp } from "../../lib/crypto";
+import type { PwOld } from "../../lib/bin";
 import type { Card } from "../../lib/hooks";
 import { loadPhoto, useVault, deletePhoto } from "../../lib/vault";
 import { Icon } from "../../ui/Icon";
@@ -103,6 +104,27 @@ export default function CardDetail() {
           })}
         </Box>
         {c.totp ? <TwoFactor secret={String(c.totp)} /> : null}
+        {((c as any).history as PwOld[] | undefined)?.length ? (
+          <View style={{ marginTop: space.l }}>
+            <T v="headline" style={{ marginLeft: 4, marginBottom: 6 }}>Password history</T>
+            <Box pad={false}>
+              {((c as any).history as PwOld[]).map((h, i, all) => {
+                const k = `h${i}`;
+                const hidden = !shown[k];
+                return (
+                  <View key={k} style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.l, paddingRight: 8, minHeight: 60, borderBottomWidth: i === all.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
+                    <View style={{ flex: 1, paddingVertical: 8 }}>
+                      <T v="caption" c="label2">{h.label} · until {new Date(h.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</T>
+                      <T v="callout" selectable={!hidden} style={{ marginTop: 2 }}>{hidden ? "••••••" : h.value}</T>
+                    </View>
+                    <IconButton icon={hidden ? "eye" : "eyeOff"} label={`${hidden ? "Show" : "Hide"} old ${h.label}`} bg="transparent" tint={t.label2} onPress={() => setShown((s) => ({ ...s, [k]: !s[k] }))} />
+                    <IconButton icon="copy" label={`Copy old ${h.label}`} bg="transparent" tint={t.label2} onPress={() => copy(`old ${h.label}`, h.value)} />
+                  </View>
+                );
+              })}
+            </Box>
+          </View>
+        ) : null}
         {((c as any).extra as Extra[] | undefined)?.filter((x) => x.value).length ? (
           <Box pad={false} style={{ marginTop: space.m }}>
             {((c as any).extra as Extra[]).filter((x) => x.value).map((x, i, all) => {
@@ -136,9 +158,8 @@ export default function CardDetail() {
         <Button testID="card-delete" title={del ? "Tap again to delete" : "Remove from wallet"} kind="danger" icon="trash" small style={{ alignSelf: "center", marginTop: space.xxl }}
           onPress={async () => {
             if (!del) return setDel(true);
-            for (const p of c.photos || []) await deletePhoto(p);
-            await useVault.getState().remove("card", c.id);
-            toast("Removed");
+            await useVault.getState().remove("card", c.id); // photos stay until the bin is emptied
+            toast("Moved to Recycle bin", { action: { label: "Undo", run: () => useVault.getState().put("card", c as any) } });
             router.back();
           }} />
       </ScrollView>

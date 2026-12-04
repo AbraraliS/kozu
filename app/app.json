@@ -3,7 +3,7 @@
     "name": "Kosh",
     "slug": "kosh",
     "scheme": "kosh",
-    "version": "1.1.0",
+    "version": "1.9.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -110,11 +110,12 @@
             ],
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
-            "extraProguardRules": "-keep class com.rnllama.** { *; }\n-keep class com.google.mlkit.** { *; }\n-keep class com.websitebeaver.documentscanner.** { *; }"
+            "extraProguardRules": "-keep class com.google.mlkit.** { *; }\n-keep class com.websitebeaver.documentscanner.** { *; }\n-dontwarn com.google.mlkit.vision.text.chinese.**\n-dontwarn com.google.mlkit.vision.text.japanese.**\n-dontwarn com.google.mlkit.vision.text.korean.**\n# NFC card reader: parses with reflection on its own annotated classes; logs through slf4j (no binder shipped)\n-keep class com.github.devnied.emvnfccard.** { *; }\n-keep class fr.devnied.bitlib.** { *; }\n-dontwarn org.slf4j.**"
           }
         }
       ],
       "./plugins/with-release-signing",
+      "./plugins/with-small-apk",
       [
         "expo-splash-screen",
         {

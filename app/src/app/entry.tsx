@@ -44,7 +44,7 @@ export default function EntrySheet() {
     const clean = { ...d, from: d.kind === "income" ? undefined : d.from, to: d.kind === "expense" ? undefined : d.to, category: d.kind === "transfer" ? undefined : d.category };
     if (existing) {
       if (clean.from?.startsWith("new:") || clean.to?.startsWith("new:")) {
-        await useVault.getState().remove("txn", existing.id);
+        await useVault.getState().remove("txn", existing.id, { forever: true }); // replaced by the saved copy
         await saveProposals([{ ...(clean as any), confidence: "high", text: "" }], existing.source || "manual");
       } else await useVault.getState().put("txn", clean as any);
       toast("Saved");

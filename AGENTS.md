@@ -33,7 +33,12 @@ open source (MIT) and later to work with Crizo.
   `workflow_dispatch` with `emulator: true` adds an x86_64 debug APK for Metro). Local native builds
   fail on Windows path length and heat the laptop; the owner asked not to install build tools locally.
 - Native modules in `app/modules`: `kosh-sms` (SMS inbox), `kosh-crypto` (Argon2id via BouncyCastle,
-  same bytes as @noble, makes unlock fast).
+  same bytes as @noble, makes unlock fast), `kosh-nfc` (tap a contactless bank card: number, expiry, network via
+  EMV-NFC-Paycard-Enrollment, Apache-2.0).
+- Security: leaving the app locks the vault at once (key wiped); wrap pickers, scanners and share sheets that
+  Kosh opens in `away()` (lib/vault). Deletes go to the recycle bin (`bin` records, 30 days); secrets keep
+  their old values (`withHistory`, lib/bin). Password items never reach the AI (`isSecretType`).
+- The AI feature is called "Kosh AI" on screen.
 - E2E: `maestro test .maestro` on the `kosh` emulator. Run before every release.
 
 ## Workspace

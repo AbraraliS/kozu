@@ -5,11 +5,13 @@
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Share, TextInput, View, type TextInputInstance } from "react-native";
+import { Share, TextInput, View, type TextInputInstance, ScrollView, Pressable, BackHandler } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { chat, extractJson } from "../../lib/ai";
+import { chat } from "../../lib/ai";
+import { openMenu } from "../../ui/menu";
+import { NOTE_SYSTEM, NOTE_TOOLS, blocksToMd, mdToBlocks, parseTable, tableToMd, toolPrompt } from "../../lib/noteai";
 import { jpegBase64, pickImage, readText, scanDocuments } from "../../lib/capture";
 import { aiConfig, Note, useNotes, useSettings } from "../../lib/hooks";
 import { allLabels, Block, BlockKind, nextKind, progress, shortcut, toText, words } from "../../lib/notes";
@@ -36,7 +38,16 @@ export default function NoteEditor() {
   const [pinned, setPinned] = useState(!!existing?.pinned);
   const [labels, setLabels] = useState<string[]>(existing?.labels || []);
   const [archived, setArchived] = useState(!!existing?.archived);
-  const [panel, setPanel] = useState<null | "colour" | "labels" | "more">(null);
+  const [panel, setPanel] = useState<null | "colour" | "labels" | "more" | "ai">(null);
+  const [scope, setScope] = useState<"note" | "line">("note");
+  const [wish, setWish] = useState("");
+  const [live, setLive] = useState("");
+  const stop = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!panel) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { setPanel(null); return true; });
+    return () => sub.remove();
+  }, [panel]);
   const [focus, setFocus] = useState(0);
   const [showDone, setShowDone] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -95,26 +106,46 @@ export default function NoteEditor() {
   };
 
   const ai = aiConfig(settings);
-  const runAi = async (mode: "list" | "sum") => {
+  /** Run a writing tool on the whole note or on the line being edited; the result replaces it, with Undo. */
+  const runTool = async (ask: string, id = "custom") => {
     setPanel(null);
     if (!ai) return toast("Connect your AI in Settings first.", { error: true });
+    const line = scope === "line" && blocks[focus] && blocks[focus].k !== "p" ? focus : -1;
+    const src = line >= 0 ? blocksToMd([blocks[line]]) : blocksToMd(blocks, title);
+    if (!src.trim()) return toast("Write something first.");
     setBusy(true);
+    setLive("");
+    stop.current = new AbortController();
+    const before = { title, blocks };
     try {
-      const text = toText({ title, blocks });
-      const prompt = mode === "list"
-        ? `Turn this note into a clean checklist. Keep the language the note is written in. Reply only JSON: {"title": string, "items": string[]}\n\n${text}`
-        : `Summarise this note in 2-4 short lines, same language. Reply only JSON: {"summary": string}\n\n${text}`;
-      const j = extractJson<any>(await chat(ai, [{ role: "user", content: prompt }], { json: true }));
-      const before = { title, blocks };
-      if (mode === "list" && j?.items?.length) {
-        if (j.title && !title) setTitle(j.title);
-        setBlocks([...blocks.filter((b) => b.k === "p"), ...j.items.map((s: string) => ({ k: "c" as const, text: String(s) }))]);
-        toast("Made a checklist", { action: { label: "Undo", run: () => { setTitle(before.title); setBlocks(before.blocks); } } });
-      } else if (mode === "sum" && j?.summary) {
-        setBlocks((b) => [{ k: "h", text: "Summary" }, { k: "t", text: String(j.summary) }, ...b]);
-      } else toast("The AI reply was empty. Try again.", { error: true });
+      let out = "";
+      out = await chat(ai, [{ role: "system", content: NOTE_SYSTEM }, { role: "user", content: toolPrompt(ask, src) }], {
+        signal: stop.current.signal,
+        onToken: (piece) => { out += piece; setLive(out.slice(-160)); },
+      });
+      if (id === "title") {
+        const tt = out.replace(/^#+\s*/, "").replace(/["*]/g, "").split("\n")[0].trim();
+        if (tt) setTitle(tt);
+      } else {
+        let next = mdToBlocks(out);
+        if (!next.length) throw new Error("The AI reply was empty. Try again.");
+        if (line >= 0) {
+          setBlocks((bs) => [...bs.slice(0, line), ...next, ...bs.slice(line + 1)]);
+        } else {
+          // A heading that repeats the title becomes the title, not a block.
+          if (next[0].k === "h" && (!title || next[0].text.toLowerCase() === title.toLowerCase())) { setTitle(next[0].text); next = next.slice(1); }
+          setBlocks([...next, ...blocks.filter((x) => x.k === "p")]);
+        }
+      }
       haptic.success();
-    } catch (e: any) { toast(e.message, { error: true }); } finally { setBusy(false); }
+      toast("Done", { action: { label: "Undo", run: () => { setTitle(before.title); setBlocks(before.blocks); } } });
+    } catch (e: any) {
+      if (e?.name !== "AbortError") toast(e.message || "AI did not answer", { error: true });
+    } finally {
+      setBusy(false);
+      setLive("");
+      stop.current = null;
+    }
   };
 
   const del = async () => {
@@ -138,6 +169,8 @@ export default function NoteEditor() {
     <Animated.View key={i} layout={layout} entering={FadeIn.duration(140)} style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
       {b.k === "p" ? (
         <Photo id={b.text} onRemove={async () => { await deletePhoto(b.text); removeAt(i); }} />
+      ) : b.k === "tb" ? (
+        <TableBlock text={b.text} onChange={(text) => setBlock(i, { text })} onRemove={() => removeAt(i)} />
       ) : (
         <>
           {b.k === "c" ? (
@@ -218,6 +251,8 @@ export default function NoteEditor() {
         ) : null}
       </KeyboardAwareScrollView>
 
+      {/* Any touch outside an open panel closes it. */}
+      {panel ? <Pressable testID="panel-close" accessibilityLabel="Close" onPress={() => setPanel(null)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
       <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
         {panel ? (
           <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ marginHorizontal: space.m, marginBottom: 8, padding: space.m, borderRadius: radius.l, backgroundColor: t.surface, gap: 10, boxShadow: "0 8px 30px rgba(0,0,0,0.12)" }}>
@@ -239,12 +274,33 @@ export default function NoteEditor() {
                   onSubmitEditing={() => { const l = newLabel.trim(); if (l && !labels.includes(l)) setLabels([...labels, l]); setNewLabel(""); }}
                   style={{ height: 42, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 12, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
               </>
+            ) : panel === "ai" ? (
+              <View testID="ai-tools" style={{ gap: 10 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <T v="headline" style={{ flex: 1 }}>Kosh AI</T>
+                  <Chip label="Note" active={scope === "note"} onPress={() => setScope("note")} />
+                  <Chip testID="ai-line" label="Line" active={scope === "line"} onPress={() => setScope("line")} />
+                  <IconButton icon="close" label="Close" size={34} bg="transparent" onPress={() => setPanel(null)} />
+                </View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <TextInput testID="ai-wish" value={wish} onChangeText={setWish} placeholder="Tell AI what to change" placeholderTextColor={t.label3} returnKeyType="send"
+                    onSubmitEditing={() => { if (wish.trim()) { runTool(wish.trim() + " Keep the language unless asked."); setWish(""); } }}
+                    style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: t.fill, paddingHorizontal: 14, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
+                  <IconButton icon="send" label="Ask AI" bg={t.accent} tint={t.accentInk} onPress={() => { if (wish.trim()) { runTool(wish.trim() + " Keep the language unless asked."); setWish(""); } }} />
+                </View>
+                {[["fix", "lang"], ["shape", "make"]].map((gs) => (
+                  <ScrollView key={gs[0]} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
+                    {NOTE_TOOLS.filter((x) => gs.includes(x.group)).map((x) => (
+                      <Chip key={x.id} testID={`ai-${x.id}`} icon={x.icon as IconName} label={x.label} onPress={() => runTool(x.ask, x.id)} />
+                    ))}
+                  </ScrollView>
+                ))}
+              </View>
             ) : (
               <View style={{ gap: 2 }}>
                 <MenuRow icon="tag" label="Labels" onPress={() => setPanel("labels")} />
                 <MenuRow icon="scan" label="Scan a page into the note" onPress={() => addPhoto(true)} />
-                <MenuRow icon="checklist" label="AI: make a checklist" onPress={() => runAi("list")} />
-                <MenuRow icon="ask" label="AI: summarise" onPress={() => runAi("sum")} />
+                <MenuRow icon="ask" label="Kosh AI" onPress={() => setPanel("ai")} />
                 <MenuRow icon="box" label={archived ? "Move out of archive" : "Archive"} onPress={() => { setArchived(!archived); setPanel(null); toast(archived ? "Back in notes" : "Archived"); }} />
                 <MenuRow testID="note-delete" icon="trash" label="Delete" danger onPress={del} />
               </View>
@@ -258,7 +314,12 @@ export default function NoteEditor() {
           <Tool icon="photo" label="Add photo" onPress={() => addPhoto(false)} />
           <Tool icon="star" label="Colour" active={panel === "colour"} onPress={() => setPanel(panel === "colour" ? null : "colour")} swatch={color || t.surface} />
           <View style={{ flex: 1 }} />
-          {busy ? <Logo size={28} loading shadow={false} /> : <Tool icon="ask" label="AI" tint={t.accent} onPress={() => setPanel(panel === "more" ? null : "more")} />}
+          {busy ? (
+            <Press testID="ai-stop" onPress={() => stop.current?.abort()} accessibilityLabel="Stop AI" style={{ flexDirection: "row", alignItems: "center", gap: 8, maxWidth: 190 }}>
+              <T v="caption" c="label2" lines={1} style={{ flexShrink: 1 }}>{live ? live.split("\n").pop() : "Writing..."}</T>
+              <Logo size={28} loading shadow={false} />
+            </Press>
+          ) : <Tool testID="note-ai" icon="ask" label="Kosh AI" tint={t.accent} onPress={() => setPanel(panel === "ai" ? null : "ai")} />}
         </View>
       </KeyboardStickyView>
     </View>
@@ -303,5 +364,36 @@ function Photo({ id, onRemove }: { id: string; onRemove: () => void }) {
         </Press>
       ) : null}
     </Press>
+  );
+}
+
+/** A table in a note: scroll sideways, tap a cell to edit, add a row, long-press to remove the table. */
+function TableBlock({ text, onChange, onRemove }: { text: string; onChange: (t: string) => void; onRemove: () => void }) {
+  const t = useTheme();
+  const rows = parseTable(text);
+  if (!rows.length) return null;
+  const n = Math.max(...rows.map((r) => r.length));
+  const set = (ri: number, ci: number, v: string) => onChange(tableToMd(rows.map((r, i) => (i === ri ? Array.from({ length: n }, (_, j) => (j === ci ? v : r[j] || "")) : r))));
+  const num = (v: string) => /^[₹\s\d,.\-+%]+$/.test(v) && /\d/.test(v);
+  return (
+    <View style={{ flex: 1, marginVertical: 6 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <Press onLongPress={() => openMenu({ title: "Table", items: [{ label: "Remove table", icon: "trash", danger: true, onPress: onRemove }] })} scaleTo={1}
+          style={{ borderRadius: radius.m, borderWidth: 0.5, borderColor: t.sep, overflow: "hidden", backgroundColor: t.surface }}>
+          {rows.map((r, ri) => (
+            <View key={ri} style={{ flexDirection: "row", backgroundColor: ri === 0 ? t.fill : "transparent", borderTopWidth: ri ? 0.5 : 0, borderColor: t.sep }}>
+              {Array.from({ length: n }, (_, ci) => (
+                <TextInput key={ci} value={r[ci] || ""} onChangeText={(v) => set(ri, ci, v)} multiline
+                  style={{ minWidth: 96, maxWidth: 220, paddingHorizontal: 10, paddingVertical: 8, borderLeftWidth: ci ? 0.5 : 0, borderColor: t.sep, color: t.label,
+                    fontFamily: ri === 0 ? font.semibold : font.regular, fontSize: 15, textAlign: ri && num(r[ci] || "") ? "right" : "left", fontVariant: ["tabular-nums"] }} />
+              ))}
+            </View>
+          ))}
+        </Press>
+      </ScrollView>
+      <Press onPress={() => onChange(tableToMd([...rows, []]))} style={{ alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 4 }}>
+        <T v="footnote" c="accent">+ Row</T>
+      </Press>
+    </View>
   );
 }

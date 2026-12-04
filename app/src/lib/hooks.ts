@@ -110,7 +110,7 @@ export async function applyProposals(list: Proposal[], source: Txn["source"]) {
     if (!created.has(name.toLowerCase())) {
       const a = await v().put("account", { name, kind: kinds.get(name.toLowerCase()) || "person", opening });
       created.set(name.toLowerCase(), a.id);
-      undo.push(() => v().remove("account", a.id));
+      undo.push(() => v().remove("account", a.id, { forever: true }));
     }
     return created.get(name.toLowerCase());
   };
@@ -130,7 +130,7 @@ export async function applyProposals(list: Proposal[], source: Txn["source"]) {
     } as any);
   }
   const saved = (await v().putMany("txn", txns as any)) as unknown as Txn[];
-  for (const s of saved) undo.push(() => v().remove("txn", s.id));
+  for (const s of saved) undo.push(() => v().remove("txn", s.id, { forever: true }));
 
   // Fixes and removals of existing entries.
   for (const p of list.filter((x) => x.action === "fix" || x.action === "delete")) {
@@ -146,7 +146,7 @@ export async function applyProposals(list: Proposal[], source: Txn["source"]) {
   for (const p of list.filter((x) => x.action === "repeat")) {
     const r = await v().put("recurring", { kind: p.kind, amount: p.amount, from: p.kind === "income" ? undefined : await resolve(p.from), to: p.kind === "expense" ? undefined : await resolve(p.to),
       category: p.category, note: p.note, every: p.every || "month", day: p.repeatDay ?? Number(p.date.slice(8)), start: p.date } as any);
-    undo.push(() => v().remove("recurring", r.id));
+    undo.push(() => v().remove("recurring", r.id, { forever: true }));
   }
 
   // "SBI has 20,000": a page with no entries just gets that opening balance; otherwise the
@@ -173,7 +173,7 @@ export async function applyProposals(list: Proposal[], source: Txn["source"]) {
       ? { kind: party ? "transfer" : "income", amount: diff, to: id, category: party ? undefined : BALANCE_FIX, note: "Balance set", date: p.date, time: p.time, source }
       : { kind: party ? "transfer" : "expense", amount: -diff, from: id, category: party ? undefined : BALANCE_FIX, note: "Balance set", date: p.date, time: p.time, source }) as any);
     saved.push(fix as unknown as Txn);
-    undo.push(() => v().remove("txn", fix.id));
+    undo.push(() => v().remove("txn", fix.id, { forever: true }));
   }
   return { saved, undo: async () => { for (const u of undo.reverse()) await u(); } };
 }

@@ -82,7 +82,7 @@ export function Fab({ icon = "add", onPress, onLongPress, label, testID }: { ico
         onPress={() => { haptic.light(); onPress(); }}
         onLongPress={onLongPress ? () => { haptic.medium(); onLongPress(); } : undefined}
         delayLongPress={280}
-        style={{ width: 64, height: 64, borderRadius: 22, borderCurve: "continuous", backgroundColor: t.accent, alignItems: "center", justifyContent: "center", boxShadow: t.dark ? "0 8px 24px rgba(232,195,106,0.28)" : "0 8px 20px rgba(184,134,43,0.35)" }}>
+        style={{ width: 64, height: 64, borderRadius: 22, borderCurve: "continuous", backgroundColor: t.accent, alignItems: "center", justifyContent: "center", boxShadow: t.dark ? "0 6px 18px rgba(0,0,0,0.45)" : "0 6px 16px rgba(0,0,0,0.16)", borderWidth: 0.5, borderColor: "rgba(0,0,0,0.06)" }}>
         <Icon name={icon} size={30} color={t.accentInk} />
       </Press>
     </View>

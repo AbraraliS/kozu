@@ -75,7 +75,7 @@ export default function Home() {
   );
 }
 
-type Btn = { testID: string; icon: IconName; label: string; onPress: () => void; onLongPress?: () => void };
+type Btn = { testID: string; icon: IconName; label: string; onPress: () => void; onLongPress?: () => void; quick?: Quick[] };
 
 /** The floating layer: header buttons (top right), the add button and the tab bar with Ask. */
 function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => void }) {
@@ -85,13 +85,26 @@ function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => 
   const top: Btn[][] = [
     [{ testID: "privacy", icon: hide ? "eyeOff" : "eye", label: hide ? "Show amounts" : "Hide amounts", onPress: togglePrivacy }, settings],
     [{ testID: "new-page", icon: "add", label: "New page", onPress: () => router.push("/page-edit") }, settings],
-    [{ testID: "scan-qr", icon: "qr", label: "Scan a QR code", onPress: () => router.push({ pathname: "/qr", params: { mode: "view" } }) }, settings],
+    [{ testID: "passwords", icon: "lock", label: "Passwords", onPress: () => router.push("/passwords") }, { testID: "scan-qr", icon: "qr", label: "Scan a QR code", onPress: () => router.push({ pathname: "/qr", params: { mode: "view" } }) }, settings],
     [settings],
   ];
   const fab: Btn[] = [
-    { testID: "fab", icon: "add", label: "Add", onPress: () => router.push("/capture"), onLongPress: () => router.push({ pathname: "/capture", params: { voice: "1" } }) },
-    { testID: "khata-fab", icon: "add", label: "Add entry", onPress: () => router.push("/capture") },
-    { testID: "add-card", icon: "card", label: "Add card", onPress: () => router.push("/card-new") },
+    { testID: "fab", icon: "add", label: "Add", onPress: () => router.push("/capture"), quick: [
+      { icon: "mic", label: "Speak it", run: () => router.push({ pathname: "/capture", params: { voice: "1" } }) },
+      { icon: "qr", label: "Pay by QR", run: () => router.push("/qr") },
+      { icon: "count", label: "Count cash", run: () => router.push("/count") },
+      { icon: "edit", label: "Type it in", run: () => router.push({ pathname: "/entry", params: { kind: "expense" } }) },
+    ] },
+    { testID: "khata-fab", icon: "add", label: "Add entry", onPress: () => router.push("/capture"), quick: [
+      { icon: "mic", label: "Speak it", run: () => router.push({ pathname: "/capture", params: { voice: "1" } }) },
+      { icon: "move", label: "Give or take", run: () => router.push({ pathname: "/entry", params: { kind: "transfer" } }) },
+      { icon: "people", label: "New page", run: () => router.push("/page-edit") },
+    ] },
+    { testID: "add-card", icon: "card", label: "Add card", onPress: () => router.push("/card-new"), quick: [
+      { icon: "scan", label: "Scan a card", run: () => router.push("/card-new") },
+      { icon: "lock", label: "Password", run: () => router.push({ pathname: "/card-edit", params: { type: "login" } }) },
+      { icon: "bank", label: "Net banking", run: () => router.push({ pathname: "/card-edit", params: { type: "netbank" } }) },
+    ] },
     { testID: "new-note", icon: "edit", label: "New note", onPress: () => router.push("/note/new") },
   ];
   return (
@@ -139,13 +152,21 @@ function FabFloat({ position, index, btns }: { position: any; index: number; btn
   const scale = o.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] });
   return (
     <RNAnimated.View key={index} pointerEvents="box-none" style={{ position: "absolute", right: Math.max(18, (width - 760) / 2 + 18), bottom: insets.bottom + 10 + TAB_BAR_H + 16, opacity: o, transform: [{ scale }] }}>
-      <Press testID={b.testID} accessibilityRole="button" accessibilityLabel={b.label} scaleTo={0.9}
-        onPress={() => { haptic.light(); b.onPress(); }}
-        onLongPress={b.onLongPress ? () => { haptic.medium(); b.onLongPress!(); } : undefined}
-        delayLongPress={280}
-        style={{ width: 60, height: 60, borderRadius: 20, borderCurve: "continuous", backgroundColor: color, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", boxShadow: t.dark ? "0 6px 16px rgba(0,0,0,0.55)" : "0 6px 16px rgba(0,0,0,0.16)" }}>
-        <Icon name={b.icon} size={28} color="#fff" weight="bold" />
-      </Press>
+      {b.quick ? (
+        <QuickHold testID={b.testID} label={b.label} items={b.quick} size={60} onTap={() => { haptic.light(); b.onPress(); }}>
+          <View style={{ width: 60, height: 60, borderRadius: 20, borderCurve: "continuous", backgroundColor: color, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", boxShadow: t.dark ? "0 6px 16px rgba(0,0,0,0.55)" : "0 6px 16px rgba(0,0,0,0.16)" }}>
+            <Icon name={b.icon} size={28} color="#fff" weight="bold" />
+          </View>
+        </QuickHold>
+      ) : (
+        <Press testID={b.testID} accessibilityRole="button" accessibilityLabel={b.label} scaleTo={0.9}
+          onPress={() => { haptic.light(); b.onPress(); }}
+          onLongPress={b.onLongPress ? () => { haptic.medium(); b.onLongPress!(); } : undefined}
+          delayLongPress={280}
+          style={{ width: 60, height: 60, borderRadius: 20, borderCurve: "continuous", backgroundColor: color, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", boxShadow: t.dark ? "0 6px 16px rgba(0,0,0,0.55)" : "0 6px 16px rgba(0,0,0,0.16)" }}>
+          <Icon name={b.icon} size={28} color="#fff" weight="bold" />
+        </Press>
+      )}
     </RNAnimated.View>
   );
 }
@@ -222,15 +243,104 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
 function AskOrb({ size }: { size: number }) {
   const t = useTheme();
   return (
-    <Press testID="tab-ask" accessibilityLabel="Ask Kosh" accessibilityHint="Hold to ask by voice" scaleTo={0.9}
-      onPress={() => { haptic.tap(); router.push("/ask"); }}
-      onLongPress={() => { haptic.medium(); router.push({ pathname: "/ask", params: { voice: "1" } }); }}
-      delayLongPress={280}
-      style={{ width: size, height: size, borderRadius: size / 2, boxShadow: t.dark ? "0 6px 16px rgba(0,0,0,0.55)" : "0 6px 16px rgba(0,0,0,0.16)" }}>
-      <LinearGradient colors={["#E9C46A", "#B8862B", "#6B4FD8"]} locations={[0, 0.5, 1]} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }}
-        style={{ flex: 1, borderRadius: size / 2, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)" }}>
-        <Icon name="ask" size={26} color="#fff" weight="fill" />
-      </LinearGradient>
-    </Press>
+    <QuickHold testID="tab-ask" label="Kosh AI" size={size} onTap={() => { haptic.tap(); router.push("/ask"); }} items={[
+      { icon: "mic", label: "Talk to Kosh AI", run: () => router.push({ pathname: "/ask", params: { voice: "1" } }) },
+      { icon: "photo", label: "Ask about a photo", run: () => router.push({ pathname: "/ask", params: { photo: "1" } }) },
+      { icon: "add", label: "Speak an entry", run: () => router.push({ pathname: "/capture", params: { voice: "1" } }) },
+      { icon: "lock", label: "Passwords", run: () => router.push("/passwords") },
+    ]}>
+      <View style={{ width: size, height: size, borderRadius: size / 2, boxShadow: t.dark ? "0 6px 16px rgba(0,0,0,0.55)" : "0 6px 16px rgba(0,0,0,0.16)" }}>
+        <LinearGradient colors={["#E9C46A", "#B8862B", "#6B4FD8"]} locations={[0, 0.5, 1]} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }}
+          style={{ flex: 1, borderRadius: size / 2, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)" }}>
+          <Icon name="ask" size={26} color="#fff" weight="fill" />
+        </LinearGradient>
+      </View>
+    </QuickHold>
+  );
+}
+
+type Quick = { icon: IconName; label: string; run: () => void };
+const QROW = 54;
+
+/** Tap to open; hold and slide up to a quick action, lift to run it. Lifting anywhere else closes.
+ *  Only a small stack of pills right above the finger appears: no sheet, no dimmed screen. */
+function QuickHold({ items, onTap, size, label, testID, children }: { items: Quick[]; onTap: () => void; size: number; label: string; testID?: string; children: React.ReactNode }) {
+  const [shown, setShown] = useState(false);
+  const open = useSharedValue(0);
+  const hover = useSharedValue(-1);
+  const active = useSharedValue(0);
+  const press = useSharedValue(1);
+  const show = () => { setShown(true); haptic.medium(); };
+  const tick = () => haptic.tap();
+  const finish = (i: number) => {
+    if (i >= 0 && items[i]) { haptic.light(); items[i].run(); }
+    setTimeout(() => setShown(false), 160);
+  };
+  const tap = Gesture.Tap().maxDuration(260)
+    .onBegin(() => { press.set(withTiming(0.92, { duration: 100 })); })
+    .onEnd((_e, ok) => { if (ok) scheduleOnRN(onTap); })
+    .onFinalize(() => { if (!active.get()) press.set(withTiming(1, { duration: 140 })); });
+  const pan = Gesture.Pan().activateAfterLongPress(260)
+    .onStart(() => {
+      active.set(1);
+      hover.set(-1);
+      press.set(withTiming(0.92, { duration: 100 }));
+      open.set(withSpring(1, { duration: 280, dampingRatio: 0.82 }));
+      scheduleOnRN(show);
+    })
+    .onUpdate((e) => {
+      // Rows stack upward from just above the button; sideways drift up to a row's width still counts.
+      const i = Math.floor((-e.translationY - size * 0.5) / QROW);
+      const n = i >= 0 && i < items.length && e.translationX < 40 && e.translationX > -260 ? i : -1;
+      if (n !== hover.get()) { hover.set(n); if (n >= 0) scheduleOnRN(tick); }
+    })
+    .onFinalize(() => {
+      if (!active.get()) return;
+      const i = hover.get();
+      active.set(0);
+      hover.set(-1);
+      press.set(withTiming(1, { duration: 140 }));
+      open.set(withTiming(0, { duration: 140 }));
+      scheduleOnRN(finish, i);
+    });
+  const g = Gesture.Race(pan, tap);
+  const btn = useAnimatedStyle(() => ({ transform: [{ scale: press.get() }] }));
+  return (
+    <View>
+      {shown ? (
+        <View pointerEvents="none" style={{ position: "absolute", right: 0, bottom: size + 10, width: 220, gap: 6, alignItems: "flex-end" }}>
+          {items.map((it, i) => <QuickRow key={it.label} item={it} i={i} n={items.length} open={open} hover={hover} />).reverse()}
+        </View>
+      ) : null}
+      <GestureDetector gesture={g}>
+        <Animated.View testID={testID} accessible accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Hold and slide up for quick actions"
+          accessibilityActions={items.map((x) => ({ name: x.label, label: x.label }))}
+          onAccessibilityAction={(e) => items.find((x) => x.label === e.nativeEvent.actionName)?.run()}
+          style={btn}>
+          {children}
+        </Animated.View>
+      </GestureDetector>
+    </View>
+  );
+}
+
+function QuickRow({ item, i, n, open, hover }: { item: Quick; i: number; n: number; open: any; hover: any }) {
+  const t = useTheme();
+  const st = useAnimatedStyle(() => {
+    // Nearest row first, the rest follow a few ms behind; the row under the finger grows a little.
+    const o = Math.max(0, Math.min(1, open.get() * (1 + (n - i) * 0.12) - i * 0.08));
+    const on = hover.get() === i;
+    return {
+      opacity: o,
+      transform: [{ translateY: (1 - o) * 14 }, { scale: (0.94 + o * 0.06) * (on ? 1.04 : 1) }],
+      backgroundColor: on ? t.accent : t.surface,
+    };
+  });
+  const txt = useAnimatedStyle(() => ({ color: hover.get() === i ? t.accentInk : t.label }));
+  return (
+    <Animated.View style={[{ height: QROW - 6, paddingHorizontal: 16, borderRadius: (QROW - 6) / 2, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 0.5, borderColor: t.sep, boxShadow: t.dark ? "0 6px 18px rgba(0,0,0,0.5)" : "0 6px 18px rgba(0,0,0,0.14)" }, st]}>
+      <Icon name={item.icon} size={20} color={t.accent} />
+      <Animated.Text style={[{ fontFamily: font.semibold, fontSize: 16 }, txt]}>{item.label}</Animated.Text>
+    </Animated.View>
   );
 }

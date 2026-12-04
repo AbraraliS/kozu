@@ -73,6 +73,8 @@ export const CARD_TYPES: CardType[] = [
       f("txnPassword", "Transaction password", { secret: true }),
       f("loginPin", "Login PIN / MPIN", { secret: true, numeric: true }),
       f("tpin", "T-PIN (phone banking)", { secret: true, numeric: true }),
+      f("profilePassword", "Profile password", { secret: true }),
+      f("security", "Security questions", { secret: true, multiline: true }),
       f("mobile", "Registered mobile", { numeric: true }),
       f("email", "Registered email"),
       f("url", "Link", { placeholder: "https://" }),

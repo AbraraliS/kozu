@@ -64,3 +64,18 @@ describe.skipIf(!url)("AI share reader (live)", () => {
     expect(out[0]).toMatchObject({ kind: "income", amount: 2750, to: "farhan" });
   }, 600_000);
 });
+
+describe.skipIf(!url)("AI note tools (live)", () => {
+  it("turns a messy note into a table", async () => {
+    const { chat } = await import("../src/lib/ai");
+    const { NOTE_SYSTEM, NOTE_TOOLS, toolPrompt, mdToBlocks, parseTable } = await import("../src/lib/noteai");
+    const ask = NOTE_TOOLS.find((x) => x.id === "table")!.ask;
+    const note = "trip costs - petrol 1200 by Ravi, hotel 3400 paid by me, food 950 Imran paid, tolls 310 by me";
+    const out = await chat({ url: url!, token, model: process.env.KOSH_AI_MODEL || "gemma4:e4b" }, [{ role: "system", content: NOTE_SYSTEM }, { role: "user", content: toolPrompt(ask, note) }]);
+    const tb = mdToBlocks(out).find((b) => b.k === "tb");
+    expect(tb, out).toBeTruthy();
+    const rows = parseTable(tb!.text);
+    expect(rows.length).toBeGreaterThanOrEqual(5);
+    expect(JSON.stringify(rows)).toMatch(/3400/);
+  }, 240000);
+});

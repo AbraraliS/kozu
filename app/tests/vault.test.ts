@@ -42,6 +42,34 @@ describe("vault", () => {
     await useVault.getState().init();
   });
 
+  it("deletes go to the recycle bin, restore and undo bring them back, erase wipes all", async () => {
+    await useVault.getState().createVault("my long password");
+    const v = () => useVault.getState();
+    const card = await v().put("card", { cardType: "login", site: "Mail", password: "x1" });
+    await v().remove("card", card.id);
+    expect(v().data.card[card.id]).toBeUndefined();
+    const [b] = Object.values(v().data.bin) as any[];
+    expect(b).toMatchObject({ of: "card", rec: { site: "Mail" } });
+    await v().restore(b.id);
+    expect(v().data.card[card.id]).toMatchObject({ site: "Mail" });
+    expect(Object.keys(v().data.bin)).toHaveLength(0);
+    // Undo by putting the copy back also clears the bin copy
+    await v().remove("card", card.id);
+    await v().put("card", card);
+    expect(Object.keys(v().data.bin)).toHaveLength(0);
+    // forever skips the bin; emptying removes what is there
+    await v().remove("card", card.id, { forever: true });
+    expect(Object.keys(v().data.bin)).toHaveLength(0);
+    const n = await v().put("note", { title: "t", blocks: [] });
+    await v().remove("note", n.id);
+    expect(await v().emptyBin()).toBe(1);
+    expect(Object.keys(v().data.bin)).toHaveLength(0);
+    await v().eraseEverything();
+    expect(v().status).toBe("new");
+    expect(await getStore().all()).toHaveLength(0);
+    expect(await keyInfo()).toBeNull();
+  });
+
   it("create, seed, lock, unlock, nothing readable at rest", async () => {
     const v = useVault.getState();
     expect(v.status).toBe("new");

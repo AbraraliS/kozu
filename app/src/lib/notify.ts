@@ -1,5 +1,6 @@
 // Local reminders only (nothing goes through a server): the nightly "close the book" nudge and
 // card / ID expiry. Texts never contain numbers from the wallet.
+import { away } from "./vault";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { expiries, typeOf } from "./cards";
@@ -14,7 +15,7 @@ let lastKey = "";
 export async function notifyAllowed(ask = false) {
   const cur = await Notifications.getPermissionsAsync();
   if (cur.granted || !ask) return cur.granted;
-  return (await Notifications.requestPermissionsAsync()).granted;
+  return (await away(() => Notifications.requestPermissionsAsync())).granted;
 }
 
 /** Re-plan every reminder. Cheap; skipped when nothing relevant changed. */

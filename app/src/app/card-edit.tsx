@@ -7,6 +7,8 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { STYLES, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES, EXTRA_PRESETS, type Extra } from "../lib/cards";
 import { makePassword } from "../lib/crypto";
+import { groupKey, groupLabel, groupOf, strength, withHistory } from "../lib/bin";
+import { useCards } from "../lib/hooks";
 import { jpegBase64, readQr, scanDocuments } from "../lib/capture";
 import { useBalances, type Card } from "../lib/hooks";
 import { amountLabel, fromBalance, linkKind, linkPlan } from "../lib/link";
@@ -24,10 +26,10 @@ export default function CardEdit() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, type: newType } = useLocalSearchParams<{ id?: string; type?: string }>();
   const existing = useVault((s) => (id ? (s.data.card[id] as Card) : null));
   const draft = useCardDraft((s) => s.d);
-  const [c, setC] = useState<Partial<Card>>(() => existing || { cardType: draft?.cardType || "other", ...(draft?.fields || {}), barcode: draft?.barcode });
+  const [c, setC] = useState<Partial<Card>>(() => existing || { cardType: draft?.cardType || newType || "other", ...(draft?.fields || {}), barcode: draft?.barcode });
   const [newPhotos, setNewPhotos] = useState<string[]>(draft && !existing ? draft.photos : []);
   const [oldPhotos, setOldPhotos] = useState<{ id: string; uri: string }[]>([]);
   const found = new Set(existing ? [] : draft?.found || []);
@@ -72,7 +74,8 @@ export default function CardEdit() {
       accountId = acc.id;
       if (plan.fix) await useVault.getState().put("txn", plan.fix as any);
     }
-    await useVault.getState().put("card", { ...c, accountId, photos, usedAt: Date.now() } as any);
+    // Changed passwords and PINs keep their old values (shown under Password history on the card page).
+    await useVault.getState().put("card", withHistory(existing as any, { ...c, accountId, photos, usedAt: Date.now() }, ty.fields) as any);
     useCardDraft.getState().set(null);
     haptic.success();
     toast(existing ? "Saved" : "Added to wallet");
@@ -136,6 +139,7 @@ export default function CardEdit() {
                 multiline={f.multiline}
               />
             )}
+            {/^(password|txnPassword)$/.test(f.key) && (c as any)[f.key] ? <Strength pw={String((c as any)[f.key])} /> : null}
             {/^(password|txnPassword)$/.test(f.key) ? (
               <Press testID={`gen-${f.key}`} onPress={() => { haptic.light(); set(f.key, makePassword(18)); toast("Strong password made. Save to keep it."); }} scaleTo={0.95}
                 style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: t.accentSoft, marginTop: -4, marginBottom: 12 }}>
@@ -147,6 +151,7 @@ export default function CardEdit() {
             {f.key === "number" && c.cardType === "payment" && network(c.number) ? <T v="footnote" c="label2" style={{ marginTop: -6, marginBottom: 10, marginLeft: 4 }}>{network(c.number)}</T> : null}
           </View>
         ))}
+        <GroupPick value={(c as any).group || ""} guess={groupLabel(groupKey(c as any), [])} onChange={(g) => set("group", g)} />
         <Extras value={((c as any).extra || []) as Extra[]} onChange={(x) => set("extra", x)} />
         {lk ? (
           <View style={{ marginTop: space.s, marginBottom: space.l, borderRadius: radius.l, backgroundColor: t.surface, padding: space.l, gap: space.m }}>
@@ -245,6 +250,38 @@ function Extras({ value, onChange }: { value: Extra[]; onChange: (x: Extra[]) =>
         ))}
         <Chip label="Custom" icon="edit" onPress={() => { haptic.tap(); onChange([...value, { label: `Detail ${value.length + 1}`, value: "" }]); }} />
       </View>
+    </View>
+  );
+}
+
+/** A four-step strength bar under a password. */
+function Strength({ pw }: { pw: string }) {
+  const t = useTheme();
+  const s = strength(pw);
+  const color = [t.red, t.red, t.orange, t.green, t.green][s];
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: -6, marginBottom: 8, marginLeft: 4 }}>
+      {[1, 2, 3, 4].map((i) => <View key={i} style={{ width: 28, height: 4, borderRadius: 2, backgroundColor: i <= s ? color : t.fill }} />)}
+      <T v="caption" style={{ color }}>{["Very weak", "Weak", "Okay", "Strong", "Very strong"][s]}</T>
+    </View>
+  );
+}
+
+/** Group: keeps one bank's or one site's items together (SBI card, SBI account, SBI net banking...). */
+function GroupPick({ value, guess, onChange }: { value: string; guess: string; onChange: (g: string) => void }) {
+  const cards = useCards();
+  const [typing, setTyping] = useState(false);
+  const names = [...new Set(cards.map((c) => groupLabel(groupOf(c as any), cards as any)).filter((g) => g !== "Other"))].sort();
+  const current = value || "";
+  return (
+    <View style={{ marginTop: space.s, marginBottom: space.m }}>
+      <T v="headline" style={{ marginLeft: 4, marginBottom: 4 }}>Group</T>
+      <T v="footnote" c="label2" style={{ marginLeft: 4, marginBottom: 8 }}>{current ? `In ${current}` : guess !== "Other" ? `Goes with ${guess} unless you pick another` : "Keeps things of one bank or site together"}</T>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
+        {names.map((g) => <Chip key={g} label={g} active={current.toLowerCase() === g.toLowerCase()} onPress={() => onChange(current.toLowerCase() === g.toLowerCase() ? "" : g)} />)}
+        <Chip testID="group-new" icon="add" label="New group" active={typing} onPress={() => setTyping((x) => !x)} />
+      </ScrollView>
+      {typing ? <Field testID="group-name" label="Group name" placeholder="SBI, Office, Family..." value={current} onChangeText={onChange} autoFocus style={{ marginTop: 10 }} /> : null}
     </View>
   );
 }

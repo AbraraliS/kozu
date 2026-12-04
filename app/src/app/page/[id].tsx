@@ -1,4 +1,5 @@
 // One khata page: balance, settle up, and every entry with the running balance.
+import { away } from "../../lib/vault";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
@@ -54,7 +55,7 @@ export default function Page() {
       : { kind: "transfer", amount: -v, from: cash, to: a.id, note: "Settled", date: today(), time: nowTime(), source: "manual" };
     const rec = await useVault.getState().put("txn", e as any);
     haptic.success();
-    toast("Settled in cash", { action: { label: "Undo", run: () => useVault.getState().remove("txn", rec.id) } });
+    toast("Settled in cash", { action: { label: "Undo", run: () => useVault.getState().remove("txn", rec.id, { forever: true }) } });
   };
 
   return (
@@ -107,7 +108,7 @@ export default function Page() {
                       const html = statementHtml(a, led, period.label, (n) => rupees(n), new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }));
                       const Print = await import("expo-print"); // loaded on use: older builds without it still open the page
                       const { uri } = await Print.printToFileAsync({ html });
-                      await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: `${a.name} ledger`, UTI: "com.adobe.pdf" });
+                      await away(() => Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: `${a.name} ledger`, UTI: "com.adobe.pdf" }));
                     } catch (e: any) { toast(e.message || "Could not make the PDF", { error: true }); }
                   }} />
                 </View>
