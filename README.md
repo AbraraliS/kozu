@@ -79,7 +79,7 @@ tampered file cannot replace the app.
 - Sync is optional and goes to your own Cloudflare Worker (`worker/`), which stores only ciphertext.
 - No ads, no analytics, no accounts. The AI is your own [Ollama](https://ollama.com) server (see `docs/AI-SERVER.md`).
 
-Found a security problem? See [SECURITY.md](SECURITY.md).
+Full details: [Privacy policy](PRIVACY.md). Found a security problem? See [SECURITY.md](SECURITY.md).
 
 ## FAQ
 
@@ -125,6 +125,11 @@ docs/      AI server setup
 ## Contributing
 
 Issues and pull requests are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+
+## No warranty
+
+Kozu is provided **as is, without warranty of any kind**. Keep your password, recovery code and backups
+safe. See the [Terms](TERMS.md) and the [Privacy policy](PRIVACY.md).
 
 ## Licence and name
 

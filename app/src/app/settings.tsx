@@ -27,6 +27,8 @@ import { useUpdate } from "../lib/updateStore";
 import { installUpdate } from "../lib/installer";
 
 const COFFEE = "https://buymeacoffee.com/abraralis";
+const REPO = "https://github.com/AbraraliS/kozu";
+const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
 const VERSION = "1.11.0";
 type Sec = "security" | "ai" | "autofill" | "sync" | "data" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data", updates: "Updates" };
@@ -118,6 +120,15 @@ function Home() {
             onPress={() => Linking.openURL(COFFEE).catch(() => toast("Could not open the link", { error: true }))} />
         </Card>
       </Section>
+
+      <Section title="">
+        <Card pad={false}>
+          <Row tile testID="set-privacy" icon="shield" tint={t.green} title="Privacy" chevron onPress={() => openDoc("PRIVACY.md")} />
+          <Row tile testID="set-terms" icon="info" tint="#8E8E93" title="Terms" chevron onPress={() => openDoc("TERMS.md")} />
+          <Row tile testID="set-source" icon="globe" tint="#121116" title="Source code" sub="Open source, Apache-2.0" chevron last onPress={() => openDoc("")} />
+        </Card>
+      </Section>
+      <T v="footnote" c="label3" style={{ textAlign: "center", marginTop: space.s }}>Kozu {VERSION} · provided as is, without warranty</T>
     </>
   );
 }
