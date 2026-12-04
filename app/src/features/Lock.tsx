@@ -1,5 +1,4 @@
 // First run, unlock, recovery and joining from another phone.
-import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View, type TextInputInstance } from "react-native";
 import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
@@ -9,6 +8,7 @@ import { biometricAvailable, biometricEnabled, biometricKey } from "../lib/biome
 import { joinVault, parseLinkCode } from "../lib/sync";
 import { useVault } from "../lib/vault";
 import { Icon } from "../ui/Icon";
+import { Loader, Logo } from "../ui/Logo";
 import { Button, Field, T, haptic } from "../ui/kit";
 import { font, radius, space, useTheme } from "../ui/theme";
 
@@ -21,7 +21,7 @@ export default function Lock() {
     if (status === "locked") setMode("unlock");
     if (status === "new") setMode("welcome");
   }, [status]);
-  if (status === "loading") return <Shell><View /></Shell>;
+  if (status === "loading") return <View style={{ flex: 1, backgroundColor: "transparent" }}><Loader /></View>;
   return (
     <Shell>
       {mode === "welcome" && <Welcome onCreate={() => setMode("create")} onJoin={() => setMode("join")} />}
@@ -46,12 +46,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 export function Mark({ size = 72 }: { size?: number }) {
-  return (
-    <LinearGradient colors={["#F6DFA0", "#C9972F", "#8A6114"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-      style={{ width: size, height: size, borderRadius: size * 0.28, alignItems: "center", justifyContent: "center", boxShadow: "0 10px 30px rgba(201,151,47,0.35)" }}>
-      <T style={{ fontFamily: font.bold, fontSize: size * 0.5, lineHeight: size * 0.62, color: "#1A1407", letterSpacing: -1 }}>K</T>
-    </LinearGradient>
-  );
+  return <Logo size={size} animate />;
 }
 
 function Welcome({ onCreate, onJoin }: { onCreate: () => void; onJoin: () => void }) {
@@ -188,18 +183,17 @@ function Unlock({ onRecover }: { onRecover: () => void }) {
   };
   return (
     <View style={{ flex: 1, alignItems: "center" }}>
-      <Mark size={64} />
-      <T v="title" style={{ marginTop: 20 }}>Kosh is locked</T>
-      <View style={{ flex: 1, minHeight: 40 }} />
+      <View style={{ flex: 1, minHeight: 160, justifyContent: "center" }}>
+        {busy ? <Logo size={88} loading /> : <Mark size={88} />}
+      </View>
       <View style={{ alignSelf: "stretch" }}>
         <Shake n={bad}>
           <Field testID="unlock-pw" ref={input} placeholder="Master password" secureTextEntry value={pw} onChangeText={setPw} onSubmitEditing={go} autoCapitalize="none" returnKeyType="go" />
         </Shake>
         {bad ? <T testID="wrong" v="footnote" c="red" style={{ marginLeft: 4, marginTop: -4 }}>Wrong password. Try again.</T> : null}
-        {busy ? <Progress p={p} /> : null}
         <Button testID="unlock" title={busy ? "Opening…" : "Unlock"} onPress={go} disabled={!pw || busy} style={{ marginTop: 14 }} />
         {bio ? <Button title="Use fingerprint" kind="secondary" icon="fingerprint" onPress={tryBio} style={{ marginTop: 10 }} /> : null}
-        <Button title="Forgot password? Use recovery key" kind="plain" onPress={onRecover} style={{ marginTop: 6 }} />
+        <Button title="Forgot password?" kind="plain" onPress={onRecover} style={{ marginTop: 6 }} />
       </View>
     </View>
   );

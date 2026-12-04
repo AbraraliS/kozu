@@ -57,9 +57,31 @@ export default function Wallet() {
           ) : null}
         </>
       ) : (
-        <Card>
-          <Empty icon="wallet" title="Your wallet is empty" sub="Scan a bank card, Aadhaar, PAN, licence or any pass. Kosh reads it and fills the details." action="Scan a card" onAction={() => router.push("/card-new")} />
-        </Card>
+        <View>
+          <Press testID="empty-wallet" scaleTo={0.98} onPress={() => router.push("/card-new")} accessibilityLabel="Scan a card"
+            style={{ alignSelf: "center", width: cw * 0.72, height: (cw * 0.72) / CARD_RATIO + 28, marginTop: space.m }}>
+            {[0, 1, 2].map((i) => {
+              const w = cw * 0.72 * (0.88 + i * 0.06);
+              const front = i === 2;
+              return (
+                <View key={i} style={{ position: "absolute", top: i * 14, alignSelf: "center", width: w, height: w / CARD_RATIO, borderRadius: 16, overflow: "hidden",
+                  backgroundColor: t.surface, borderWidth: front ? 1.5 : 1, borderStyle: front ? "dashed" : "solid", borderColor: front ? t.accent : t.sep,
+                  opacity: front ? 1 : 0.55 + i * 0.2 }}>
+                  {front ? (
+                    <View style={{ flex: 1, backgroundColor: t.accentSoft, padding: 16, justifyContent: "space-between" }}>
+                      <View style={{ width: 36, height: 26, borderRadius: 6, backgroundColor: t.accent, opacity: 0.35 }} />
+                      <View style={{ gap: 7 }}>
+                        <View style={{ width: "62%", height: 10, borderRadius: 5, backgroundColor: t.accent, opacity: 0.25 }} />
+                        <View style={{ width: "38%", height: 10, borderRadius: 5, backgroundColor: t.accent, opacity: 0.18 }} />
+                      </View>
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+          </Press>
+          <Empty title="Your wallet is empty" sub="Scan a bank card, Aadhaar, PAN, licence or any pass. Kosh reads it and fills the details." action="Scan a card" onAction={() => router.push("/card-new")} />
+        </View>
       )}
     </Screen>
   );

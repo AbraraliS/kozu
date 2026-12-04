@@ -8,6 +8,10 @@ import { CATEGORY_ICON, Icon, KIND_ICON } from "../../ui/Icon";
 import { Amount, Card, IconButton, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
 import { Fab, Screen } from "../../ui/Screen";
 import { font, radius, space, useTheme } from "../../ui/theme";
+import { LinearGradient } from "expo-linear-gradient";
+
+/** "Bank" under "Bank" says nothing; "UPI / Wallet" under "UPI" neither. */
+const sameWord = (label: string, name: string) => label.toLowerCase().split(/[^a-z]+/).includes(name.toLowerCase().trim());
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -22,7 +26,8 @@ export default function Khata() {
   return (
     <Screen testID="khata" title="Khata" right={<IconButton icon="add" label="New page" onPress={() => router.push("/page-edit")} />}
       fab={<Fab label="Add entry" onPress={() => router.push("/capture")} />}>
-      <Card>
+      <Card pad={false}>
+        <LinearGradient colors={[t.accentSoft, t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ padding: space.l }}>
         <T v="footnote" c="label2">Mine, after dues and others' money</T>
         <Amount testID="mine" value={tot.mine} v="hero" />
         <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: space.l, rowGap: 14 }}>
@@ -32,6 +37,7 @@ export default function Khata() {
           <Mini label="I owe / hold" value={tot.iOwe} c="red" />
           {tot.dues ? <Mini label="Card & loan dues" value={tot.dues} c="red" /> : null}
         </View>
+        </LinearGradient>
       </Card>
       <View style={{ marginTop: space.l }}>
         <Segmented value={tab} options={[["places", "Places"], ["people", "People"], ["month", "Month"]]} onChange={setTab} />
@@ -39,7 +45,7 @@ export default function Khata() {
       {tab === "places" ? (
         <Card pad={false} style={{ marginTop: space.m }}>
           {places.map((a, i) => (
-            <Row key={a.id} testID={`page-${a.name}`} icon={KIND_ICON[a.kind]} tint={a.color || kindOf(a.kind).tint} title={a.name} sub={[kindOf(a.kind).label, a.holder ? `with ${a.holder}` : ""].filter(Boolean).join(" · ")}
+            <Row key={a.id} testID={`page-${a.name}`} icon={KIND_ICON[a.kind]} tint={a.color || kindOf(a.kind).tint} title={a.name} sub={[sameWord(kindOf(a.kind).label, a.name) ? "" : kindOf(a.kind).label, a.holder ? `with ${a.holder}` : ""].filter(Boolean).join(" · ") || undefined}
               right={<Amount value={bal[a.id] || 0} c={(bal[a.id] || 0) < 0 ? "red" : "label"} style={{ fontFamily: font.semibold }} />} last={i === places.length - 1} chevron
               onPress={() => router.push({ pathname: "/page/[id]", params: { id: a.id } })} />
           ))}

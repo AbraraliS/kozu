@@ -2,6 +2,7 @@ import "../lib/polyfills";
 import "../lib/native";
 import { router, Stack } from "expo-router";
 import * as ScreenCapture from "expo-screen-capture";
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useRef } from "react";
@@ -21,6 +22,10 @@ import { ToastHost } from "../ui/toast";
 import { useTheme } from "../ui/theme";
 
 setStore(sqliteStore);
+// The native splash stays until the vault knows whether it is new or locked, then fades into the
+// lock screen, where the mark draws itself.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 250, fade: true });
 
 export default function Root() {
   const t = useTheme();
@@ -30,6 +35,9 @@ export default function Root() {
   useEffect(() => {
     useVault.getState().init();
   }, []);
+  useEffect(() => {
+    if (status !== "loading") SplashScreen.hideAsync().catch(() => {});
+  }, [status]);
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(t.bg).catch(() => {});
   }, [t.bg]);

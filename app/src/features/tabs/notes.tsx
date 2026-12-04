@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { TextInput, View } from "react-native";
 import { useNotes } from "../../lib/hooks";
 import { Icon } from "../../ui/Icon";
-import { Card, Empty, Press, T } from "../../ui/kit";
+import { Empty, Press, T } from "../../ui/kit";
 import { Fab, Screen } from "../../ui/Screen";
 import { font, radius, space, useTheme } from "../../ui/theme";
 
@@ -50,9 +50,20 @@ export default function Notes() {
           </View>
         </>
       ) : (
-        <Card>
-          <Empty icon="notes" title="No notes yet" sub="Lists, plans, things to remember. Kosh can turn a messy note into a checklist." action="New note" onAction={() => router.push("/note/new")} />
-        </Card>
+        <View>
+          <Press testID="empty-notes" scaleTo={0.98} onPress={() => router.push("/note/new")} accessibilityLabel="New note"
+            style={{ alignSelf: "center", width: "62%", marginTop: space.m, borderRadius: radius.l, backgroundColor: t.surface, padding: 16, gap: 10, transform: [{ rotate: "-2deg" }],
+              borderWidth: 1.5, borderStyle: "dashed", borderColor: t.accent }}>
+            <View style={{ width: "55%", height: 12, borderRadius: 6, backgroundColor: t.label, opacity: 0.18 }} />
+            {[0.8, 0.65, 0.72].map((w, i) => (
+              <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Icon name={i === 0 ? "checkCircle" : "circle"} size={14} color={i === 0 ? t.green : t.label3} />
+                <View style={{ width: `${w * 100}%`, height: 9, borderRadius: 5, backgroundColor: t.label3, opacity: 0.35 }} />
+              </View>
+            ))}
+          </Press>
+          <Empty title="No notes yet" sub="Lists, plans, things to remember. Kosh can turn a messy note into a checklist." action="New note" onAction={() => router.push("/note/new")} />
+        </View>
       )}
     </Screen>
   );

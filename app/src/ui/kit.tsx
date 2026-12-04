@@ -228,12 +228,12 @@ export function Amount({ value, v = "callout", c, sign, style, short, testID }: 
 }
 
 // ---------- Misc ----------
-export function Empty({ icon, title, sub, action, onAction }: { icon: IconName; title: string; sub?: string; action?: string; onAction?: () => void }) {
+export function Empty({ icon, title, sub, action, onAction }: { icon?: IconName; title: string; sub?: string; action?: string; onAction?: () => void }) {
   const t = useTheme();
   return (
     <View style={{ alignItems: "center", paddingVertical: 40, paddingHorizontal: 32, gap: 8 }}>
-      <Bubble icon={icon} tint={t.accent} size={56} />
-      <T v="headline" center style={{ marginTop: 8 }}>{title}</T>
+      {icon ? <Bubble icon={icon} tint={t.accent} size={56} /> : null}
+      <T v="headline" center style={{ marginTop: icon ? 8 : 0 }}>{title}</T>
       {sub ? <T v="sub" c="label2" center>{sub}</T> : null}
       {action ? <Button title={action} onPress={onAction} small style={{ marginTop: 12 }} /> : null}
     </View>
