@@ -1,8 +1,8 @@
 {
-  "name": "kosh",
+  "name": "kozu",
   "version": "0.1.0",
   "private": true,
-  "description": "Kosh: private money diary, encrypted wallet and notes for Android (app/) with an encrypted sync server on Cloudflare Workers (worker/).",
+  "description": "Kozu: open-source private money diary, khata book, password manager, card wallet and notes for Android, with an optional encrypted sync server on Cloudflare Workers.",
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
@@ -16,5 +16,10 @@
   },
   "devDependencies": {
     "wrangler": "^4.170.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AbraraliS/kozu"
+  },
+  "homepage": "https://github.com/AbraraliS/kozu"
 }

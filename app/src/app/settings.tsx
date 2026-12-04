@@ -23,11 +23,13 @@ import { Logo } from "../ui/Logo";
 import { toast } from "../ui/toast";
 import { space, useTheme } from "../ui/theme";
 import { useLook } from "../lib/appearance";
+import { useUpdate } from "../lib/updateStore";
+import { installUpdate } from "../lib/installer";
 
 const COFFEE = "https://buymeacoffee.com/abraralis";
-const VERSION = "1.10.0";
-type Sec = "security" | "ai" | "autofill" | "sync" | "data";
-const TITLES: Record<Sec, string> = { security: "Security", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data" };
+const VERSION = "1.11.0";
+type Sec = "security" | "ai" | "autofill" | "sync" | "data" | "updates";
+const TITLES: Record<Sec, string> = { security: "Security", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data", updates: "Updates" };
 
 export default function Settings() {
   const t = useTheme();
@@ -39,7 +41,7 @@ export default function Settings() {
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60 }}>
         <NavHeader title={sec ? TITLES[sec] : "Settings"} />
         <Animated.View entering={FadeIn.duration(180)}>
-          {!sec ? <Home /> : sec === "security" ? <Security /> : sec === "ai" ? <Ai /> : sec === "autofill" ? <AutoFill /> : sec === "sync" ? <Sync /> : <Data />}
+          {!sec ? <Home /> : sec === "security" ? <Security /> : sec === "ai" ? <Ai /> : sec === "autofill" ? <AutoFill /> : sec === "sync" ? <Sync /> : sec === "updates" ? <Updates /> : <Data />}
         </Animated.View>
       </ScrollView>
     </View>
@@ -98,7 +100,8 @@ function Home() {
           <Row tile testID="set-ai" icon="star" tint={t.purple} title="Kozu AI" right={s.aiUrl ? "On" : "Off"} rightColor={s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
           <Row tile testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} chevron onPress={() => open("autofill")} />
           <Row tile testID="set-sync" icon="sync" tint={t.orange} title="Sync" right={sync?.enabled ? "On" : "Off"} rightColor={sync?.enabled ? "green" : "label3"} chevron onPress={() => open("sync")} />
-          <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backup & export" chevron last onPress={() => open("data")} />
+          <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backup & export" chevron onPress={() => open("data")} />
+          <Row tile testID="set-updates" icon="sync" tint={t.green} title="Updates" right={useUpdate((u) => u.rel) ? "New" : `v${VERSION}`} rightColor={useUpdate((u) => u.rel) ? "green" : "label3"} chevron last onPress={() => open("updates")} />
         </Card>
       </Section>
 
@@ -321,5 +324,44 @@ function Erase() {
         )}
       </Card>
     </View>
+  );
+}
+
+/** Updates: check the feeds, download the new signed APK and open Android's installer. */
+function Updates() {
+  const t = useTheme();
+  const { rel, checking, checkedAt, check } = useUpdate();
+  const [p, setP] = useState<number | null>(null);
+  useEffect(() => { check(); }, []);
+  const mb = (n?: number) => (n ? `${(n / 1048576).toFixed(1)} MB` : "");
+  return (
+    <Section title="">
+      <Card>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <Logo size={52} loading={checking || p !== null} />
+          <View style={{ flex: 1 }}>
+            <T v="headline">{rel ? `Kozu ${rel.version} is ready` : checking ? "Checking..." : "Kozu is up to date"}</T>
+            <T v="footnote" c="label2">{rel ? `You have ${VERSION}${rel.size ? ` · ${mb(rel.size)}` : ""}` : `Version ${VERSION}${checkedAt ? ` · checked ${new Date(checkedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}` : ""}`}</T>
+          </View>
+        </View>
+        {rel?.notes ? <T v="footnote" c="label2" style={{ marginTop: space.m }}>{rel.notes.slice(0, 600)}</T> : null}
+        {p !== null ? (
+          <View style={{ marginTop: space.m, height: 6, borderRadius: 3, backgroundColor: t.fill, overflow: "hidden" }}>
+            <View style={{ width: `${Math.round(p * 100)}%`, height: 6, backgroundColor: t.accent }} />
+          </View>
+        ) : null}
+        <View style={{ marginTop: space.m }}>
+          {rel ? (
+            <Button testID="update-install" title={p !== null ? `Downloading ${Math.round(p * 100)}%` : "Update now"} icon="download" disabled={p !== null} onPress={async () => {
+              setP(0);
+              try { await installUpdate(rel, setP); } catch (e: any) { toast(e?.message || "Update failed", { error: true }); } finally { setP(null); }
+            }} />
+          ) : (
+            <Button testID="update-check" title="Check now" kind="secondary" icon="sync" loading={checking} onPress={() => check(true)} />
+          )}
+        </View>
+      </Card>
+      <T v="footnote" c="label3" style={{ marginTop: space.m, marginHorizontal: 4 }}>Updates are signed with the same key as this app; Android refuses anything else. The first time, Android asks you to allow installs from Kozu.</T>
+    </Section>
   );
 }

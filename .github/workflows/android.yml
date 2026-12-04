@@ -109,12 +109,12 @@ jobs:
           SIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
           "$SIGNER" verify --print-certs "$APK" | grep -i "certificate" || true
           "$SIGNER" verify "$APK"
-          cp "$APK" "$GITHUB_WORKSPACE/kosh-$VERSION-${{ github.run_number }}.apk"
+          cp "$APK" "$GITHUB_WORKSPACE/kozu-$VERSION.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kosh-${{ env.VERSION }}-${{ github.run_number }}
-          path: kosh-*.apk
+          name: kozu-${{ env.VERSION }}-${{ github.run_number }}
+          path: kozu-*.apk
           retention-days: 30
 
       - name: GitHub Release
@@ -122,7 +122,7 @@ jobs:
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" kosh-*.apk --title "Kozu $VERSION" --notes "Signed Android build. Installs over earlier versions."
+        run: gh release create "$GITHUB_REF_NAME" kozu-*.apk --title "Kozu $VERSION" --notes "Signed Android build. Installs over earlier versions."
 
   emulator:
     if: github.event_name == 'workflow_dispatch' && inputs.emulator

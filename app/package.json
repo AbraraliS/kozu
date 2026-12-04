@@ -1,5 +1,5 @@
 {
-  "name": "kosh",
+  "name": "kozu",
   "version": "1.10.0",
   "license": "Apache-2.0",
   "main": "expo-router/entry",
@@ -24,6 +24,7 @@
     "expo-image": "~58.0.19",
     "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "~58.0.10",
+    "expo-intent-launcher": "~58.0.3",
     "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.17",
     "expo-local-authentication": "~58.0.3",
@@ -69,5 +70,10 @@
     "prebuild": "expo prebuild -p android --clean",
     "apk": "cd android && gradlew.bat assembleRelease"
   },
-  "private": true
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AbraraliS/kozu"
+  },
+  "homepage": "https://github.com/AbraraliS/kozu"
 }

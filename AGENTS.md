@@ -1,8 +1,10 @@
 # Kozu: agent context
 
 The owner's personal Android app: a money diary (day page + khata pages for places and people), an
-encrypted wallet for cards and IDs, and notes, with free AI on the owner's own server. Planned to go
-open source (Apache-2.0; the name and logo stay the owner's) and later to work with Crizo.
+encrypted wallet for cards and IDs, a password manager, and notes, with free AI on the owner's own server.
+Open source since 2026-12-04 at github.com/AbraraliS/kozu (public; Apache-2.0; the name and logo stay the owner's).
+Never commit real personal data, even in tests. Releases: tag v<version> -> CI attaches kozu-<version>.apk to a
+GitHub Release, which the app's updater (lib/update.ts) reads.
 
 - `app/`: Expo SDK 58 / React Native 0.88 (New Architecture), expo-router (routes in `app/src/app`),
   swipeable home tabs (react-native-tab-view + pager-view, `src/app/index.tsx`, screens in

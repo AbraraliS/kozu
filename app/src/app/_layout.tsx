@@ -1,3 +1,5 @@
+import { useUpdate } from "../lib/updateStore";
+import { cleanUpdates } from "../lib/installer";
 import "../lib/polyfills";
 import "../lib/native";
 import { router, Stack } from "expo-router";
@@ -18,7 +20,7 @@ import { setStore, useVault, awayAllowed } from "../lib/vault";
 import { useCards, useSettings } from "../lib/hooks";
 import Lock from "../features/Lock";
 import RecoverySheet from "../features/RecoverySheet";
-import { ToastHost } from "../ui/toast";
+import { ToastHost, toast } from "../ui/toast";
 import { useTheme } from "../ui/theme";
 import { MenuHost } from "../ui/menu";
 import { loadLook } from "../lib/appearance";
@@ -34,6 +36,14 @@ SplashScreen.setOptions({ duration: 250, fade: true });
 export default function Root() {
   const t = useTheme();
   const status = useVault((s) => s.status);
+  // Once a day after unlock: look for a newer build quietly; offer it with one tap.
+  useEffect(() => {
+    if (status !== "open" || __DEV__) return;
+    cleanUpdates();
+    useUpdate.getState().check().then((rel) => {
+      if (rel) toast(`Kozu ${rel.version} is ready`, { action: { label: "Update", run: () => router.push({ pathname: "/settings", params: { section: "updates" } }) } });
+    }).catch(() => {});
+  }, [status]);
   const recovery = useVault((s) => s.recoveryToShow);
 
   useEffect(() => {

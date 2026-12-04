@@ -1,73 +1,134 @@
-# Kozu
+<p align="center">
+  <img src="app/assets/icon.png" width="112" alt="Kozu logo: a gold coin split in two by a Z">
+</p>
 
-A private money diary, wallet and notebook for Android. Write or say your day the way you would in a
-notebook ("salary 50,000 in bank, petrol 500 cash, Rahul ko 2000 udhar diye"), and Kozu books each
-line into the right khata page: cash, bank, UPI, cards, and the people whose money you hold or who
-owe you. Cards and government IDs sit in a wallet you can scan into. Everything is encrypted on the
-phone; AI is free and runs on your own server.
+<h1 align="center">Kozu</h1>
 
-Kozu (कोश) means treasury.
+<p align="center">
+  <b>Private money diary, khata book, password manager, card wallet and notes for Android. Encrypted on your phone, open source, no ads.</b>
+</p>
 
-## What it does
+<p align="center">
+  <a href="https://github.com/AbraraliS/kozu/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/AbraraliS/kozu?label=download&color=D9A945"></a>
+  <a href="LICENSE"><img alt="Apache-2.0 licence" src="https://img.shields.io/badge/licence-Apache--2.0-121116"></a>
+  <img alt="Android 13+" src="https://img.shields.io/badge/Android-13%2B-3DDC84">
+  <img alt="Built with Expo and React Native" src="https://img.shields.io/badge/Expo%20SDK%2058-React%20Native-000">
+</p>
 
-**Today: the day page**
-- Type or speak (English, Hindi, Gujarati) in plain words. Kozu splits it into entries offline;
-  your own AI server is asked only when a line is unclear. You check and add them with one tap.
-- "In hand" shows how much money you have right now and whose it is (yours, held for others).
-- Opening and closing balance for the day, and a cash count by notes (₹500 × 3 …) that shows the
-  difference from the book and can book it.
+**Kozu** is an open-source Android app that keeps your money, passwords, cards, IDs and notes in one
+encrypted place on your own phone. You write or say your day the way you would in a notebook
+("salary 50,000 in bank, petrol 500 cash, Rahul ko 2000 udhar diye") and Kozu books each line into the
+right khata page: cash, bank, UPI, cards, and the people whose money you hold or who owe you. It works
+offline, understands English, Hindi, Gujarati and Hinglish, and its optional AI ("Kozu AI") runs on a
+server you control.
+
+It is one app in place of several: an expense tracker, a khata (ledger) book, a password manager, a
+card and ID wallet, and a notes app.
+
+## Download
+
+Get the signed APK from **[Releases](https://github.com/AbraraliS/kozu/releases/latest)** and open it on
+your phone (Android 13 or newer). Kozu checks this page once a day and offers new versions inside the
+app (Settings → Updates). Android installs an update only if it carries the same signature, so a
+tampered file cannot replace the app.
+
+## Features
+
+### Money diary and khata book
+- Type or speak your day in plain words. Kozu splits it into entries offline; you check them and add
+  them with one tap. Unclear lines can go to Kozu AI, and always come back for review.
+- A page for every place money sits (cash, bank, UPI, card, loan, investment, gold) and every person or
+  business, each with a running balance, plus "settle in cash" for people.
+- "In hand": how much money you have right now, and whose it is.
+- Day opening and closing balances, and a cash count by notes (₹500 × 3 …) that shows the difference.
 - Bank and UPI SMS are read on the phone and wait in an inbox for one tap. OTPs are skipped.
-- Scan a bill or pick a payment screenshot (GPay, PhonePe, Paytm…): amount, person and date are filled in.
+- Scan a bill or pick a payment screenshot (Google Pay, PhonePe, Paytm): amount, person and date are filled in.
+- Month view: in, out, kept, where it went.
 
-**Khata: places and people**
-- A page for each place money sits (cash, bank, UPI, card, loan, investment, gold) and each person
-  or business. Running balance on every page, "settle in cash" for people.
-- What is mine after dues and others' money, what others owe me, what I owe.
-- The month: in, out, kept, where it went, and how money moved between pages.
+### Password manager
+- Logins, net-banking sets (password, transaction password, login PIN, T-PIN, profile password),
+  secret keys and recovery phrases, in groups you make (for example "SBI").
+- Old values are kept when you change a password, so a mistake can be undone.
+- Strength meter and a checkup for weak, reused and old passwords. Search across everything.
+- Import from Google Password Manager, Chrome, Bitwarden, 1Password and Firefox CSV; export to the
+  Google format. Copied passwords clear from the clipboard after 45 seconds.
 
-**Wallet**
-- A card stack. One "Scan" button reads bank cards (number check, network, expiry), Aadhaar
-  (including the secure QR), PAN, driving licence, passport (MRZ), voter ID, RC, bank accounts.
-- Loyalty cards, tickets, insurance, warranty and anything else, with photos and barcodes shown
-  full-screen for the shop scanner. Expiry list. Copied numbers clear from the clipboard after 45 s.
+### Card and ID wallet
+- One Scan button reads bank cards, Aadhaar (including the secure QR), PAN, driving licence, passport
+  (MRZ), voter ID, RC and bank accounts. Tap a contactless bank card on the phone (NFC) to fill it in.
+- Loyalty cards, tickets, insurance and warranties with photos and barcodes shown full-screen. Expiry list.
 
-**Notes**: checklists, colours, pins, search. AI turns a messy note into a checklist or summary.
+### Notes with AI
+- Checklists, tables, colours, pins and search.
+- Kozu AI can proofread, rewrite (clear, friendly, professional), shorten, expand, format, turn text into
+  a table, points or a to-do list, summarise, title, and translate (English, Hindi, Gujarati).
 
-**Ask**: chat with your own AI about your money and notes. Card and ID numbers never go into a prompt.
+### Also
+- Recycle bin: deleted items wait 30 days and can be restored.
+- Erase everything, behind a typed confirmation.
+- Light and dark themes; hold the round buttons for quick actions.
 
 ## Privacy and security
 
-- Every record is encrypted with AES-256-GCM under a random vault key before it is written to the
-  phone's database. The vault key is wrapped by your password (Argon2id) and by a recovery code.
-- Fingerprint unlock keeps the vault key in the Android Keystore behind biometric authentication.
-- Screenshots and screen recording are blocked; the app locks itself after a minute in the background.
-- Optional sync uses your own Cloudflare Worker (`worker/`), which stores only ciphertext.
-- AI: your own Ollama server (see `docs/AI-SERVER.md`). No paid or third-party AI service.
+- Every record is encrypted with **AES-256-GCM** under a random vault key before it touches the
+  phone's database. The vault key is wrapped by your password (**Argon2id**) and by a recovery code.
+- Leaving the app locks it at once and wipes the key from memory. Fingerprint unlock keeps the key in
+  the Android Keystore behind biometric authentication, so opening the app again is instant.
+- Screenshots and screen recording are blocked.
+- Passwords, card numbers and ID numbers are never sent to the AI.
+- Sync is optional and goes to your own Cloudflare Worker (`worker/`), which stores only ciphertext.
+- No ads, no analytics, no accounts. The AI is your own [Ollama](https://ollama.com) server (see `docs/AI-SERVER.md`).
 
-## Layout
+Found a security problem? See [SECURITY.md](SECURITY.md).
 
-```
-app/       the Android app (Expo SDK 58, React Native, TypeScript)
-worker/    the sync server (Hono on Cloudflare Workers + D1), stores only ciphertext; deploy your own with `npm run deploy`
-docs/      AI server setup
-```
+## FAQ
 
-## Run it
+**Is Kozu free?** Yes. It is open source under the Apache License 2.0, with no ads and no subscription.
+
+**Does Kozu work offline?** Yes. Entries, the diary parser, scanning and the vault all work without
+internet. Only Kozu AI and optional sync need a connection.
+
+**Can Kozu replace Google Password Manager or Bitwarden?** It stores logins, net-banking details,
+secret keys and recovery phrases with history, a checkup and CSV import from both. It does not fill
+passwords into other apps yet.
+
+**Where is my data stored?** On your phone, encrypted. Nothing leaves it unless you turn on sync to your
+own server, which receives only encrypted records.
+
+**What if I forget my password?** Use the recovery code shown when you set Kozu up. Without the
+password or the recovery code nobody, including the developer, can open the vault.
+
+**Which languages does it understand?** English, Hindi, Gujarati and mixed Hinglish, typed or spoken.
+
+**Is there an iPhone version?** Not yet. Kozu is Android only.
+
+## Build from source
 
 ```bash
 cd app
 npm install
-npm test                 # unit tests: diary parser, money maths, scanners, SMS, crypto
+npm test                 # unit tests: diary parser, money maths, scanners, SMS, crypto, passwords
 npx tsc --noEmit         # typecheck
 npx expo prebuild -p android
-cd android && ./gradlew assembleRelease   # APK in android/app/build/outputs/apk/release
+cd android && ./gradlew assembleRelease
 ```
 
-End-to-end tests drive the real app on an emulator with [Maestro](https://maestro.mobile.dev):
-`maestro test app/.maestro` (setup, diary to entries, khata and settle, cash count, wallet, notes, lock).
+Release APKs are built and signed by GitHub Actions (`.github/workflows/android.yml`). End-to-end tests
+drive the app on an emulator with [Maestro](https://maestro.mobile.dev): `maestro test app/.maestro`.
 
-## Licence
+```
+app/       the Android app (Expo SDK 58, React Native 0.88, TypeScript)
+worker/    the optional sync server (Hono on Cloudflare Workers + D1), stores only ciphertext
+docs/      AI server setup
+```
 
-Apache License 2.0. See `LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSES.md`.
+## Contributing
 
+Issues and pull requests are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+
+## Licence and name
+
+Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
 The name "Kozu" and its logo are not covered by the licence: forks must use their own name and icon.
+
+Made by AbrarAli S. The name comes from *kosh* (कोश), treasury.
