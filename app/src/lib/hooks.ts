@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { Account, BALANCE_FIX, Txn, balances, byTime, CashCount } from "./money";
 import type { Proposal } from "./parse";
 import { useVault, SETTINGS_ID, Rec } from "./vault";
-import { DEFAULT_MODEL, type AiConfig } from "./ai";
+import { DEFAULT_MODEL, healed, type AiConfig } from "./ai";
 
 /** Lock after 5 minutes away unless the owner picks another time. */
 export const DEFAULT_LOCK_MIN = 5;
@@ -101,6 +101,11 @@ export function useSettings(): Settings {
 export const saveSettings = (patch: Partial<Settings>) => {
   const cur = useVault.getState().data.settings[SETTINGS_ID] || { id: SETTINGS_ID };
   return useVault.getState().put("settings", { ...cur, ...patch, id: SETTINGS_ID });
+};
+// A retired model replaced during a chat is saved, so the next question goes straight to the new one.
+healed.save = (model, forPhotos) => {
+  const s = useVault.getState().data.settings[SETTINGS_ID] || {};
+  saveSettings(forPhotos ? { aiVisionModel: model } : { aiModel: model, aiModels: { ...((s as any).aiModels || {}), [(s as any).aiProvider]: model } });
 };
 export function aiConfig(s: Settings): AiConfig | null {
   const provider = s.aiProvider || (s.aiUrl ? "ollama" : undefined);

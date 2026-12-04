@@ -6,7 +6,7 @@ import type { Account, Txn } from "./money";
 import type { Proposal } from "./parse";
 import { today, nowTime } from "./money";
 import { DIARY_RULES, toProposals } from "./aiplan";
-import { buildRequest, errorText, isPrivate, modelsRequest, streamPiece, wireOf, type AiConfig, type ChatOpts, type Msg } from "./aiproviders";
+import { bestModel, buildRequest, errorText, isPrivate, modelGone, modelsRequest, pickVision, streamPiece, wireOf, type AiConfig, type ChatOpts, type Msg } from "./aiproviders";
 
 export type { AiConfig, Msg } from "./aiproviders";
 export const DEFAULT_MODEL = "gemma4:e2b";
@@ -21,11 +21,29 @@ export async function testAi(cfg: AiConfig) {
 }
 
 /** Streamed chat on any provider. Calls onToken with each piece; returns the full reply. */
-export async function chat(cfg: AiConfig, messages: Msg[], opts: ChatOpts & { onToken?: (t: string) => void; signal?: AbortSignal } = {}) {
+/** Saves a model Kozu switched to by itself (set by hooks.ts, which owns the settings). */
+export const healed = { save: (_model: string, _forPhotos: boolean) => {} };
+
+/** Streamed chat on any provider. Calls onToken with each piece; returns the full reply. When the provider has
+ *  retired the saved model, Kozu moves to the best one it still offers, saves that, and asks again once. */
+export async function chat(cfg: AiConfig, messages: Msg[], opts: ChatOpts & { onToken?: (t: string) => void; signal?: AbortSignal } = {}, retried = false): Promise<string> {
   const req = buildRequest(cfg, messages, opts);
   const wire = wireOf(cfg);
   const res = await expoFetch(req.url, { method: "POST", headers: req.headers, signal: opts.signal, body: JSON.stringify(req.body) });
-  if (!res.ok || !res.body) throw new Error(errorText(res.status, await res.text().catch(() => "")));
+  if (!res.ok || !res.body) {
+    const body = await res.text().catch(() => "");
+    if (!retried && cfg.provider && cfg.provider !== "ollama" && cfg.provider !== "custom" && modelGone(res.status, body)) {
+      const photos = messages.some((m) => m.images?.length) && !!cfg.visionModel;
+      const live = await testAi(cfg).then((r) => r.models).catch(() => [] as string[]);
+      const next = photos ? pickVision(cfg.provider, live) : bestModel(cfg.provider, live);
+      const used = photos ? cfg.visionModel : cfg.model;
+      if (next && next !== used) {
+        healed.save(next, photos);
+        return chat(photos ? { ...cfg, visionModel: next } : { ...cfg, model: next }, messages, opts, true);
+      }
+    }
+    throw new Error(errorText(res.status, body));
+  }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let buf = "";

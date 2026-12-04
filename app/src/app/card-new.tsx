@@ -1,4 +1,5 @@
 // Add to wallet: one big "Scan" that works out what the card is and fills it in, or pick a type.
+import { SheetScroll } from "../ui/SheetScroll";
 import { fromChipLabel } from "../lib/scan";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
@@ -94,7 +95,7 @@ export default function CardNew() {
     router.replace("/card-scan");
   };
   return (
-    <ScrollView showsVerticalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 40 }}>
+    <SheetScroll contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 40 }}>
       <Press testID="scan-any" onPress={scan} disabled={busy} style={{ borderRadius: radius.xl, backgroundColor: t.accent, padding: 22, flexDirection: "row", alignItems: "center", gap: 16 }}>
         <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.12)", alignItems: "center", justifyContent: "center" }}>
           <Icon name="scan" size={30} color={t.accentInk} />
@@ -127,6 +128,6 @@ export default function CardNew() {
           </Press>
         ))}
       </View>
-    </ScrollView>
+    </SheetScroll>
   );
 }

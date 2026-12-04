@@ -1,7 +1,7 @@
 // Review what Kozu understood before it goes in the book. Tap an entry to fix it; one button adds all.
+import { SheetScroll } from "../ui/SheetScroll";
 import { Logo } from "../ui/Logo";
 import { markSmsDone } from "../lib/capture";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, TextInput, View, Pressable } from "react-native";
@@ -66,7 +66,7 @@ export default function Review() {
 
   return (
     <View style={{ flex: 1 }}>
-      <KeyboardAwareScrollView nestedScrollEnabled bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
+      <SheetScroll showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
         <T v="title">{list.length ? (list.length === 1 ? "1 change" : `${list.length} changes`) : draft.refining ? "Reading your story" : "Nothing to book"}</T>
         {draft.text ? <T v="sub" c="label2" style={{ marginTop: 4 }} lines={3}>“{draft.text}”</T> : null}
         {draft.refining ? (
@@ -103,7 +103,7 @@ export default function Review() {
         ) : null}
         <Button title="Add another" kind="secondary" icon="add" small style={{ alignSelf: "flex-start", marginTop: space.l }}
           onPress={() => { setList((l) => [...l, { kind: "expense", amount: 0, from: accounts.find((a) => a.kind === "cash")?.id, category: "Other", note: "", date: list[0]?.date || useDraft.getState().day, confidence: "high", text: "" }]); setOpen(list.length); }} />
-      </KeyboardAwareScrollView>
+      </SheetScroll>
       <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.l, paddingBottom: insets.bottom + space.l, backgroundColor: t.bg }}>
         <Button testID="review-save" title={ready.length ? (ready.length === 1 ? "Save to book" : `Save ${ready.length} to book`) : "Save diary"} loading={busy}
           disabled={!ready.length && !draft.words.length} onPress={save} />

@@ -1,7 +1,7 @@
 // Draws an AI reply from lib/md: headings, lists and task lists, code blocks and tables (each with its own Copy
 // button, like other AI chat apps), quotes, links and bold/italic/strikethrough/code inline.
 import * as Clipboard from "expo-clipboard";
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { parseMd, tableText, type Inline } from "../lib/md";
 import { away } from "../lib/vault";
@@ -31,7 +31,8 @@ export function CopyChip({ text, label = "Copy", testID }: { text: string; label
   );
 }
 
-export function Markdown({ text, color }: { text: string; color?: string }) {
+// Memoized: an old reply is not parsed and laid out again when the chat re-renders.
+export const Markdown = memo(function Markdown({ text, color }: { text: string; color?: string }) {
   const t = useTheme();
   const ink = color || t.label;
   const open = (href: string) => away(() => Linking.openURL(href)).catch(() => toast("Could not open the link", { error: true }));
@@ -106,4 +107,4 @@ export function Markdown({ text, color }: { text: string; color?: string }) {
       })}
     </View>
   );
-}
+});

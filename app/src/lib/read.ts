@@ -14,12 +14,14 @@ export function recentTxns(day: string, days = 14) {
   return (Object.values(useVault.getState().data.txn) as unknown as Txn[]).filter((t) => t.date >= from && t.date <= day);
 }
 
-export async function readWords(text: string, accounts: Account[], day: string, settings: Settings, onAiError?: (e: Error) => void) {
+/** `useAi`: true asks Kozu AI even for a short line, false never does, undefined lets Kozu decide (long or unclear). */
+export async function readWords(text: string, accounts: Account[], day: string, settings: Settings, onAiError?: (e: Error) => void, useAi?: boolean) {
   const recent = recentTxns(day);
   const r = parseDiary(text, accounts, day, recent);
   const ai = aiConfig(settings);
   const missed = r.words.some((w) => /\d/.test(w)); // a number the reader could not place
-  if (!ai || !(isStory(text) || r.unsure.length || missed || (!r.entries.length && /\d/.test(text)))) return r;
+  const wanted = useAi ?? (isStory(text) || r.unsure.length > 0 || missed || (!r.entries.length && /\d/.test(text)));
+  if (!ai || !wanted) return r;
   let failed = "";
   const asked = parseDiaryAi(ai, text, accounts, day, recent)
     .then((entries) => (entries.length ? entries : null))

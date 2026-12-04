@@ -14,7 +14,7 @@ import { DatePicker } from "../../ui/DatePicker";
 import { Logo } from "../../ui/Logo";
 import { aiConfig, saveProposals, saveSettings, useBalances, useDiary, usePending, useRecurring, useSettings } from "../../lib/hooks";
 import { describe, dueRecurring } from "../../lib/recurring";
-import { useVault } from "../../lib/vault";
+import { flushWriting, loadWriting, noteWriting, saveWriting, useVault } from "../../lib/vault";
 import { Button } from "../../ui/kit";
 import { addDays, dayPage, flowOf, isLiquid, today, totals } from "../../lib/money";
 import { readWords, recentTxns } from "../../lib/read";
@@ -202,18 +202,28 @@ function Composer({ day }: { day: string }) {
   // Live reading while typing (on the phone, instant): what Kozu understood, before you send it.
   const [quiet, setQuiet] = useState("");
   const has = !!text.trim();
+  // Unsent writing survives a sudden close: noted on every change, stored encrypted shortly after (and on lock).
+  useEffect(() => { loadWriting().then((v) => v && setText((cur) => cur || v)); }, []);
+  useEffect(() => { noteWriting(text); const h = setTimeout(flushWriting, 400); return () => clearTimeout(h); }, [text]);
+  // Kozu AI or the quick reader: Kozu suggests (long or unclear -> AI), a tap on the chip decides.
+  const [aiPick, setAiPick] = useState<boolean | null>(null);
+  const hasAi = !!aiConfig(settings);
   useEffect(() => { useTabs.getState().setWriting(has); return () => useTabs.getState().setWriting(false); }, [has]);
   useEffect(() => { const h = setTimeout(() => setQuiet(text), 220); return () => clearTimeout(h); }, [text]);
   const live = useMemo(() => (quiet.trim().length > 2 ? parseDiary(quiet, accounts, day, recentTxns(day)) : null), [quiet, accounts, day]);
+  const autoAi = !!live && (live.story || live.unsure.length > 0 || (!live.entries.length && /\d/.test(quiet)));
+  const useAi = aiPick ?? autoAi;
   const nameOf = (id?: string) => (id?.startsWith("new:") ? id.slice(4) : accounts.find((a) => a.id === id)?.name || "");
   const send = async () => {
     const s = text.trim();
     if (!s) return;
     setBusy(true);
     try {
-      const r = await readWords(s, accounts, day, settings, (e) => toast(`Kozu AI not reached: ${e.message}. Using the quick reader.`, { error: true }));
+      const r = await readWords(s, accounts, day, settings, (e) => toast(`Kozu AI not reached: ${e.message}. Using the quick reader.`, { error: true }), hasAi ? useAi : false);
       useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, proposals: r.entries, words: r.words, text: s, source: "diary", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
       setText("");
+      setAiPick(null);
+      saveWriting("");
       input.current?.blur();
       router.push("/review");
     } finally {
@@ -240,12 +250,22 @@ function Composer({ day }: { day: string }) {
           <IconButton testID="composer-mic" icon="mic" label="Speak" bg={t.accentSoft} tint={t.accent} size={44} onPress={() => router.push({ pathname: "/capture", params: { voice: "1" } })} />
         )}
       </View>
-      {live?.story ? (
+      {has && hasAi ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 8, paddingRight: 8 }}>
+          <Press testID="composer-ai" onPress={() => { haptic.tap(); setAiPick(!useAi); }} scaleTo={0.95} accessibilityRole="switch" accessibilityState={{ checked: useAi }} accessibilityLabel="Read with Kozu AI"
+            hitSlop={6} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: useAi ? t.accent : t.fill }}>
+            <Icon name="ask" size={15} color={useAi ? t.accentInk : t.label2} />
+            <T v="footnote" style={{ fontFamily: font.semibold, color: useAi ? t.accentInk : t.label2 }}>Kozu AI</T>
+          </Press>
+          <T v="footnote" c="label3" style={{ flex: 1 }} lines={1}>{useAi ? (live?.story ? "Reads the whole story, in order" : "Reads it with Kozu AI") : "Quick reader, on the phone"}</T>
+        </View>
+      ) : null}
+      {live?.story && !hasAi ? (
         <Animated.View entering={FadeIn.duration(140)} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 10, paddingRight: 8 }}>
           <Icon name="ask" size={15} color={t.accent} />
-          <T v="footnote" c="label2" style={{ flex: 1 }}>{aiConfig(settings) ? "A long story: Kozu AI will read it all, in order." : "A long story: connect Kozu AI to read it right. You can still check each entry."}</T>
+          <T v="footnote" c="label2" style={{ flex: 1 }}>A long story: connect Kozu AI to read it right. You can still check each entry.</T>
         </Animated.View>
-      ) : live && (live.entries.length || live.unsure.length) ? (
+      ) : live?.story ? null : live && (live.entries.length || live.unsure.length) ? (
         <Animated.View entering={FadeIn.duration(140)} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingBottom: 8, paddingRight: 8 }}>
           {live.entries.slice(0, 6).map((e, i) => {
             const inn = e.kind === "income" || (e.kind === "transfer" && nameOf(e.from) && accounts.find((a) => a.id === e.from && (a.kind === "person" || a.kind === "business")));
@@ -257,7 +277,7 @@ function Composer({ day }: { day: string }) {
               </View>
             );
           })}
-          {live.unsure.length ? <T v="footnote" c="orange" style={{ alignSelf: "center" }}>{live.unsure.length} unclear{aiConfig(settings) ? ": Kozu AI will read it" : ""}</T> : null}
+          {live.unsure.length ? <T v="footnote" c="orange" style={{ alignSelf: "center" }}>{live.unsure.length} unclear{hasAi && useAi ? ": Kozu AI will read it" : ""}</T> : null}
         </Animated.View>
       ) : null}
       {busy ? <Animated.View entering={FadeIn.duration(120)} style={{ position: "absolute", inset: 0, borderRadius: radius.l, backgroundColor: t.surface + "E6", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10 }}><Logo size={30} loading shadow={false} /><T v="sub" c="label2">Reading</T></Animated.View> : null}

@@ -25,8 +25,8 @@ export type Provider = {
 };
 
 export const PROVIDERS: Provider[] = [
-  { id: "groq", name: "Groq", wire: "openai", url: "https://api.groq.com/openai/v1", models: ["llama-3.3-70b-versatile", "meta-llama/llama-4-scout-17b-16e-instruct", "llama-3.1-8b-instant"], vision: "meta-llama/llama-4-scout-17b-16e-instruct", keyHint: "gsk_…", keyUrl: "https://console.groq.com/keys", note: "Very fast, free tier. Does not train on your data." },
-  { id: "gemini", name: "Google Gemini", wire: "gemini", url: "https://generativelanguage.googleapis.com/v1beta", models: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"], vision: "gemini-2.5-flash", keyHint: "AQ.… or AIza…", keyUrl: "https://aistudio.google.com/apikey", note: "Fast, reads photos. Free tier may be used to train Google models." },
+  { id: "groq", name: "Groq", wire: "openai", url: "https://api.groq.com/openai/v1", models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"], keyHint: "gsk_…", keyUrl: "https://console.groq.com/keys", note: "Very fast, free tier. Does not train on your data." },
+  { id: "gemini", name: "Google Gemini", wire: "gemini", url: "https://generativelanguage.googleapis.com/v1beta", models: ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"], vision: "gemini-flash-latest", keyHint: "AQ.… or AIza…", keyUrl: "https://aistudio.google.com/apikey", note: "Fast, reads photos. Free tier may be used to train Google models." },
   { id: "openai", name: "OpenAI (ChatGPT)", wire: "openai", url: "https://api.openai.com/v1", models: ["gpt-5-mini", "gpt-4.1-mini", "gpt-4o-mini"], vision: "gpt-4.1-mini", keyHint: "sk-…", keyUrl: "https://platform.openai.com/api-keys", note: "Paid per use." },
   { id: "anthropic", name: "Anthropic (Claude)", wire: "anthropic", url: "https://api.anthropic.com/v1", models: ["claude-haiku-5-5", "claude-sonnet-5-5"], vision: "claude-haiku-5-5", keyHint: "sk-ant-…", keyUrl: "https://console.anthropic.com/settings/keys", note: "Paid per use." },
   { id: "openrouter", name: "OpenRouter", wire: "openai", url: "https://openrouter.ai/api/v1", models: ["openrouter/auto"], keyHint: "sk-or-…", keyUrl: "https://openrouter.ai/keys", note: "Many models, some free." },
@@ -46,16 +46,16 @@ export type ModelKind = "fast" | "smart" | "photos";
 export type ModelTip = { id: string; label: string; kind: ModelKind; tier: "free" | "paid" | "own"; note: string };
 /** Suggested models per provider, best first. The live list still comes from the provider after the key is checked. */
 export const MODEL_TIPS: Record<ProviderId, ModelTip[]> = {
+  // Providers retire models often (Groq's Llama, Gemini 2.5 in Dec 2026): these are only shown before the key is
+  // checked. After that the list comes from the provider itself (rankModels), so a retired name never shows.
   groq: [
-    { id: "llama-3.3-70b-versatile", label: "Llama 3.3 70B", kind: "smart", tier: "free", note: "Best all-round on the free tier" },
-    { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B", kind: "smart", tier: "free", note: "Strong reasoning, free" },
-    { id: "llama-3.1-8b-instant", label: "Llama 3.1 8B", kind: "fast", tier: "free", note: "Instant replies, highest free limits" },
-    { id: "meta-llama/llama-4-scout-17b-16e-instruct", label: "Llama 4 Scout", kind: "photos", tier: "free", note: "Bills, screenshots and receipts" },
+    { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B", kind: "smart", tier: "free", note: "Best answers on the free tier" },
+    { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B", kind: "fast", tier: "free", note: "Quicker, higher free limits" },
   ],
   gemini: [
-    { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", kind: "smart", tier: "free", note: "Smart and reads photos" },
-    { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite", kind: "fast", tier: "free", note: "Fastest, highest free limits" },
-    { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", kind: "smart", tier: "free", note: "Smartest; small free limit" },
+    { id: "gemini-flash-latest", label: "Gemini Flash", kind: "smart", tier: "free", note: "Smart, reads photos, always the newest" },
+    { id: "gemini-flash-lite-latest", label: "Gemini Flash-Lite", kind: "fast", tier: "free", note: "Fastest, highest free limits" },
+    { id: "gemini-pro-latest", label: "Gemini Pro", kind: "smart", tier: "free", note: "Smartest; small free limit" },
   ],
   mistral: [
     { id: "mistral-small-latest", label: "Mistral Small", kind: "fast", tier: "free", note: "Free tier, quick" },
@@ -94,6 +94,43 @@ export function modelKind(provider: ProviderId, id: string): ModelKind {
   if (/vision|scout|pixtral|-vl\b|llava/i.test(id)) return "photos";
   if (/instant|lite|mini|small|8b|e2b|flash/i.test(id)) return "fast";
   return "smart";
+}
+
+/** Models that cannot chat (speech, images, video, embeddings, safety filters): never offered. */
+const NOT_CHAT = /whisper|tts|transcribe|embed|guard|safeguard|moderation|imagen|veo|lyria|image-generation|-image\b|nano-banana|dall-e|sora|audio|realtime|live|aqa|computer-use|robotics|orpheus|playai|babbage|davinci|search-preview|learnlm|gemma-3n/i;
+export const isChatModel = (id: string) => !!id && !NOT_CHAT.test(id);
+
+/** Best first, per provider. Ties go to the newest version; previews and dated snapshots come last. */
+const PREFER: Partial<Record<ProviderId, RegExp[]>> = {
+  groq: [/gpt-oss-120b/, /llama-3\.3-70b|kimi-k2|qwen3/, /gpt-oss-20b/, /llama-4|scout|maverick/, /8b-instant/, /compound/],
+  gemini: [/^gemini-flash-latest$/, /^gemini-[\d.]+-flash$/, /^gemini-flash-lite-latest$/, /^gemini-[\d.]+-flash-lite$/, /^gemini-pro-latest$/, /^gemini-[\d.]+-pro$/, /flash/, /pro/],
+  openai: [/^gpt-5(\.\d+)?-mini$/, /^gpt-4\.1-mini$/, /^gpt-5(\.\d+)?$/, /^gpt-4o-mini$/, /^gpt-4\.1$/],
+  anthropic: [/haiku/, /sonnet/, /opus/],
+  mistral: [/mistral-small-latest/, /mistral-medium-latest/, /pixtral|mistral-large-latest/],
+  openrouter: [/:free$/],
+};
+const rough = (id: string) => /preview|exp|\d{2}-\d{2}|\d{4}$|-0\d{3}/.test(id);
+
+/** The provider's live model list, chat models only, best first. */
+export function rankModels(provider: ProviderId, ids: string[]): string[] {
+  const pref = PREFER[provider] || [];
+  const score = (id: string) => { const i = pref.findIndex((r) => r.test(id)); return i < 0 ? pref.length : i; };
+  return [...new Set(ids)].filter(isChatModel).sort((a, b) =>
+    score(a) - score(b) || Number(rough(a)) - Number(rough(b)) || b.localeCompare(a, undefined, { numeric: true }));
+}
+/** The model to use when the saved one is gone: the best the provider still has. */
+export const bestModel = (provider: ProviderId, ids: string[]) => rankModels(provider, ids)[0] || "";
+/** A model for photos from the live list, if the provider has one. */
+export function pickVision(provider: ProviderId, ids: string[]) {
+  const live = rankModels(provider, ids);
+  if (provider === "gemini" || provider === "anthropic" || provider === "openai") return live[0] || "";
+  return live.find((m) => modelKind(provider, m) === "photos") || "";
+}
+/** A short name for any model id. */
+export function modelLabel(provider: ProviderId, id: string) {
+  const tip = MODEL_TIPS[provider]?.find((m) => m.id === id);
+  if (tip) return tip.label;
+  return id.replace(/^.*\//, "").replace(/-latest$/, "").replace(/[-_]/g, " ").replace(/\b(gpt|oss)\b/gi, (w) => w.toUpperCase()).replace(/\b([a-z])/g, (c) => c.toUpperCase());
 }
 
 /** The provider a pasted key belongs to, from its prefix; null when it cannot tell. */
@@ -157,7 +194,8 @@ export function buildRequest(cfg: AiConfig, raw: Msg[], o: ChatOpts = {}): { url
       parts: [...(m.images || []).map((data) => ({ inline_data: { mime_type: "image/jpeg", data } })), { text: m.content }],
     }));
     // Flash models think by default, which only slows short answers; Pro cannot turn it off.
-    const thinking = /flash/.test(model) ? { thinkingConfig: { thinkingBudget: o.think ? -1 : 0 } } : {};
+    // Gemini 3 and the "-latest" aliases choose their own thinking and reject a 2.5-style budget.
+    const thinking = /2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: o.think ? -1 : 0 } } : {};
     return {
       url: `${base}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
       headers: { "content-type": "application/json", "x-goog-api-key": cfg.token },
@@ -215,12 +253,16 @@ export function modelsRequest(cfg: AiConfig) {
   return { url: `${base}/models`, headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {}, read: (j: any) => (j.data || j.models || []).map((m: any) => String(m.id || m.name || "").replace(/^models\//, "")).filter(Boolean) };
 }
 
+/** True when a failed request means the model itself is gone or not allowed (so another model may work). */
+export const modelGone = (status: number, body: string) =>
+  status === 404 || ((status === 400 || status === 403) && /model|decommission|not found|does not exist|not supported|no longer|deprecated/i.test(body));
+
 /** Plain-language error for a failed request. */
 export function errorText(status: number, body: string) {
   if (status === 401 || status === 403) return "The AI refused the key. Check it in Settings.";
-  if (status === 404) return "Model or address not found. Pick another model in Settings.";
-  if (status === 429) return "The AI is busy or over its free limit. Try again in a minute.";
   let msg = "";
   try { const j = JSON.parse(body); msg = j.error?.message || j.error || j.message || ""; } catch {}
+  if (status === 404) return `Model or address not found${msg ? ` (${String(msg).slice(0, 100)})` : ""}. Pick another model in Settings.`;
+  if (status === 429) return "The AI is busy or over its free limit. Try again in a minute.";
   return `AI said ${status}${msg ? `: ${String(msg).slice(0, 140)}` : ""}`;
 }

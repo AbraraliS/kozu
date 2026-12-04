@@ -16,7 +16,7 @@ appId: dev.criza.kosh
 - tapOn: { id: "ai-save" }
 - extendedWaitUntil: { visible: ".*(refused|key|reach|Connected).*", timeout: 20000 }
 - takeScreenshot: shots/09-ai-connect
-- scrollUntilVisible: { element: "Llama 3.1 8B", direction: DOWN, timeout: 8000 }
+- scrollUntilVisible: { element: "GPT-OSS 20B", direction: DOWN, timeout: 8000 }
 - assertVisible: "Free"
 - takeScreenshot: shots/10-ai-models
 - back

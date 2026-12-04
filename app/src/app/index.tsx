@@ -5,7 +5,7 @@
 // buttons fade out and the next tab's fade in as the pager moves.
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Animated as RNAnimated, BackHandler, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
@@ -31,7 +31,8 @@ const ROUTES: R[] = [
   { key: "wallet", title: "Wallet", icon: "wallet", color: "#3E6AE1" },
   { key: "notes", title: "Notes", icon: "notes", color: "#E07B1A" },
 ];
-const SCENES: Record<string, () => React.JSX.Element> = { today: Today, khata: Khata, wallet: Wallet, notes: Notes };
+// Memoized pages: switching tabs, a finger on the week strip or the writing flag re-render the pager, not every page.
+const SCENES: Record<string, React.ComponentType> = { today: memo(Today), khata: memo(Khata), wallet: memo(Wallet), notes: memo(Notes) };
 
 export const TAB_BAR_H = 64;
 

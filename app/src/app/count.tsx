@@ -1,6 +1,6 @@
 // Close the day: count the notes in the cash box; Kozu shows the book balance and the difference,
 // and can book the difference so the book matches the drawer.
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { SheetScroll } from "../ui/SheetScroll";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
@@ -40,7 +40,7 @@ export default function Count() {
 
   return (
     <View style={{ flex: 1 }}>
-      <KeyboardAwareScrollView nestedScrollEnabled bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 200 }}>
+      <SheetScroll showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 200 }}>
         <T v="title">Count cash</T>
         {cashes.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginTop: space.m }}>
@@ -64,7 +64,7 @@ export default function Count() {
             </View>
           ))}
         </Card>
-      </KeyboardAwareScrollView>
+      </SheetScroll>
       <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.l, paddingBottom: insets.bottom + space.l, backgroundColor: t.bg, gap: 10 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
           <View><T v="caption" c="label2">Counted</T><T v="title3" num>{rupees(counted)}</T></View>

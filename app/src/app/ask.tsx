@@ -11,7 +11,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-spe
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Share, TextInput, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, SlideInLeft, SlideOutLeft, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -196,6 +196,11 @@ export default function Ask() {
   useEffect(() => { if (msgs.length) setTimeout(() => list.current?.scrollToEnd({ animated: true }), 60); }, [msgs.length, busy]);
 
   const title = chatId ? chats[chatId]?.title || "Kozu AI" : "Kozu AI";
+  const h = useRef<Handlers>(null as any);
+  h.current = { editAt, book, regenerate, title };
+  const renderItem = useCallback(({ item, index }: { item: Msg; index: number }) => (
+    <MsgRow item={item} index={index} last={index === msgs.length - 1} streaming={busy && index === msgs.length - 1} booking={booking === index} h={h as any} />
+  ), [msgs.length, busy, booking]);
   // Quick switch: every provider you saved a key for, with the model you last used there.
   const switchModel = () => {
     const keys = settings.aiKeys || {};
@@ -259,49 +264,7 @@ export default function Ask() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingHorizontal: space.l, paddingTop: space.s, gap: 18, paddingBottom: space.l, flexGrow: 1 }}
           ListEmptyComponent={<Welcome provider={ai.provider} onPick={(s) => { setUseData(s.data); send(s.q); }} />}
-          renderItem={({ item, index }) => item.role === "user" ? (
-            <Animated.View entering={FadeInDown.duration(200)} style={{ alignSelf: "flex-end", maxWidth: "84%", gap: 6, alignItems: "flex-end" }}>
-              {item.photo ? <ChatPhoto id={item.photo} /> : null}
-              <Press onLongPress={() => openMenu({ title: "Your message", items: [
-                { label: "Edit and resend", icon: "edit", onPress: () => editAt(index) },
-                { label: "Copy", icon: "copy", onPress: () => { Clipboard.setStringAsync(item.content); toast("Copied"); } },
-              ] })} scaleTo={0.98}
-                style={{ borderRadius: 22, borderBottomRightRadius: 6, paddingHorizontal: 15, paddingVertical: 10, backgroundColor: t.accent }}>
-                <T v="callout" style={{ color: t.accentInk, lineHeight: 23 }}>{item.content}</T>
-              </Press>
-              {isStory(item.content) || /^\s*\S.*\d{2,}/.test(item.content) && /(diye|liye|gave|paid|sent|bheje|transfer|jama|kharch|spent|got|mila|aaye)/i.test(item.content) ? (
-                <Press testID={`book-${index}`} onPress={() => book(index)} scaleTo={0.95}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: t.accentSoft }}>
-                  {booking === index ? <Logo size={18} loading shadow={false} /> : <Icon name="khata" size={15} color={t.accent} />}
-                  <T v="label" style={{ color: t.accent }}>{booking === index ? "Reading…" : "Book these in Khata"}</T>
-                </Press>
-              ) : null}
-            </Animated.View>
-          ) : (
-            <Animated.View entering={FadeIn.duration(200)} style={{ flexDirection: "row", gap: 10 }}>
-              <View style={{ marginTop: 2 }}><Logo size={26} loading={busy && index === msgs.length - 1} shadow={false} /></View>
-              <View style={{ flex: 1, gap: 8 }}>
-                {item.content ? (
-                  <View>
-                    <Markdown text={item.content} />
-                    {busy && index === msgs.length - 1 ? <Caret /> : null}
-                  </View>
-                ) : <Typing />}
-                {item.content && !(busy && index === msgs.length - 1) ? (
-                  <View style={{ flexDirection: "row", gap: 2, marginLeft: -8 }}>
-                    <Tiny icon="copy" label="Copy" onPress={() => { Clipboard.setStringAsync(plain(item.content)); haptic.light(); toast("Copied"); }} />
-                    <Tiny icon="share" label="Share" onPress={() => Share.share({ message: plain(item.content) })} />
-                    <Tiny icon="notes" label="Save as note" onPress={async () => {
-                      const lines = plain(item.content).split("\n").filter((l) => l.trim());
-                      await useVault.getState().put("note", { title: title.slice(0, 60), blocks: lines.map((l) => ({ k: /^\s*[-•*]\s/.test(l) ? "b" : "t", text: l.replace(/^\s*[-•*]\s/, "") })), labels: ["ai"] } as any);
-                      haptic.success(); toast("Saved to Notes");
-                    }} />
-                    {index === msgs.length - 1 ? <Tiny icon="sync" label="Regenerate" onPress={regenerate} /> : null}
-                  </View>
-                ) : null}
-              </View>
-            </Animated.View>
-          )}
+          renderItem={renderItem}
         />
           {far ? (
             <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ position: "absolute", bottom: 10, alignSelf: "center" }}>
@@ -348,6 +311,59 @@ export default function Ask() {
     </View>
   );
 }
+
+type Handlers = { editAt: (i: number) => void; book: (i: number) => void; regenerate: () => void; title: string };
+type RowProps = { item: Msg; index: number; last: boolean; streaming: boolean; booking: boolean; h: { current: Handlers } };
+
+// One message. Memoized: typing in the box or a new token re-renders only the message that changed, and the
+// markdown of older replies is not parsed again.
+const MsgRow = memo(function MsgRow({ item, index, last, streaming, booking, h }: RowProps) {
+  const t = useTheme();
+  if (item.role === "user") return (
+    <Animated.View entering={FadeInDown.duration(200)} style={{ alignSelf: "flex-end", maxWidth: "84%", gap: 6, alignItems: "flex-end" }}>
+      {item.photo ? <ChatPhoto id={item.photo} /> : null}
+      <Press onLongPress={() => openMenu({ title: "Your message", items: [
+        { label: "Edit and resend", icon: "edit", onPress: () => h.current.editAt(index) },
+        { label: "Copy", icon: "copy", onPress: () => { Clipboard.setStringAsync(item.content); toast("Copied"); } },
+      ] })} scaleTo={0.98}
+        style={{ borderRadius: 22, borderBottomRightRadius: 6, paddingHorizontal: 15, paddingVertical: 10, backgroundColor: t.accent }}>
+        <T v="callout" style={{ color: t.accentInk, lineHeight: 23 }}>{item.content}</T>
+      </Press>
+      {isStory(item.content) || /^\s*\S.*\d{2,}/.test(item.content) && /(diye|liye|gave|paid|sent|bheje|transfer|jama|kharch|spent|got|mila|aaye)/i.test(item.content) ? (
+        <Press testID={`book-${index}`} onPress={() => h.current.book(index)} scaleTo={0.95}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: t.accentSoft }}>
+          {booking ? <Logo size={18} loading shadow={false} /> : <Icon name="khata" size={15} color={t.accent} />}
+          <T v="label" style={{ color: t.accent }}>{booking ? "Reading…" : "Book these in Khata"}</T>
+        </Press>
+      ) : null}
+    </Animated.View>
+  );
+  return (
+    <Animated.View entering={FadeIn.duration(200)} style={{ flexDirection: "row", gap: 10 }}>
+      <View style={{ marginTop: 2 }}><Logo size={26} loading={streaming} shadow={false} /></View>
+      <View style={{ flex: 1, gap: 8 }}>
+        {item.content ? (
+          <View>
+            <Markdown text={item.content} />
+            {streaming ? <Caret /> : null}
+          </View>
+        ) : <Typing />}
+        {item.content && !(streaming) ? (
+          <View style={{ flexDirection: "row", gap: 2, marginLeft: -8 }}>
+            <Tiny icon="copy" label="Copy" onPress={() => { Clipboard.setStringAsync(plain(item.content)); haptic.light(); toast("Copied"); }} />
+            <Tiny icon="share" label="Share" onPress={() => Share.share({ message: plain(item.content) })} />
+            <Tiny icon="notes" label="Save as note" onPress={async () => {
+              const lines = plain(item.content).split("\n").filter((l) => l.trim());
+              await useVault.getState().put("note", { title: h.current.title.slice(0, 60), blocks: lines.map((l) => ({ k: /^\s*[-•*]\s/.test(l) ? "b" : "t", text: l.replace(/^\s*[-•*]\s/, "") })), labels: ["ai"] } as any);
+              haptic.success(); toast("Saved to Notes");
+            }} />
+            {last ? <Tiny icon="sync" label="Regenerate" onPress={() => h.current.regenerate()} /> : null}
+          </View>
+        ) : null}
+      </View>
+    </Animated.View>
+  );
+});
 
 function Welcome({ onPick, provider }: { onPick: (s: (typeof STARTERS)[number]) => void; provider?: string }) {
   const t = useTheme();

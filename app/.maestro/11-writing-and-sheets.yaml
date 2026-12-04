@@ -1,0 +1,38 @@
+# Unsent writing survives a sudden close; the Kozu AI chip shows while writing; add sheets open at the top;
+# Settings ends with the maker's credit.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "tab-today" }
+- tapOn: { id: "composer" }
+- eraseText: 60
+- inputText: "chai 20 cash"
+- hideKeyboard
+- runFlow:
+    when: { visible: { id: "composer-ai" } }
+    commands:
+      - takeScreenshot: shots/20-ai-chip
+      - tapOn: { id: "composer-ai" }
+- killApp
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "tab-today" }
+- extendedWaitUntil: { visible: "chai 20 cash", timeout: 8000 }
+# Clear it: while there is writing the + steps aside (by design).
+- tapOn: { id: "composer" }
+- eraseText: 20
+- hideKeyboard
+- tapOn: { id: "fab" }
+- tapOn: { id: "quick-out" }
+- extendedWaitUntil: { visible: { id: "entry-amount" }, timeout: 8000 }
+- takeScreenshot: shots/21-entry-top
+- back
+- runFlow:
+    when: { visible: { id: "entry-amount" } }
+    commands:
+      - back
+- extendedWaitUntil: { visible: { id: "settings" }, timeout: 5000 }
+- tapOn: { id: "settings" }
+- scrollUntilVisible: { element: { id: "made-by" }, direction: DOWN, timeout: 10000 }
+- takeScreenshot: shots/22-settings-credit

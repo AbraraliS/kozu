@@ -37,6 +37,8 @@ tampered file cannot replace the app.
 ### Money diary and khata book
 - Type or speak your day in plain words. Kozu splits it into entries offline; you check them and add
   them with one tap. Unclear lines can go to Kozu AI, and always come back for review.
+- Writing your day: a Kozu AI chip chooses AI or the quick reader for each line, long or short. Unsent
+  writing is kept (encrypted) if the app closes.
 - A page for every place money sits (cash, bank, UPI, card, loan, investment, gold) and every person or
   business, each with a running balance, plus "settle in cash" for people.
 - "In hand": how much money you have right now, and whose it is.
@@ -87,6 +89,8 @@ tampered file cannot replace the app.
 - Passwords, card numbers and ID numbers are never sent to the AI.
 - Sync is optional and goes to your own Cloudflare Worker (`worker/`), which stores only ciphertext.
 - No ads, no analytics, no accounts.
+- Models come from the provider's own live list, so a retired model is never offered; if one is retired later,
+  Kozu moves to the best model still available by itself.
 - Kozu AI is your choice: your own [Ollama](https://ollama.com) server (see `docs/AI-SERVER.md`), or a cloud
   provider with your own key (Groq, Gemini, OpenAI, Claude, OpenRouter, Mistral or any OpenAI-compatible
   address). Before text goes to a cloud provider, phone numbers, emails, UPI IDs, PAN, Aadhaar, IFSC, card

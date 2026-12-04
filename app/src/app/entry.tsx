@@ -1,8 +1,8 @@
 // Add or edit one entry.
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { SheetScroll } from "../ui/SheetScroll";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccounts, saveProposals } from "../lib/hooks";
@@ -25,6 +25,7 @@ export default function EntrySheet() {
   const insets = useSafeAreaInsets();
   const { id, kind, note, amount } = useLocalSearchParams<{ id?: string; kind?: TxnKind; note?: string; amount?: string }>();
   const existing = useVault((s) => (id ? (s.data.txn[id] as unknown as Txn) : null));
+  const amountRef = useRef<any>(null);
   const accounts = useAccounts();
   const day = useDraft((s) => s.day);
   const cash = accounts.find((a) => a.kind === "cash")?.id;
@@ -66,14 +67,14 @@ export default function EntrySheet() {
 
   return (
     <View style={{ flex: 1 }}>
-      <KeyboardAwareScrollView nestedScrollEnabled bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: insets.bottom + 130 }}>
+      <SheetScroll focus={!existing && amountRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: insets.bottom + 130 }}>
         <Segmented<TxnKind> value={d.kind!} options={[["expense", "Spent"], ["income", "Got"], ["transfer", "Moved"]]}
           onChange={(k) => set({ kind: k, category: k === "transfer" ? undefined : "Other", to: k === "income" ? d.to || d.from || cash : d.to, from: k === "income" ? undefined : d.from || cash })} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: space.xxl, gap: 6 }}>
           <T style={{ fontFamily: font.semibold, fontSize: 34, color: t.label2 }}>₹</T>
           <TextInput
             testID="entry-amount"
-            autoFocus={!existing}
+            ref={amountRef}
             keyboardType="decimal-pad"
             defaultValue={d.amount ? String(d.amount) : ""}
             onChangeText={(s) => set({ amount: parseAmount(s)?.value || 0 })}
@@ -122,7 +123,7 @@ export default function EntrySheet() {
               router.back();
             }} />
         ) : null}
-      </KeyboardAwareScrollView>
+      </SheetScroll>
       <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.l, paddingBottom: insets.bottom + space.l, backgroundColor: t.bg }}>
         <Button testID="entry-save" title={existing ? "Save" : "Add"} disabled={!valid} onPress={save} />
       </View>

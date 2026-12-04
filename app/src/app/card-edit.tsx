@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScrollView, Switch, useWindowDimensions, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { SheetScroll } from "../ui/SheetScroll";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { STYLES, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES, EXTRA_PRESETS, type Extra } from "../lib/cards";
 import { makePassword } from "../lib/crypto";
@@ -100,7 +100,7 @@ export default function CardEdit() {
         <T v="headline" style={{ flex: 1, textAlign: "center" }}>{existing ? "Edit" : ty.label}</T>
         <Button testID="card-save" title="Save" small onPress={save} />
       </View>
-      <KeyboardAwareScrollView showsVerticalScrollIndicator={false} bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 60 }}>
+      <SheetScroll bottomOffset={24} contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 60 }}>
         <WalletCard c={c} width={width - space.l * 2} reveal />
         {found.size ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: space.m, padding: 12, borderRadius: radius.m, backgroundColor: t.accentSoft }}>
@@ -211,7 +211,7 @@ export default function CardEdit() {
         ) : (
           <Button title="Scan barcode or QR" kind="secondary" icon="qr" small style={{ alignSelf: "flex-start" }} onPress={() => router.push({ pathname: "/qr", params: { mode: "pick" } })} />
         )}
-      </KeyboardAwareScrollView>
+      </SheetScroll>
       {viewing !== null ? (
         <PhotoViewer photos={[...oldPhotos.map((p) => p.uri), ...newPhotos.map((b) => `data:image/jpeg;base64,${b}`)]} start={viewing}
           title={c.bank || c.title || ty.label} onClose={() => setViewing(null)} />

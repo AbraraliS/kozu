@@ -52,7 +52,7 @@ describe("AI providers", () => {
     expect(g.url).toBe("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200");
     expect(g.headers).toEqual({ "x-goog-api-key": "AQ.test" });
     expect(g.read({ models: [{ name: "models/gemini-2.5-flash", supportedGenerationMethods: ["generateContent"] }, { name: "models/text-embedding-004", supportedGenerationMethods: ["embedContent"] }] })).toEqual(["gemini-2.5-flash"]);
-    expect(modelFor({ provider: "groq", url: "", token: "", model: "" }, false)).toBe("llama-3.3-70b-versatile");
+    expect(modelFor({ provider: "groq", url: "", token: "", model: "" }, false)).toBe("openai/gpt-oss-120b");
     expect(errorText(429, "")).toMatch(/busy/);
     expect(errorText(400, '{"error":{"message":"no such model"}}')).toContain("no such model");
   });

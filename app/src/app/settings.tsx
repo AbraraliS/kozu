@@ -27,13 +27,14 @@ import { toast } from "../ui/toast";
 import { font, space, useTheme } from "../ui/theme";
 import { useLook } from "../lib/appearance";
 import { useUpdate } from "../lib/updateStore";
-import { BEST_START, detectProvider, MODEL_TIPS, modelKind, modelTier, PROVIDERS, providerOf, TIER, type ProviderId } from "../lib/aiproviders";
+import { BEST_START, detectProvider, MODEL_TIPS, modelKind, modelLabel, modelTier, pickVision, PROVIDERS, providerOf, rankModels, TIER, type ModelTip, type ProviderId } from "../lib/aiproviders";
 import { installUpdate } from "../lib/installer";
 
 const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
+const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.14.0";
+const VERSION = "1.15.0";
 type Sec = "security" | "ai" | "autofill" | "sync" | "data" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data", updates: "Updates" };
 
@@ -79,7 +80,7 @@ function Home() {
         <T v="caption" c="label3">Version {VERSION}</T>
       </View>
 
-      <Section title="Privacy & security">
+      <Section title="Security">
         <Card pad={false}>
           {bio.can ? (
             <Row tile icon="fingerprint" tint={t.accent} title="Fingerprint unlock" right={
@@ -94,34 +95,24 @@ function Home() {
         </Card>
       </Section>
 
-      <Section title="Kozu AI & automation">
+      <Section title="Kozu AI & data">
         <Card pad={false}>
           <Row tile testID="set-ai" icon="star" tint={t.purple} title="Kozu AI" right={s.aiProvider || s.aiUrl ? providerOf(s.aiProvider || "ollama").name.replace(/ \(.*\)/, "") : "Off"} rightColor={s.aiProvider || s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
-          <Row tile testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} rightColor="label3" chevron last onPress={() => open("autofill")} />
-        </Card>
-      </Section>
-
-      <Section title="General">
-        <Card pad={false}>
-          <Row tile icon={t.dark ? "moon" : "sun"} tint="#5856D6" title="Appearance" />
-          <View style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>
-            <Segmented value={look} options={[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"]]} onChange={(v) => { haptic.tap(); setLook(v); }} />
-          </View>
-          <Row tile testID="set-haptics" icon="bolt" tint={t.orange} title="Vibration" sub="On taps and results" last right={
-            <Switch testID="haptics-switch" value={s.haptics !== false} onValueChange={(v) => { setHapticsOn(v); saveSettings({ haptics: v }); if (v) haptic.light(); }} />} />
-        </Card>
-      </Section>
-
-      <Section title="Your data">
-        <Card pad={false}>
+          <Row tile testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} rightColor="label3" chevron onPress={() => open("autofill")} />
           <Row tile testID="set-sync" icon="sync" tint={t.orange} title="Sync" right={sync?.enabled ? "On" : "Off"} rightColor={sync?.enabled ? "green" : "label3"} chevron onPress={() => open("sync")} />
           <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backup, export & erase" chevron onPress={() => open("data")} />
           <Row tile testID="set-bin" icon="trash" tint="#8E8E93" title="Recycle bin" right={binCount ? String(binCount) : undefined} rightColor="label3" chevron last onPress={() => router.push("/bin")} />
         </Card>
       </Section>
 
-      <Section title="About">
+      <Section title="App">
         <Card pad={false}>
+          <Row tile icon={t.dark ? "moon" : "sun"} tint="#5856D6" title="Appearance" />
+          <View style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>
+            <Segmented value={look} options={[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"]]} onChange={(v) => { haptic.tap(); setLook(v); }} />
+          </View>
+          <Row tile testID="set-haptics" icon="bolt" tint={t.orange} title="Vibration" right={
+            <Switch testID="haptics-switch" value={s.haptics !== false} onValueChange={(v) => { setHapticsOn(v); saveSettings({ haptics: v }); if (v) haptic.light(); }} />} />
           <Row tile testID="set-updates" icon="download" tint={t.green} title="Updates" right={hasUpdate ? "New" : `v${VERSION}`} rightColor={hasUpdate ? "green" : "label3"} chevron onPress={() => open("updates")} />
           <Row tile testID="set-privacy" icon="shield" tint={t.green} title="Privacy" chevron onPress={() => openDoc("PRIVACY.md")} />
           <Row tile testID="set-terms" icon="info" tint="#8E8E93" title="Terms" chevron onPress={() => openDoc("TERMS.md")} />
@@ -130,7 +121,13 @@ function Home() {
             onPress={() => Linking.openURL(COFFEE).catch(() => toast("Could not open the link", { error: true }))} />
         </Card>
       </Section>
-      <T v="footnote" c="label3" style={{ textAlign: "center", marginTop: space.s }}>Kozu {VERSION} · provided as is, without warranty</T>
+      <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: space.s, minHeight: 44 }}>
+        <T v="footnote" c="label3">Made by </T>
+        <Press testID="made-by" accessibilityRole="link" accessibilityLabel="Made by AbrarAli S., opens GitHub" hitSlop={10}
+          onPress={() => Linking.openURL(AUTHOR).catch(() => toast("Could not open the link", { error: true }))}>
+          <T v="footnote" c="accent" style={{ fontFamily: font.semibold }}>AbrarAli S.</T>
+        </Press>
+      </View>
     </>
   );
 }
@@ -210,10 +207,13 @@ function Ai() {
   const [state, setState] = useState(aiConfig(s) ? "Connected" : "");
   const [busy, setBusy] = useState(false);
   const needsUrl = prov === "ollama" || prov === "custom";
-  const tips = MODEL_TIPS[prov] || [];
-  // The live list from the provider, without the ones already suggested; free ones first.
-  const more = models.filter((m) => !tips.some((x) => x.id === m))
-    .sort((a, b) => Number(modelTier(prov, b) === "free") - Number(modelTier(prov, a) === "free")).slice(0, 40);
+  // Before the key is checked: the suggestions. After: the provider's own live list, best first, so a model it
+  // has retired never shows. The top few get a row; the rest are chips.
+  const live = models.length ? rankModels(prov, models) : [];
+  const tips: ModelTip[] = live.length
+    ? live.slice(0, 4).map((id) => MODEL_TIPS[prov]?.find((m) => m.id === id) || { id, label: modelLabel(prov, id), kind: modelKind(prov, id), tier: modelTier(prov, id), note: id })
+    : MODEL_TIPS[prov] || [];
+  const more = live.slice(4, 44).sort((a, b) => Number(modelTier(prov, b) === "free") - Number(modelTier(prov, a) === "free"));
 
   const fieldsFor = (id: ProviderId, token?: string) => {
     const N = providerOf(id);
@@ -243,7 +243,15 @@ function Ai() {
     try {
       const r = await testAi(cfg);
       setModels(r.models);
-      setState(r.hasModel ? "Connected" : `Connected. Pick a model below.`);
+      const ranked = rankModels(id, r.models);
+      // The saved model is gone (or none yet): use the best one the provider has now.
+      if (ranked.length && (!f.model || !r.models.includes(f.model))) {
+        const model = ranked[0];
+        const vision = f.vision && r.models.includes(f.vision) ? f.vision : pickVision(id, r.models);
+        setAi({ ...f, model, vision });
+        saveSettings({ aiModel: model, aiVisionModel: vision, aiModels: { ...(s.aiModels || {}), [id]: model } });
+        setState(`Connected · ${modelLabel(id, model)}`);
+      } else setState("Connected");
       haptic.success();
     } catch (e: any) {
       setState(e.message);

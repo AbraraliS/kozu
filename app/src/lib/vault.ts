@@ -145,6 +145,7 @@ export const useVault = create<State>((set, get) => ({
   },
 
   lock() {
+    flushWriting(); // unsent writing is encrypted with the key before it is wiped
     vaultKey?.fill(0);
     vaultKey = null;
     photoCache.clear();
@@ -294,6 +295,28 @@ export async function deletePhoto(id?: string | null) {
   photoCache.delete(id);
   await store.put({ id, updatedAt: Date.now(), deleted: 1, dirty: 1, blob: "" });
   changed();
+}
+
+// ---------- Unsent writing (Write your day) ----------
+// Kept encrypted like everything else, on this phone only (not synced), so a sudden close or a crash keeps it.
+const DRAFT_ID = "draft_composer";
+let writing: string | null = null; // typed but not yet stored
+/** Remember the text now; it is stored a moment later, or at once when Kozu locks. */
+export function noteWriting(text: string) { writing = text; }
+export function flushWriting() {
+  if (writing === null || !vaultKey) return;
+  const text = writing;
+  writing = null;
+  // Encrypted here, synchronously, so it is safe to wipe the key right after.
+  const blob = text.trim() ? C.encryptJson(vaultKey, DRAFT_ID, { type: "draft", id: DRAFT_ID, text }) : "";
+  store.put({ id: DRAFT_ID, updatedAt: Date.now(), deleted: blob ? 0 : 1, dirty: 0, blob }).catch(() => {});
+}
+export function saveWriting(text: string) { writing = text; flushWriting(); }
+export async function loadWriting() {
+  if (!vaultKey) return "";
+  const row = await store.get(DRAFT_ID).catch(() => null);
+  if (!row || row.deleted || !row.blob) return "";
+  try { return C.decryptJson<{ text: string }>(vaultKey, DRAFT_ID, row.blob).text || ""; } catch { return ""; }
 }
 
 // ---------- For sync, backup and fingerprint ----------

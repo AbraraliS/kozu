@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState, memo } from "react";
 import { Share, TextInput, View } from "react-native";
-import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { Note, useNotes } from "../../lib/hooks";
 import { allLabels, masonry, matches, progress, sortNotes, toText } from "../../lib/notes";
 import { loadPhoto, useVault } from "../../lib/vault";
@@ -84,7 +84,7 @@ function NoteCardImpl({ n }: { n: Note }) {
   const p = progress(n.blocks);
   const preview = n.blocks.filter((b) => b.k !== "p" && b.text.trim() && !(b.k === "c" && b.done)).slice(0, 6);
   return (
-    <Animated.View layout={LinearTransition.duration(200)} entering={FadeIn.duration(160)}>
+    <Animated.View entering={FadeIn.duration(160)}>
       <Press testID={`note-${n.title}`} scaleTo={0.97} onPress={() => router.push({ pathname: "/note/[id]", params: { id: n.id } })}
         onLongPress={() => openMenu({ title: n.title || "Note", items: [
           { label: n.pinned ? "Unpin" : "Pin", icon: "pin", onPress: () => useVault.getState().put("note", { ...n, pinned: !n.pinned } as any) },

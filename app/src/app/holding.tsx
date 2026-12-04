@@ -1,9 +1,9 @@
 // Add or edit one investment: pick the kind, then only the fields that kind needs. Funds and coins can be
 // found by name (their code fills itself); FD/RD values are computed from rate and dates.
+import { SheetScroll } from "../ui/SheetScroll";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useHoldings } from "../lib/hooks";
 import { TYPE_INFO, holdingValue, type Compound, type Holding, type HoldingType } from "../lib/invest";
 import { searchCoins, searchFunds } from "../lib/prices";
@@ -58,7 +58,7 @@ export default function HoldingEdit() {
   const preview = h.invested ? holdingValue({ id: "x", name: "", asset: type, invested: Number(h.invested), ...h } as Holding, today()) : 0;
 
   return (
-    <KeyboardAwareScrollView nestedScrollEnabled bottomOffset={24} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: 24, paddingBottom: 60 }}>
+    <SheetScroll showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: 24, paddingBottom: 60 }}>
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: space.l }}>
         <T v="title3" style={{ flex: 1 }}>{existing ? "Edit investment" : "New investment"}</T>
         <Button testID="holding-save" title="Save" small onPress={save} />
@@ -127,6 +127,6 @@ export default function HoldingEdit() {
           <Button title="Delete" kind="danger" icon="trash" small onPress={() => openMenu({ title: `Delete ${existing.name}?`, items: [{ label: "Delete", icon: "trash", danger: true, onPress: async () => { await useVault.getState().remove("holding", existing.id); router.back(); } }] })} />
         </View>
       ) : null}
-    </KeyboardAwareScrollView>
+    </SheetScroll>
   );
 }
