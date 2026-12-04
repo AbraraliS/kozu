@@ -28,6 +28,9 @@ export type Proposal = {
   was?: number;
   /** Kind for a new page named in from/to as "new:<name>" (default: person). */
   newKind?: Kind;
+  /** For action "repeat": how often and on which day (date = first time). */
+  every?: "month" | "week";
+  repeatDay?: number;
 };
 
 const NUM_WORDS: Record<string, number> = {

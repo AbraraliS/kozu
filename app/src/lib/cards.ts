@@ -18,7 +18,7 @@ export type Field = {
 export type CardType = {
   id: string;
   label: string;
-  group: "payment" | "id" | "pass" | "doc";
+  group: "payment" | "id" | "pass" | "doc" | "secret";
   icon: string;
   style: keyof typeof STYLES;
   barcode?: boolean;
@@ -53,6 +53,52 @@ export const fmtDate = (iso?: string) => {
 };
 
 export const CARD_TYPES: CardType[] = [
+  {
+    id: "login", label: "Password", group: "secret", icon: "Key", style: "graphite",
+    fields: [
+      f("site", "Website or app", { primary: true, placeholder: "Gmail, Netflix, Zerodha" }),
+      f("username", "Username or email"),
+      f("password", "Password", { secret: true }),
+      f("url", "Link", { placeholder: "https://" }),
+      f("totp", "2FA key (authenticator)", { secret: true, placeholder: "Base32 key or otpauth:// link" }),
+    ],
+    face: (v) => ({ title: v.site || "Password", name: v.username }),
+  },
+  {
+    id: "netbank", label: "Net banking", group: "secret", icon: "Bank", style: "midnight",
+    fields: [
+      f("bank", "Bank", { primary: true, placeholder: "SBI" }),
+      f("username", "Customer ID / username"),
+      f("password", "Login password", { secret: true }),
+      f("txnPassword", "Transaction password", { secret: true }),
+      f("loginPin", "Login PIN / MPIN", { secret: true, numeric: true }),
+      f("tpin", "T-PIN (phone banking)", { secret: true, numeric: true }),
+      f("mobile", "Registered mobile", { numeric: true }),
+      f("email", "Registered email"),
+      f("url", "Link", { placeholder: "https://" }),
+    ],
+    face: (v) => ({ title: v.bank || "Net banking", tag: "Net banking", name: v.username }),
+  },
+  {
+    id: "apikey", label: "Secret key", group: "secret", icon: "Key", style: "black",
+    fields: [
+      f("title", "Name", { primary: true, placeholder: "OpenAI key, SSH key, server" }),
+      f("service", "Service or link"),
+      f("keyId", "Key ID / username"),
+      f("secretKey", "Secret", { secret: true, multiline: true }),
+      f("expiry", "Expires", { date: true, expiry: true }),
+    ],
+    face: (v) => ({ title: v.title || "Secret key", tag: v.service }),
+  },
+  {
+    id: "seed", label: "Recovery phrase", group: "secret", icon: "Key", style: "forest",
+    fields: [
+      f("title", "Wallet", { primary: true, placeholder: "MetaMask, Ledger" }),
+      f("phrase", "Recovery words", { secret: true, multiline: true }),
+      f("passphrase", "Extra passphrase", { secret: true }),
+    ],
+    face: (v) => ({ title: v.title || "Recovery phrase", tag: "Crypto wallet" }),
+  },
   {
     id: "payment", label: "Bank card", group: "payment", icon: "CreditCard", style: "graphite", scan: "card",
     fields: [
@@ -195,6 +241,7 @@ export const typeOf = (id?: string) => CARD_TYPES.find((t) => t.id === id) || CA
 export const GROUPS: [string, string][] = [
   ["all", "All"],
   ["payment", "Cards"],
+  ["secret", "Passwords"],
   ["id", "IDs"],
   ["pass", "Passes"],
   ["doc", "Docs"],
@@ -272,3 +319,14 @@ export function expiries(card: Record<string, any>) {
     .filter((e) => e.days != null)
     .sort((a, b) => a.days - b.days);
 }
+
+/** Extra details any wallet item can carry: card PIN, net-banking login, registered email/mobile, custom notes. */
+export type Extra = { label: string; value: string; secret?: boolean };
+export const EXTRA_PRESETS: { label: string; secret?: boolean; numeric?: boolean }[] = [
+  { label: "Email" }, { label: "Mobile", numeric: true }, { label: "Username" }, { label: "Password", secret: true },
+  { label: "Login PIN", secret: true, numeric: true }, { label: "ATM PIN", secret: true, numeric: true },
+  { label: "T-PIN", secret: true, numeric: true }, { label: "MPIN", secret: true, numeric: true },
+  { label: "UPI PIN", secret: true, numeric: true }, { label: "Customer ID" }, { label: "IFSC" }, { label: "Security answer", secret: true },
+];
+/** Secrets never leave for the AI: whole password items are left out of what it sees (lib/context.ts). */
+export const isSecretType = (cardType?: string) => CARD_TYPES.find((x) => x.id === cardType)?.group === "secret";

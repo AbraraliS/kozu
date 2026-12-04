@@ -1,11 +1,12 @@
 // Khata: every page (places and people) with its balance, and the month at a glance.
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { View } from "react-native";
-import { useBalances } from "../../lib/hooks";
+import { View, useWindowDimensions } from "react-native";
+import { useBalances, useHoldings } from "../../lib/hooks";
+import { summary } from "../../lib/invest";
 import { Account, catOf, flows, isParty, kindOf, monthKey, periodSummary, today, totals } from "../../lib/money";
 import { CATEGORY_ICON, Icon, KIND_ICON } from "../../ui/Icon";
-import { Amount, Card, IconButton, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
+import { Amount, Card, IconButton, Press, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
 import { Fab, Screen } from "../../ui/Screen";
 import { font, radius, space, useTheme } from "../../ui/theme";
 import { LinearGradient } from "expo-linear-gradient";
@@ -18,29 +19,42 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 export default function Khata() {
   const t = useTheme();
   const { accounts, txns, bal } = useBalances();
-  const [tab, setTab] = useState<"places" | "people" | "month">("places");
+  const [tab, setTab] = useState<"places" | "people" | "month" | "ledger">("places");
   const tot = totals(accounts, bal);
+  const holdings = useHoldings();
+  const hide = usePrivacy((s) => s.hide);
+  const inv = useMemo(() => ({ count: holdings.filter((h) => !h.closed).length, current: summary(holdings, today()).current }), [holdings]);
   const live = accounts.filter((a) => !a.archived);
   const places = live.filter((a) => !isParty(a));
   const people = live.filter(isParty).sort((a, b) => Math.abs(bal[b.id] || 0) - Math.abs(bal[a.id] || 0));
   return (
-    <Screen testID="khata" title="Khata" right={<><IconButton icon="ask" label="Ask AI about your khata" tint={t.accent} onPress={() => router.push({ pathname: "/ask", params: { q: "Who owes me and whom do I owe? Short list with amounts." } })} /><IconButton icon="add" label="New page" onPress={() => router.push("/page-edit")} /></>}
-      fab={<Fab label="Add entry" onPress={() => router.push("/capture")} />}>
+    <Screen testID="khata" title="Khata">
       <Card pad={false}>
         <LinearGradient colors={[t.accentSoft, t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ padding: space.l }}>
         <T v="footnote" c="label2">Mine, after dues and others' money</T>
         <Amount testID="mine" value={tot.mine} v="hero" />
         <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: space.l, rowGap: 14 }}>
-          <Mini label="In hand" value={tot.inHand} />
-          <Mini label="Savings & gold" value={tot.other} />
-          <Mini label="Others owe me" value={tot.owedToMe} c="green" />
-          <Mini label="I owe / hold" value={tot.iOwe} c="red" />
-          {tot.dues ? <Mini label="Card & loan dues" value={tot.dues} c="red" /> : null}
+          <Mini label="In hand" value={tot.inHand} onPress={() => setTab("places")} />
+          <Mini label="Savings & gold" value={tot.other} onPress={() => router.push("/invest")} />
+          <Mini label="Others owe me" value={tot.owedToMe} c="green" onPress={() => setTab("people")} />
+          <Mini label="I owe / hold" value={tot.iOwe} c="red" onPress={() => setTab("people")} />
+          {tot.dues ? <Mini label="Card & loan dues" value={tot.dues} c="red" onPress={() => setTab("ledger")} /> : null}
         </View>
         </LinearGradient>
       </Card>
+      <Press testID="open-invest" onPress={() => { haptic.tap(); router.push("/invest"); }} scaleTo={0.98}
+        style={{ marginTop: space.m, flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 20, backgroundColor: t.surface }}>
+        <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: t.green + "22", alignItems: "center", justifyContent: "center" }}>
+          <Icon name="chart" size={19} color={t.green} weight="duotone" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <T v="callout">Investments</T>
+          <T v="caption" c="label2">{inv.count ? `${inv.count} holdings · ${hide ? "••" : rupees(inv.current)}` : "Shares, funds, FDs, crypto, gold"}</T>
+        </View>
+        <Icon name="right" size={16} color={t.label3} />
+      </Press>
       <View style={{ marginTop: space.l }}>
-        <Segmented value={tab} options={[["places", "Places"], ["people", "People"], ["month", "Month"]]} onChange={setTab} />
+        <Segmented value={tab} options={[["places", "Places"], ["people", "People"], ["ledger", "Ledger"], ["month", "Month"]]} onChange={(v) => { haptic.tap(); setTab(v); }} />
       </View>
       {tab === "places" ? (
         <Card pad={false} style={{ marginTop: space.m }}>
@@ -61,15 +75,58 @@ export default function Khata() {
         )
       ) : null}
       {tab === "month" ? <Month accounts={accounts} txns={txns} /> : null}
+      {tab === "ledger" ? <TrialBalance pages={live} bal={bal} /> : null}
     </Screen>
   );
 }
 
-function Mini({ label, value, c }: { label: string; value: number; c?: "green" | "red" }) {
+function Mini({ label, value, c, onPress }: { label: string; value: number; c?: "green" | "red"; onPress?: () => void }) {
   return (
-    <View style={{ width: "50%" }}>
+    <Press onPress={() => { haptic.tap(); onPress?.(); }} scaleTo={0.96} style={{ width: "50%" }}>
       <T v="caption" c="label2">{label}</T>
       <Amount value={value} v="headline" c={value ? c : undefined} />
+    </Press>
+  );
+}
+
+/** Every page with its closing balance in Dr or Cr, like the trial balance in a bahi; totals at the foot.
+ *  Tap a page to open its ledger. */
+function TrialBalance({ pages, bal }: { pages: Account[]; bal: Record<string, number> }) {
+  const t = useTheme();
+  const hide = usePrivacy((s) => s.hide);
+  const rows = pages.filter((a) => bal[a.id]).sort((a, b) => Math.abs(bal[b.id]) - Math.abs(bal[a.id]));
+  const dr = rows.reduce((s, a) => s + Math.max(0, bal[a.id]), 0);
+  const cr = rows.reduce((s, a) => s + Math.max(0, -bal[a.id]), 0);
+  const { width } = useWindowDimensions();
+  const cw = width < 380 ? 76 : 92;
+  const n = (v: number) => (hide ? "••" : v ? rupees(v).replace("₹", "") : "");
+  const cell = { fontSize: width < 380 ? 13 : 14, fontVariant: ["tabular-nums" as const] };
+  return (
+    <View style={{ marginTop: space.m }}>
+      <View testID="trial" style={{ borderRadius: 20, backgroundColor: t.surface, overflow: "hidden" }}>
+        <View style={{ flexDirection: "row", paddingHorizontal: space.l, paddingVertical: 10, backgroundColor: t.accentSoft }}>
+          <T style={{ flex: 1, fontFamily: font.semibold, fontSize: 12, color: t.label2 }}>Page</T>
+          <T style={{ width: cw, textAlign: "right", fontFamily: font.semibold, fontSize: 12, color: t.label2 }}>Dr</T>
+          <T style={{ width: cw, textAlign: "right", fontFamily: font.semibold, fontSize: 12, color: t.label2 }}>Cr</T>
+        </View>
+        {rows.map((a) => (
+          <Press key={a.id} testID={`tb-${a.name}`} scaleTo={0.99} onPress={() => router.push({ pathname: "/page/[id]", params: { id: a.id, view: "ledger" } })}
+            style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, paddingVertical: 12, borderBottomWidth: 0.5, borderColor: t.sep }}>
+            <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Icon name={KIND_ICON[a.kind]} size={18} color={a.color || kindOf(a.kind).tint} weight="duotone" />
+              <T v="callout" lines={1} style={{ flex: 1 }}>{a.name}</T>
+            </View>
+            <T style={{ ...cell, width: cw, textAlign: "right", color: t.green, fontFamily: font.medium }}>{n(Math.max(0, bal[a.id]))}</T>
+            <T style={{ ...cell, width: cw, textAlign: "right", color: t.red, fontFamily: font.medium }}>{n(Math.max(0, -bal[a.id]))}</T>
+          </Press>
+        ))}
+        <View style={{ flexDirection: "row", paddingHorizontal: space.l, paddingVertical: 12 }}>
+          <T style={{ flex: 1, fontFamily: font.bold }}>Total</T>
+          <T style={{ ...cell, width: cw, textAlign: "right", fontFamily: font.bold }}>{n(dr)}</T>
+          <T style={{ ...cell, width: cw, textAlign: "right", fontFamily: font.bold }}>{n(cr)}</T>
+        </View>
+      </View>
+      <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>Dr: money held or owed to you. Cr: money you owe. Open a page for its full ledger and PDF.</T>
     </View>
   );
 }

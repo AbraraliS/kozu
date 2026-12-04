@@ -21,6 +21,9 @@ import RecoverySheet from "../features/RecoverySheet";
 import { ToastHost } from "../ui/toast";
 import { useTheme } from "../ui/theme";
 import { MenuHost } from "../ui/menu";
+import { loadLook } from "../lib/appearance";
+
+loadLook();
 
 setStore(sqliteStore);
 // The native splash stays until the vault knows whether it is new or locked, then fades into the
@@ -101,6 +104,7 @@ function Open() {
         <Stack.Screen name="page-edit" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="card-new" options={{ presentation: "formSheet", sheetAllowedDetents: [0.7, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="card-edit" options={{ presentation: "modal" }} />
+        <Stack.Screen name="holding" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="qr" options={{ presentation: "fullScreenModal", animation: "fade" }} />
       </Stack>
     </View>

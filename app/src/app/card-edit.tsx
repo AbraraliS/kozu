@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { ScrollView, Switch, useWindowDimensions, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { STYLES, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES } from "../lib/cards";
+import { STYLES, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES, EXTRA_PRESETS, type Extra } from "../lib/cards";
+import { makePassword } from "../lib/crypto";
 import { jpegBase64, readQr, scanDocuments } from "../lib/capture";
 import { useBalances, type Card } from "../lib/hooks";
 import { amountLabel, fromBalance, linkKind, linkPlan } from "../lib/link";
@@ -135,10 +136,18 @@ export default function CardEdit() {
                 multiline={f.multiline}
               />
             )}
+            {/^(password|txnPassword)$/.test(f.key) ? (
+              <Press testID={`gen-${f.key}`} onPress={() => { haptic.light(); set(f.key, makePassword(18)); toast("Strong password made. Save to keep it."); }} scaleTo={0.95}
+                style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: t.accentSoft, marginTop: -4, marginBottom: 12 }}>
+                <Icon name="bolt" size={15} color={t.accent} />
+                <T v="label" c="accent">Make a strong password</T>
+              </Press>
+            ) : null}
             {warn(f.key) ? <T v="footnote" c="orange" style={{ marginTop: -6, marginBottom: 10, marginLeft: 4 }}>{warn(f.key)}</T> : null}
             {f.key === "number" && c.cardType === "payment" && network(c.number) ? <T v="footnote" c="label2" style={{ marginTop: -6, marginBottom: 10, marginLeft: 4 }}>{network(c.number)}</T> : null}
           </View>
         ))}
+        <Extras value={((c as any).extra || []) as Extra[]} onChange={(x) => set("extra", x)} />
         {lk ? (
           <View style={{ marginTop: space.s, marginBottom: space.l, borderRadius: radius.l, backgroundColor: t.surface, padding: space.l, gap: space.m }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -206,6 +215,35 @@ function Thumb({ uri, onRemove }: { uri: string; onRemove: () => void }) {
       <Image source={{ uri }} style={{ width: 120, height: 76, borderRadius: radius.m }} contentFit="cover" />
       <View style={{ position: "absolute", top: 4, right: 4 }}>
         <IconButton icon="close" label="Remove photo" size={26} onPress={onRemove} bg="rgba(0,0,0,0.6)" tint="#fff" />
+      </View>
+    </View>
+  );
+}
+
+/** More details on any item: email, mobile, PINs, customer ID or anything with your own label.
+ *  Secret ones are typed hidden and shown hidden on the card page. */
+function Extras({ value, onChange }: { value: Extra[]; onChange: (x: Extra[]) => void }) {
+  const t = useTheme();
+  const used = new Set(value.map((x) => x.label));
+  const upd = (i: number, p: Partial<Extra>) => onChange(value.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  return (
+    <View style={{ marginTop: space.s, marginBottom: space.l }}>
+      <T v="headline" style={{ marginLeft: 4, marginBottom: 8 }}>More details</T>
+      {value.map((x, i) => (
+        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ flex: 1 }}>
+            <Field testID={`x-${i}`} label={x.label} value={x.value} secureTextEntry={x.secret} autoCapitalize="none"
+              keyboardType={/pin|mobile/i.test(x.label) ? "number-pad" : "default"} onChangeText={(v) => upd(i, { value: v })} />
+          </View>
+          <IconButton icon={x.secret ? "lock" : "eye"} label={x.secret ? "Secret (hidden)" : "Shown"} size={40} tint={x.secret ? t.accent : t.label2} onPress={() => upd(i, { secret: !x.secret })} />
+          <IconButton icon="close" label={`Remove ${x.label}`} size={40} tint={t.label2} onPress={() => onChange(value.filter((_, j) => j !== i))} />
+        </View>
+      ))}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {EXTRA_PRESETS.filter((p) => !used.has(p.label)).map((p) => (
+          <Chip key={p.label} label={p.label} icon="add" onPress={() => { haptic.tap(); onChange([...value, { label: p.label, value: "", secret: p.secret }]); }} />
+        ))}
+        <Chip label="Custom" icon="edit" onPress={() => { haptic.tap(); onChange([...value, { label: `Detail ${value.length + 1}`, value: "" }]); }} />
       </View>
     </View>
   );

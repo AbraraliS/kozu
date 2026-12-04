@@ -4,6 +4,8 @@ import { ReactNode, createContext, forwardRef, useContext, useEffect, useRef, us
 import { Pressable, PressableProps, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle, type TextInputInstance, type ViewInstance } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { create } from "zustand";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
 import { Icon, IconName } from "./Icon";
 import { font, motion, nums, radius, space, type, useTheme } from "./theme";
 import { Logo } from "./Logo";
@@ -111,13 +113,13 @@ export function Bubble({ icon, tint, size = 40, filled = false }: { icon: IconNa
   );
 }
 
-export function Row({ icon, tint, title, sub, right, rightSub, rightColor, onPress, last, testID, chevron, children }: {
-  icon?: IconName; tint?: string; title: ReactNode; sub?: ReactNode; right?: ReactNode; rightSub?: ReactNode; rightColor?: TProps["c"]; onPress?: () => void; last?: boolean; testID?: string; chevron?: boolean; children?: ReactNode;
+export function Row({ icon, tint, tile, title, sub, right, rightSub, rightColor, onPress, last, testID, chevron, children }: {
+  icon?: IconName; tint?: string; tile?: boolean; title: ReactNode; sub?: ReactNode; right?: ReactNode; rightSub?: ReactNode; rightColor?: TProps["c"]; onPress?: () => void; last?: boolean; testID?: string; chevron?: boolean; children?: ReactNode;
 }) {
   const t = useTheme();
   const body = (
     <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, minHeight: 60, gap: space.m }}>
-      {icon ? <Bubble icon={icon} tint={tint || t.accent} size={38} /> : null}
+      {icon ? (tile ? <Bubble icon={icon} tint={tint || t.accent} size={32} filled /> : <Bubble icon={icon} tint={tint || t.accent} size={38} />) : null}
       <View style={{ flex: 1, paddingVertical: space.m, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderColor: t.sep, flexDirection: "row", alignItems: "center", gap: space.s, alignSelf: "stretch" }}>
         <View style={{ flex: 1, justifyContent: "center" }}>
           {typeof title === "string" ? <T v="callout" lines={1}>{title}</T> : title}
@@ -173,25 +175,74 @@ export function Chip({ label, active, onPress, icon, testID }: { label: string; 
   const t = useTheme();
   return (
     <Press testID={testID} onPress={() => { haptic.tap(); onPress?.(); }} accessibilityRole="button" accessibilityState={{ selected: !!active }}
-      style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: active ? t.label : t.fill, flexDirection: "row", alignItems: "center", gap: 6 }}>
-      {icon ? <Icon name={icon} size={16} color={active ? t.bg : t.label} /> : null}
-      <Text style={[type.label, { color: active ? t.bg : t.label, fontFamily: font.medium, fontSize: 14 }]}>{label}</Text>
+      style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: active ? (t.dark ? t.accent : t.label) : t.fill, flexDirection: "row", alignItems: "center", gap: 6 }}>
+      {icon ? <Icon name={icon} size={16} color={active ? (t.dark ? t.accentInk : t.bg) : t.label} /> : null}
+      <Text style={[type.label, { color: active ? (t.dark ? t.accentInk : t.bg) : t.label, fontFamily: active ? font.semibold : font.medium, fontSize: 14 }]}>{label}</Text>
     </Press>
   );
 }
 
+/** iOS segmented control with a sliding thumb. Tap a segment, or slide a finger along it: the thumb
+ *  follows, ticks on each segment, and lifting selects. Works inside the swipeable home too, because
+ *  the control claims the sideways drag before the pager does. */
 export function Segmented<K extends string>({ value, options, onChange }: { value: K; options: [K, string][]; onChange: (k: K) => void }) {
   const t = useTheme();
+  const [w, setW] = useState(0);
+  const n = options.length;
+  const seg = w ? (w - 6) / n : 0;
+  const idx = Math.max(0, options.findIndex(([k]) => k === value));
+  const [hover, setHover] = useState<number | null>(null);
+  const x = useSharedValue(0);
+  const last = useRef(-1);
+  useEffect(() => { if (seg) x.set(withTiming(idx * seg, { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1) })); }, [idx, seg]);
+  const at = (px: number) => { "worklet"; return Math.max(0, Math.min(n - 1, Math.floor((px - 3) / (seg || 1)))); };
+  const over = (i: number) => { if (i !== last.current) { last.current = i; haptic.tap(); setHover(i); } };
+  const pick = (i: number) => { last.current = -1; setHover(null); if (options[i] && options[i][0] !== value) onChange(options[i][0]); };
+  const pan = Gesture.Pan()
+    .activeOffsetX([-4, 4])
+    .failOffsetY([-12, 12])
+    .onStart((e) => { scheduleOnRN(over, at(e.x)); })
+    .onUpdate((e) => {
+      const px = Math.max(0, Math.min((n - 1) * seg, e.x - 3 - seg / 2));
+      x.set(px);
+      scheduleOnRN(over, at(e.x));
+    })
+    .onEnd((e) => { const i = at(e.x); x.set(withTiming(i * seg, { duration: 180, easing: Easing.bezier(0.23, 1, 0.32, 1) })); scheduleOnRN(pick, i); })
+    .onFinalize(() => { scheduleOnRN(setHover, null); });
+  const tap = Gesture.Tap().onEnd((e, ok) => { if (ok) scheduleOnRN(pick, at(e.x)); });
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  const on = hover ?? idx;
   return (
-    <View style={{ flexDirection: "row", backgroundColor: t.fill, borderRadius: 12, padding: 3 }}>
-      {options.map(([k, l]) => (
-        <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: value === k }} onPress={() => { if (value !== k) { haptic.tap(); onChange(k); } }}
-          style={{ flex: 1, height: 36, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: value === k ? t.elevated : "transparent", boxShadow: value === k ? "0 1px 4px rgba(0,0,0,0.12)" : undefined }}>
-          <Text style={[type.label, { fontSize: 14, color: t.label, fontFamily: value === k ? font.semibold : font.medium }]}>{l}</Text>
-        </Pressable>
-      ))}
-    </View>
+    <GestureDetector gesture={Gesture.Race(pan, tap)}>
+      <View accessibilityRole="tablist" onLayout={(e) => setW(e.nativeEvent.layout.width)}
+        style={{ flexDirection: "row", backgroundColor: t.fill, borderRadius: 12, padding: 3 }}>
+        {seg ? (
+          <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 3, left: 3, width: seg, height: 36, borderRadius: 9, borderCurve: "continuous", backgroundColor: t.elevated, boxShadow: t.dark ? "0 1px 4px rgba(0,0,0,0.5)" : "0 1px 4px rgba(0,0,0,0.12)" }, thumb]} />
+        ) : null}
+        {options.map(([k, l], i) => (
+          <View key={k} accessibilityRole="tab" accessibilityLabel={l} accessibilityState={{ selected: value === k }}
+            style={{ flex: 1, height: 36, alignItems: "center", justifyContent: "center" }}>
+            <Text style={[type.label, { fontSize: 14, color: on === i ? t.label : t.label2, fontFamily: on === i ? font.semibold : font.medium }]}>{l}</Text>
+          </View>
+        ))}
+      </View>
+    </GestureDetector>
   );
+}
+
+/** Swipe the content sideways to move to the next or previous inner tab (for full screens, not the
+ *  swipeable home, where a sideways swipe changes the home page). */
+export function SwipeTabs<K extends string>({ value, keys, onChange, children }: { value: K; keys: K[]; onChange: (k: K) => void; children: ReactNode }) {
+  const i = keys.indexOf(value);
+  const go = (d: number) => { const k = keys[i + d]; if (k) { haptic.tap(); onChange(k); } };
+  const pan = Gesture.Pan()
+    .activeOffsetX([-24, 24])
+    .failOffsetY([-16, 16])
+    .onEnd((e) => {
+      if (e.translationX < -60 || e.velocityX < -600) scheduleOnRN(go, 1);
+      else if (e.translationX > 60 || e.velocityX > 600) scheduleOnRN(go, -1);
+    });
+  return <GestureDetector gesture={pan}><View collapsable={false} style={{ flex: 1 }}>{children}</View></GestureDetector>;
 }
 
 // ---------- Inputs ----------

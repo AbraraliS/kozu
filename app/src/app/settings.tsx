@@ -16,14 +16,15 @@ import { saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
 import { DEFAULT_SERVER, disableSync, enableSync, linkCode, syncConfig, syncNow, SyncCfg } from "../lib/sync";
 import { getStore, integrity, keyInfo, useVault } from "../lib/vault";
 import { toCsv } from "../lib/money";
-import { Button, Card, Chip, Field, IconButton, Row, Section, T, haptic } from "../ui/kit";
+import { Button, Card, Chip, Field, IconButton, Row, Section, Segmented, T, haptic } from "../ui/kit";
 import { NavHeader } from "../ui/Screen";
 import { Logo } from "../ui/Logo";
 import { toast } from "../ui/toast";
 import { space, useTheme } from "../ui/theme";
+import { useLook } from "../lib/appearance";
 
 const COFFEE = "https://buymeacoffee.com/abraralis";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 type Sec = "security" | "ai" | "autofill" | "sync" | "data";
 const TITLES: Record<Sec, string> = { security: "Security", ai: "Your AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data" };
 
@@ -57,6 +58,8 @@ function Home() {
   };
   useEffect(() => { refresh(); }, []);
   const lock = s.autoLockMin ?? 1;
+  const look = useLook((x) => x.look);
+  const setLook = useLook((x) => x.set);
   return (
     <>
       <View style={{ alignItems: "center", gap: 10, marginTop: space.l }}>
@@ -68,29 +71,38 @@ function Home() {
       <Section title="">
         <Card pad={false}>
           {bio.can ? (
-            <Row icon="fingerprint" tint={t.accent} title="Fingerprint unlock" right={
+            <Row tile icon="fingerprint" tint={t.accent} title="Fingerprint unlock" right={
               <Switch testID="bio-switch" value={bio.on} onValueChange={async (v) => {
                 try { v ? await enableBiometric() : await disableBiometric(); haptic.light(); } catch (e: any) { toast(e.message, { error: true }); }
                 refresh();
               }} />} />
           ) : null}
-          <Row testID="lock-now" icon="lock" tint={t.label2} title="Lock now" last onPress={() => { haptic.light(); useVault.getState().lock(); }} />
+          <Row tile testID="lock-now" icon="lock" tint="#8E8E93" title="Lock now" last onPress={() => { haptic.light(); useVault.getState().lock(); }} />
         </Card>
       </Section>
 
       <Section title="">
         <Card pad={false}>
-          <Row testID="set-security" icon="shield" tint={t.green} title="Security" right={lock === 0 ? "Locks at once" : `Locks after ${lock} min`} rightColor="label3" chevron onPress={() => open("security")} />
-          <Row testID="set-ai" icon="star" tint={t.purple} title="Your AI" right={s.aiUrl ? "On" : "Off"} rightColor={s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
-          <Row testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} chevron onPress={() => open("autofill")} />
-          <Row testID="set-sync" icon="sync" tint={t.orange} title="Sync" right={sync?.enabled ? "On" : "Off"} rightColor={sync?.enabled ? "green" : "label3"} chevron onPress={() => open("sync")} />
-          <Row testID="set-data" icon="download" tint={t.label2} title="Backup & export" chevron last onPress={() => open("data")} />
+          <Row tile icon={t.dark ? "moon" : "sun"} tint="#5856D6" title="Appearance" last />
+          <View style={{ paddingHorizontal: space.l, paddingBottom: space.l }}>
+            <Segmented value={look} options={[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"]]} onChange={(v) => { haptic.tap(); setLook(v); }} />
+          </View>
         </Card>
       </Section>
 
       <Section title="">
         <Card pad={false}>
-          <Row testID="coffee" icon="heart" tint={t.orange} title="Buy me a coffee" sub="Kosh is free. A coffee helps." chevron last
+          <Row tile testID="set-security" icon="shield" tint={t.green} title="Security" right={lock === 0 ? "Locks at once" : `Locks after ${lock} min`} rightColor="label3" chevron onPress={() => open("security")} />
+          <Row tile testID="set-ai" icon="star" tint={t.purple} title="Your AI" right={s.aiUrl ? "On" : "Off"} rightColor={s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
+          <Row tile testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} chevron onPress={() => open("autofill")} />
+          <Row tile testID="set-sync" icon="sync" tint={t.orange} title="Sync" right={sync?.enabled ? "On" : "Off"} rightColor={sync?.enabled ? "green" : "label3"} chevron onPress={() => open("sync")} />
+          <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backup & export" chevron last onPress={() => open("data")} />
+        </Card>
+      </Section>
+
+      <Section title="">
+        <Card pad={false}>
+          <Row tile testID="coffee" icon="heart" tint={t.orange} title="Buy me a coffee" sub="Kosh is free. A coffee helps." chevron last
             onPress={() => Linking.openURL(COFFEE).catch(() => toast("Could not open the link", { error: true }))} />
         </Card>
       </Section>

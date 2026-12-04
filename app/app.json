@@ -3,7 +3,7 @@
     "name": "Kosh",
     "slug": "kosh",
     "scheme": "kosh",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -25,7 +25,8 @@
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.USE_BIOMETRIC",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.NFC"
       ],
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",

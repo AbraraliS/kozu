@@ -1,4 +1,5 @@
 import type { Recurring } from "./recurring";
+import type { Holding } from "./invest";
 // Reading and changing vault data from screens.
 import { useMemo } from "react";
 import { Account, BALANCE_FIX, Txn, balances, byTime, CashCount } from "./money";
@@ -63,6 +64,10 @@ export function useCounts() {
 export function useRecurring() {
   const r = useVault((s) => s.data.recurring);
   return useMemo(() => values<Recurring & Rec>(r), [r]);
+}
+export function useHoldings() {
+  const h = useVault((s) => s.data.holding);
+  return useMemo(() => values<Holding & Rec>(h).sort((a, b) => a.name.localeCompare(b.name)), [h]);
 }
 export function usePending() {
   const p = useVault((s) => s.data.pending);
@@ -135,6 +140,13 @@ export async function applyProposals(list: Proposal[], source: Txn["source"]) {
     if (p.action === "delete") await v().remove("txn", old.id);
     else await v().put("txn", { ...old, amount: p.amount, note: p.note || old.note, category: p.category ?? old.category, from: (await resolve(p.from)) ?? old.from, to: (await resolve(p.to)) ?? old.to } as any);
     undo.push(() => v().put("txn", copy as any));
+  }
+
+  // "Give him 5,000 every month": a repeat that waits on Today when due (never booked silently).
+  for (const p of list.filter((x) => x.action === "repeat")) {
+    const r = await v().put("recurring", { kind: p.kind, amount: p.amount, from: p.kind === "income" ? undefined : await resolve(p.from), to: p.kind === "expense" ? undefined : await resolve(p.to),
+      category: p.category, note: p.note, every: p.every || "month", day: p.repeatDay ?? Number(p.date.slice(8)), start: p.date } as any);
+    undo.push(() => v().remove("recurring", r.id));
   }
 
   // "SBI has 20,000": a page with no entries just gets that opening balance; otherwise the

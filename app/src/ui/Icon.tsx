@@ -3,6 +3,8 @@
 import type { ComponentType } from "react";
 import type { ColorValue, StyleProp, ViewStyle } from "react-native";
 import { View } from "react-native";
+import { MoonIcon } from "phosphor-react-native/src/icons/Moon";
+import { SunIcon } from "phosphor-react-native/src/icons/Sun";
 import { ArchiveIcon } from "phosphor-react-native/src/icons/Archive";
 import { ArrowCounterClockwiseIcon } from "phosphor-react-native/src/icons/ArrowCounterClockwise";
 import { ArrowDownLeftIcon } from "phosphor-react-native/src/icons/ArrowDownLeft";
@@ -125,6 +127,8 @@ const MAP = {
   search: MagnifyingGlassIcon,
   eye: EyeIcon,
   eyeOff: EyeSlashIcon,
+  moon: MoonIcon,
+  sun: SunIcon,
   copy: CopyIcon,
   edit: PencilSimpleIcon,
   trash: TrashIcon,
@@ -228,5 +232,5 @@ export const KIND_ICON: Record<string, IconName> = {
 export const CARD_ICON: Record<string, IconName> = {
   payment: "card", account: "bank", aadhaar: "id", pan: "badge", dl: "car", passport: "globe", voter: "vote",
   rc: "bike", insurance: "shield", health: "health", loyalty: "tag", membership: "medal", ticket: "ticket",
-  warranty: "receipt", other: "folder",
+  warranty: "receipt", other: "folder", login: "lock", netbank: "bank", apikey: "lock", seed: "shield",
 };

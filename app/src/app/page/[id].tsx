@@ -1,15 +1,19 @@
 // One khata page: balance, settle up, and every entry with the running balance.
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import * as Sharing from "expo-sharing";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { ledger, meaning, periods, side, statementHtml } from "../../lib/ledger";
 import { FlatList, Share, View } from "react-native";
+import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBalances, useSettings } from "../../lib/hooks";
 import { reminderText } from "../../lib/recurring";
 import { isParty, kindOf, nowTime, today, Txn } from "../../lib/money";
 import { useVault } from "../../lib/vault";
 import { Icon, KIND_ICON } from "../../ui/Icon";
-import { Amount, Button, Card, IconButton, T, haptic, rupees } from "../../ui/kit";
+import { Amount, Button, Card, Chip, IconButton, Press, Segmented, SwipeTabs, T, haptic, rupees, usePrivacy } from "../../ui/kit";
 import { txnLook } from "../../ui/money";
 import { toast } from "../../ui/toast";
 import { font, space, useTheme } from "../../ui/theme";
@@ -17,10 +21,16 @@ import { font, space, useTheme } from "../../ui/theme";
 export default function Page() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, view: firstView } = useLocalSearchParams<{ id: string; view?: string }>();
   const { accounts, txns, bal } = useBalances();
   const settings = useSettings();
   const a = accounts.find((x) => x.id === id);
+  const [view, setView] = useState<"history" | "ledger">(firstView === "ledger" ? "ledger" : "history");
+  const per = useMemo(() => periods(today()), []);
+  const [pid, setPid] = useState("month");
+  const period = per.find((x) => x.id === pid)!;
+  const led = useMemo(() => (a ? ledger(a, txns as Txn[], accounts, period.from, period.to) : null), [a, txns, accounts, period]);
+  const hide = usePrivacy((s) => s.hide);
   const rows = useMemo(() => {
     const mine = txns.filter((x) => x.from === id || x.to === id).slice().reverse(); // oldest first
     let run = a?.opening || 0;
@@ -49,8 +59,9 @@ export default function Page() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <SwipeTabs value={view} keys={["history", "ledger"]} onChange={setView}>
       <FlatList showsVerticalScrollIndicator={false}
-        data={rows}
+        data={view === "history" ? rows : []}
         keyExtractor={(r) => r.t.id}
         contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 }}
         ListHeaderComponent={
@@ -58,7 +69,6 @@ export default function Page() {
             <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: space.l }}>
               <IconButton icon="back" label="Back" onPress={() => router.back()} />
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <IconButton icon="ask" label="Ask AI about this page" tint={t.accent} onPress={() => router.push({ pathname: "/ask", params: { q: `Explain the ${a.name} page: what came in, what went out, and what is left.` } })} />
                 <IconButton icon="edit" label="Edit page" onPress={() => router.push({ pathname: "/page-edit", params: { id: a.id } })} />
               </View>
             </View>
@@ -78,7 +88,31 @@ export default function Page() {
               {party && v !== 0 ? <Button testID="settle" title="Settle in cash" icon="checkCircle" kind="secondary" style={{ flex: 1 }} onPress={settle} /> : null}
               <Button title="Add entry" icon="add" kind="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: "/entry", params: { kind: party ? "transfer" : "expense" } })} />
             </View>
-            <T v="title3" style={{ marginTop: space.xxl, marginBottom: space.s, marginLeft: 4 }}>History</T>
+            <View style={{ marginTop: space.xl, marginBottom: space.m }}>
+              <Segmented value={view} options={[["history", "History"], ["ledger", "Ledger"]]} onChange={(v) => { haptic.tap(); setView(v); }} />
+            </View>
+            {view === "ledger" && led ? (
+              <Animated.View entering={FadeIn.duration(160)}>
+                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", marginBottom: space.m }}>
+                  {per.map((x) => <Chip key={x.id} label={x.label} active={pid === x.id} onPress={() => setPid(x.id)} />)}
+                </View>
+                <LedgerTable led={led} hide={hide} onOpen={(tid) => tid !== "opening" && router.push({ pathname: "/entry", params: { id: tid } })} />
+                <View style={{ flexDirection: "row", alignItems: "center", marginTop: space.m, paddingHorizontal: 4 }}>
+                  <View style={{ flex: 1 }}>
+                    <T v="footnote" c="label2">{meaning(a, led.closing)}</T>
+                    <T v="headline">{hide ? "₹ ••••" : `${rupees(Math.abs(led.closing))} ${side(led.closing)}`}</T>
+                  </View>
+                  <Button testID="ledger-pdf" title="Share PDF" icon="share" small onPress={async () => {
+                    try {
+                      const html = statementHtml(a, led, period.label, (n) => rupees(n), new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }));
+                      const Print = await import("expo-print"); // loaded on use: older builds without it still open the page
+                      const { uri } = await Print.printToFileAsync({ html });
+                      await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: `${a.name} ledger`, UTI: "com.adobe.pdf" });
+                    } catch (e: any) { toast(e.message || "Could not make the PDF", { error: true }); }
+                  }} />
+                </View>
+              </Animated.View>
+            ) : null}
           </View>
         }
         renderItem={({ item, index }) => {
@@ -98,8 +132,9 @@ export default function Page() {
             </View>
           );
         }}
-        ListEmptyComponent={<Card><T v="sub" c="label2" center>No entries yet{a.opening ? `. Opening balance ${rupees(a.opening)}.` : "."}</T></Card>}
+        ListEmptyComponent={view === "ledger" ? undefined : <Card><T v="sub" c="label2" center>No entries yet{a.opening ? `. Opening balance ${rupees(a.opening)}.` : "."}</T></Card>}
       />
+      </SwipeTabs>
     </View>
   );
 }
@@ -110,4 +145,39 @@ function shortDate(d: string) {
   const [y, m, day] = d.split("-");
   const yr = y === String(new Date().getFullYear()) ? "" : ` ${y.slice(2)}`;
   return `${Number(day)} ${MON[Number(m) - 1]}${yr}`;
+}
+
+/** The ledger as a compact table: Date · Particulars · Dr · Cr · Balance (Dr/Cr), with b/f and totals. */
+function LedgerTable({ led, hide, onOpen }: { led: ReturnType<typeof ledger>; hide: boolean; onOpen: (id: string) => void }) {
+  const t = useTheme();
+  const { width } = useWindowDimensions();
+  const nar = width < 380; // small phones: tighter columns, smaller digits
+  const W = { d: nar ? 38 : 44, a: nar ? 52 : 62, b: nar ? 70 : 82 };
+  const n = (v: number) => (hide ? "••" : v ? rupees(v).replace("₹", "") : "");
+  const b = (v: number) => (hide ? "••" : `${rupees(Math.abs(v)).replace("₹", "")} ${side(v)}`);
+  const cell = { fontFamily: font.regular, fontSize: nar ? 11.5 : 13, fontVariant: ["tabular-nums" as const] };
+  const Row = ({ date, what, dr, cr, bal, bold, muted, onPress }: { date: string; what: string; dr: string; cr: string; bal: string; bold?: boolean; muted?: boolean; onPress?: () => void }) => (
+    <Press onPress={onPress} disabled={!onPress} scaleTo={0.99} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: nar ? 8 : 12, paddingVertical: 10, gap: nar ? 4 : 6, borderBottomWidth: 0.5, borderColor: t.sep }}>
+      <T style={{ ...cell, width: W.d, color: t.label2 }}>{date}</T>
+      <T lines={2} style={{ ...cell, flex: 1, color: muted ? t.label2 : t.label, fontFamily: bold ? font.semibold : font.regular, fontStyle: muted ? "italic" : "normal" }}>{what}</T>
+      <T style={{ ...cell, width: W.a, textAlign: "right", color: t.green, fontFamily: bold ? font.semibold : font.regular }}>{dr}</T>
+      <T style={{ ...cell, width: W.a, textAlign: "right", color: t.red, fontFamily: bold ? font.semibold : font.regular }}>{cr}</T>
+      <T style={{ ...cell, width: W.b, textAlign: "right", color: t.label, fontFamily: font.semibold }}>{bal}</T>
+    </Press>
+  );
+  return (
+    <View testID="ledger" style={{ borderRadius: 20, backgroundColor: t.surface, overflow: "hidden" }}>
+      <View style={{ flexDirection: "row", paddingHorizontal: nar ? 8 : 12, paddingVertical: 9, gap: nar ? 4 : 6, backgroundColor: t.accentSoft }}>
+        {[["Date", W.d, "left"], ["Particulars", 0, "left"], ["Dr", W.a, "right"], ["Cr", W.a, "right"], ["Balance", W.b, "right"]].map(([l, w, al]) => (
+          <T key={l as string} style={{ fontFamily: font.semibold, fontSize: 12, color: t.label2, textAlign: al as any, ...(w ? { width: w as number } : { flex: 1 }) }}>{l as string}</T>
+        ))}
+      </View>
+      <Row date="" what="Balance b/f" dr="" cr="" bal={b(led.opening)} muted />
+      {led.rows.map((r) => (
+        <Row key={r.id} date={shortDate(r.date).replace(/ \d+$/, "")} what={r.particulars} dr={n(r.dr)} cr={n(r.cr)} bal={b(r.balance)} onPress={() => onOpen(r.id)} />
+      ))}
+      {!led.rows.length ? <T v="footnote" c="label3" center style={{ paddingVertical: 14 }}>No entries in this period</T> : null}
+      <Row date="" what="Total" dr={n(led.dr)} cr={n(led.cr)} bal={b(led.closing)} bold />
+    </View>
+  );
 }

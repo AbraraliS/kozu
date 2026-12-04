@@ -6,7 +6,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { expiries, fmtDate, typeOf } from "../../lib/cards";
+import { expiries, fmtDate, typeOf, type Extra } from "../../lib/cards";
+import { totp } from "../../lib/crypto";
 import type { Card } from "../../lib/hooks";
 import { loadPhoto, useVault, deletePhoto } from "../../lib/vault";
 import { Icon } from "../../ui/Icon";
@@ -101,6 +102,25 @@ export default function CardDetail() {
             );
           })}
         </Box>
+        {c.totp ? <TwoFactor secret={String(c.totp)} /> : null}
+        {((c as any).extra as Extra[] | undefined)?.filter((x) => x.value).length ? (
+          <Box pad={false} style={{ marginTop: space.m }}>
+            {((c as any).extra as Extra[]).filter((x) => x.value).map((x, i, all) => {
+              const k = `x${i}`;
+              const hidden = x.secret && !shown[k];
+              return (
+                <View key={k} style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.l, paddingRight: 8, minHeight: 64, borderBottomWidth: i === all.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
+                  <View style={{ flex: 1, paddingVertical: 10 }}>
+                    <T v="caption" c="label2">{x.label}</T>
+                    <T v="callout" selectable={!hidden} style={{ marginTop: 2 }}>{hidden ? "••••••" : x.value}</T>
+                  </View>
+                  {x.secret ? <IconButton icon={hidden ? "eye" : "eyeOff"} label={`${hidden ? "Show" : "Hide"} ${x.label}`} bg="transparent" tint={t.label2} onPress={() => setShown((s) => ({ ...s, [k]: !s[k] }))} /> : null}
+                  <IconButton icon="copy" label={`Copy ${x.label}`} bg="transparent" tint={t.label2} onPress={() => copy(x.label, x.value)} />
+                </View>
+              );
+            })}
+          </Box>
+        ) : null}
         {c.note ? <Box style={{ marginTop: space.m }}><T v="caption" c="label2">Note</T><T v="callout" style={{ marginTop: 4 }}>{c.note}</T></Box> : null}
 
         {photos.length ? (
@@ -146,6 +166,27 @@ function Action({ icon, label, onPress, testID }: { icon: any; label: string; on
     <Press testID={testID} onPress={onPress} style={{ flex: 1, height: 72, borderRadius: radius.l, backgroundColor: t.surface, alignItems: "center", justifyContent: "center", gap: 6 }}>
       <Icon name={icon} size={22} color={t.accent} />
       <T v="caption">{label}</T>
+    </Press>
+  );
+}
+
+/** The current authenticator code, refreshed every second, tap to copy. */
+function TwoFactor({ secret }: { secret: string }) {
+  const t = useTheme();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
+  let r: { code: string; left: number } | null = null;
+  try { r = totp(secret, now); } catch { r = null; }
+  if (!r) return <Box style={{ marginTop: space.m }}><T v="footnote" c="orange">The 2FA key is not valid. Edit it to fix.</T></Box>;
+  return (
+    <Press testID="totp" onPress={() => copySecret("2FA code", r!.code)} scaleTo={0.98}
+      style={{ marginTop: space.m, flexDirection: "row", alignItems: "center", gap: 12, padding: space.l, borderRadius: radius.l, backgroundColor: t.surface }}>
+      <Icon name="shield" size={22} color={t.green} weight="duotone" />
+      <View style={{ flex: 1 }}>
+        <T v="caption" c="label2">2FA code · tap to copy</T>
+        <T style={{ fontSize: 28, letterSpacing: 4, color: t.label, fontVariant: ["tabular-nums"] }}>{r.code.slice(0, 3)} {r.code.slice(3)}</T>
+      </View>
+      <T v="headline" c={r.left <= 5 ? "red" : "label2"}>{r.left}s</T>
     </Press>
   );
 }

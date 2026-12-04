@@ -2,7 +2,7 @@
 // name and expiry only; numbers, CVVs, PINs and photos are never included.
 import { Account, Txn, balances, totals, whoseMoney, periodSummary, monthKey, today } from "./money";
 import type { Card, Note } from "./hooks";
-import { typeOf, expiries } from "./cards";
+import { typeOf, expiries, isSecretType } from "./cards";
 
 const r = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
@@ -21,8 +21,8 @@ export function buildContext(accounts: Account[], txns: Txn[], notes: Note[], ca
     `Recent entries (newest first):`,
     ...txns.slice(0, 80).map((x) => `${x.date} ${x.kind} ${r(x.amount)} ${x.from ? "from " + name[x.from] : ""} ${x.to ? "to " + name[x.to] : ""} ${x.category || ""} ${x.note || ""}`.replace(/\s+/g, " ")),
     `Notes:`,
-    ...notes.slice(0, 25).map((n) => `- ${n.title}: ${n.blocks.map((b) => (b.k === "c" ? `[${b.done ? "x" : " "}] ` : "") + b.text).join(" / ").slice(0, 300)}`),
-    `Wallet (names and expiry only): ${cards.map((c) => `${typeOf(c.cardType).label}${c.bank || c.title || c.store ? " " + (c.bank || c.title || c.store) : ""}${expiries(c)[0] ? ` expires in ${expiries(c)[0].days} days` : ""}`).join("; ")}`,
+    ...notes.filter((n) => !n.archived).slice(0, 25).map((n) => `- ${n.title}: ${n.blocks.filter((b) => b.k !== "p").map((b) => (b.k === "c" ? `[${b.done ? "x" : " "}] ` : "") + b.text).join(" / ").slice(0, 300)}`),
+    `Wallet (names and expiry only): ${cards.filter((c) => !isSecretType(c.cardType)).map((c) => `${typeOf(c.cardType).label}${c.bank || c.title || c.store ? " " + (c.bank || c.title || c.store) : ""}${expiries(c)[0] ? ` expires in ${expiries(c)[0].days} days` : ""}`).join("; ")}`,
   ];
   return lines.join("\n");
 }

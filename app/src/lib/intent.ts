@@ -3,7 +3,7 @@
 // Each becomes a Proposal with an `action`, shown on the review screen like any other entry.
 import { Account, Kind, Txn, isParty } from "./money";
 
-export type Action = "balance" | "fix" | "delete";
+export type Action = "balance" | "fix" | "delete" | "repeat";
 
 // Banks and wallets people name without having a page yet: a balance for one creates the page.
 const KNOWN_PLACES: [RegExp, string, Kind][] = [

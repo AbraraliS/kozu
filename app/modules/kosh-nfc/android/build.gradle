@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.criza.kosh'
+version = '1.0.0'
+
+android {
+  namespace "dev.criza.kosh.nfc"
+}
+
+dependencies {
+  // Reads contactless bank cards (EMV): card number, expiry, network. Apache-2.0, github.com/devnied/EMV-NFC-Paycard-Enrollment
+  implementation "com.github.devnied.emvnfccard:library:3.2.0"
+}

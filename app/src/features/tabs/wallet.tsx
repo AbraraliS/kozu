@@ -23,8 +23,7 @@ export default function Wallet() {
   const peek = Math.round(ch * 0.27);
   const soon = cards.flatMap((c) => expiries(c).filter((e) => e.days <= 60).map((e) => ({ c, e }))).sort((a, b) => a.e.days - b.e.days);
   return (
-    <Screen testID="wallet" title="Wallet" fab={<Fab testID="add-card" label="Add card" onPress={() => router.push("/card-new")} />}
-      right={<IconButton icon="qr" label="Scan a QR code" onPress={() => router.push({ pathname: "/qr", params: { mode: "view" } })} />}>
+    <Screen testID="wallet" title="Wallet">
       {cards.length ? (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8, marginBottom: space.l }}>

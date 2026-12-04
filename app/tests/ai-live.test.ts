@@ -30,3 +30,37 @@ describe.skipIf(!url)("AI diary reader (live)", () => {
     expect(out.find((p) => p.action === "balance" && p.to === "new:ICICI" && p.amount === 9000)).toBeTruthy();
   }, 600_000);
 });
+
+describe.skipIf(!url)("AI story reader (live)", () => {
+  it("books a many-day story: held money, a new bank, an on-behalf order and a monthly duty", async () => {
+    const { parseDiaryAi } = await import("../src/lib/ai");
+    const accounts = [
+      { id: "cash", name: "Cash", kind: "cash" as const },
+      { id: "upi", name: "UPI", kind: "wallet" as const, aliases: "gpay" },
+      { id: "kotak", name: "Kotak", kind: "bank" as const },
+    ];
+    const text = "3/11 ko uncle ne 2 lakh cash diye, bole dadi ke ilaj ke liye sambhal ke rakhna aur har mahine 7 tarikh ko chemist ka 3000 dena. " +
+      "5/11 usme se 60k naye HDFC account me daale. 6/11 aur 45k HDFC me jama kiye. " +
+      "20/11 Imran ke liye Amazon pe cooler order kiya 7499 GPay se, usne 21/11 ko 7600 Kotak me bhej diye.";
+    const t0 = Date.now();
+    const out = await parseDiaryAi({ url: url!, token, model: process.env.KOSH_AI_MODEL || "gemma4:e4b" }, text, accounts, "2026-12-04", []);
+    console.log(`${((Date.now() - t0) / 1000).toFixed(0)}s`, JSON.stringify(out.map((p) => [p.action || "add", p.kind, p.amount, p.from, p.to, p.date, p.newKind, p.every, p.repeatDay])));
+    expect(out.find((p) => !p.action && p.amount === 200000 && p.kind === "transfer" && p.to === "cash" && p.date === "2026-11-03")).toBeTruthy();
+    expect(out.find((p) => p.action === "repeat" && p.amount === 3000 && p.repeatDay === 7)).toBeTruthy();
+    expect(out.find((p) => p.amount === 60000 && p.from === "cash" && /hdfc/i.test(p.to || "") && p.date === "2026-11-05")).toBeTruthy();
+    expect(out.find((p) => p.amount === 7499 && p.kind === "transfer" && p.from === "upi" && /imran/i.test(p.to || ""))).toBeTruthy();
+    expect(out.find((p) => p.amount === 7600 && /imran/i.test(p.from || "") && p.to === "kotak")).toBeTruthy();
+  }, 900_000);
+});
+
+describe.skipIf(!url)("AI share reader (live)", () => {
+  it("books my half of money a partner received as owed to me", async () => {
+    const { parseDiaryAi } = await import("../src/lib/ai");
+    const accounts = [{ id: "cash", name: "Cash", kind: "cash" as const }, { id: "farhan", name: "Farhan", kind: "person" as const }];
+    const text = "Farhan ko Joseph se 5500 mile, maine kaha baad me mera aadha bhej dena.";
+    const out = await parseDiaryAi({ url: url!, token, model: process.env.KOSH_AI_MODEL || "gemma4:e4b" }, text, accounts, "2026-12-04", []);
+    console.log("share", JSON.stringify(out.map((p) => [p.action || "add", p.kind, p.amount, p.from, p.to])));
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ kind: "income", amount: 2750, to: "farhan" });
+  }, 600_000);
+});

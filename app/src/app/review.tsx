@@ -6,7 +6,7 @@ import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDraft } from "../lib/draft";
 import { applyProposals, accountName, useBalances, useDiary } from "../lib/hooks";
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, TxnKind } from "../lib/money";
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, TxnKind, today } from "../lib/money";
 import type { Proposal } from "../lib/parse";
 import { parseAmount } from "../lib/parse";
 import { savePhoto, useVault } from "../lib/vault";
@@ -31,6 +31,7 @@ export default function Review() {
     p.action === "balance" ? !!p.to && Number.isFinite(p.amount)
     : p.action === "fix" ? !!p.target && p.amount > 0
     : p.action === "delete" ? !!p.target
+    : p.action === "repeat" ? p.amount > 0 && (p.kind === "income" ? p.to : p.kind === "expense" ? p.from : p.from && p.to)
     : p.amount > 0 && (p.kind === "income" ? p.to : p.kind === "expense" ? p.from : p.from && p.to));
 
   const save = async () => {
@@ -96,6 +97,8 @@ function ActionCard({ p, accounts, open, onToggle, onChange, onRemove, testID }:
   const isNew = !!p.to?.startsWith("new:");
   const look = p.action === "balance"
     ? { icon: "bank" as const, tint: t.blue, title: `${name}${isNew ? " (new page)" : ""}`, sub: isNew ? "Starts with this balance" : `Now ₹${now.toLocaleString("en-IN")} · ${p.amount - now >= 0 ? "+" : "−"}₹${Math.abs(p.amount - now).toLocaleString("en-IN")}` }
+    : p.action === "repeat"
+      ? { icon: "sync" as const, tint: t.purple, title: p.note || `${accountName(accounts, p.from)} → ${accountName(accounts, p.to)}`, sub: `${p.every === "week" ? "Every week" : `Every month on the ${p.repeatDay}`} · from ${p.date.slice(8)}/${p.date.slice(5, 7)}` }
     : p.action === "fix"
       ? { icon: "edit" as const, tint: t.orange, title: p.note || "Entry", sub: `Was ₹${(p.was || 0).toLocaleString("en-IN")} · ${p.date.slice(8)}/${p.date.slice(5, 7)}` }
       : { icon: "trash" as const, tint: t.red, title: p.note || "Entry", sub: `Remove · ${p.date.slice(8)}/${p.date.slice(5, 7)}` };
@@ -110,7 +113,7 @@ function ActionCard({ p, accounts, open, onToggle, onChange, onRemove, testID }:
           <T v="footnote" c="label2" lines={1}>{look.sub}</T>
         </View>
         <View style={{ alignItems: "flex-end" }}>
-          <T v="caption" c="label2">{p.action === "balance" ? "Balance" : p.action === "fix" ? "Now" : ""}</T>
+          <T v="caption" c="label2">{p.action === "balance" ? "Balance" : p.action === "fix" ? "Now" : p.action === "repeat" ? "Repeats" : ""}</T>
           <Amount value={p.amount} c={p.action === "delete" ? "label3" : "label"} style={{ fontFamily: font.semibold, textDecorationLine: p.action === "delete" ? "line-through" : "none" }} />
         </View>
         <Icon name={open ? "down" : "right"} size={16} color={t.label3} />
@@ -151,7 +154,7 @@ function MoveCard({ p, accounts, open, onToggle, onChange, onRemove, testID }: C
         </View>
         <View style={{ flex: 1 }}>
           <T v="callout" lines={1}>{look.title}</T>
-          <T v="footnote" c={missing ? "orange" : "label2"} lines={1}>{missing ? "Pick where it came from or went" : look.sub}</T>
+          <T v="footnote" c={missing ? "orange" : "label2"} lines={1}>{missing ? "Pick where it came from or went" : `${p.date !== today() ? `${Number(p.date.slice(8))}/${Number(p.date.slice(5, 7))} · ` : ""}${look.sub}`}</T>
         </View>
         <Amount value={p.kind === "expense" ? -p.amount : p.amount} sign={p.kind !== "transfer"} c={p.kind === "income" ? "green" : "label"} style={{ fontFamily: font.semibold }} />
         <Icon name={open ? "down" : "right"} size={16} color={t.label3} />

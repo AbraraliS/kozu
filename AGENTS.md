@@ -6,7 +6,7 @@ open source (MIT) and later to work with Crizo.
 
 - `app/`: Expo SDK 58 / React Native 0.88 (New Architecture), expo-router (routes in `app/src/app`),
   swipeable home tabs (react-native-tab-view + pager-view, `src/app/index.tsx`, screens in
-  `src/features/tabs`), Reanimated 4, Gesture Handler swipe rows, Inter fonts, SF/Material Symbols via expo-symbols (`src/ui/Icon.tsx`).
+  `src/features/tabs`), Reanimated 4, Gesture Handler swipe rows, Inter fonts, Phosphor icons (MIT, `src/ui/Icon.tsx`). Floating chrome (header buttons, add button, tab bar, Ask) lives in `src/app/index.tsx` above the pages.
 - `worker/`: API-only sync server (Hono + D1), live at kosh.crizatech.workers.dev (first Cloudflare account).
   Deploy: `npm run deploy` at the repo root.
 - The first PWA version was removed 2026-12-04 (git history has it); `app/tests/fixtures/web-k1.json` keeps

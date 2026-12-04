@@ -2,6 +2,7 @@
 // changed, and a box to write or speak the day in your own words.
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTabs } from "../../lib/tabs";
 import { ScrollView, TextInput, View, AppState, useWindowDimensions, type TextInputInstance } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -52,6 +53,9 @@ export default function TodayScreen() {
   const hide = usePrivacy((s) => s.hide);
   const togglePrivacy = usePrivacy((s) => s.toggle);
   const page = useMemo(() => dayPage(accounts, txns, day), [accounts, txns, day]);
+  const [only, setOnly] = useState<null | "income" | "expense" | "transfer">(null);
+  useEffect(() => setOnly(null), [day]);
+  const shown = only ? page.entries.filter((e) => e.kind === only) : page.entries;
   const tot = useMemo(() => totals(accounts, page.closing), [accounts, page]);
   const places = accounts.filter((a) => !a.archived && isLiquid(a));
   const [refreshing, setRefreshing] = useState(false);
@@ -74,15 +78,7 @@ export default function TodayScreen() {
       title={dayTitle(day)}
       kicker={dayKicker(day)}
       refreshing={refreshing}
-      onRefresh={async () => { setRefreshing(true); await refreshSms(); setRefreshing(false); }}
-      right={
-        <>
-          <IconButton testID="privacy" icon={hide ? "eyeOff" : "eye"} label={hide ? "Show amounts" : "Hide amounts"} onPress={() => { haptic.tap(); togglePrivacy(); }} />
-          <IconButton testID="settings" icon="settings" label="Settings" onPress={() => router.push("/settings")} />
-        </>
-      }
-      fab={<Fab testID="fab" label="Add" onPress={() => router.push("/capture")} onLongPress={() => router.push({ pathname: "/capture", params: { voice: "1" } })} />}
-    >
+      onRefresh={async () => { setRefreshing(true); await refreshSms(); setRefreshing(false); }}>
       <WeekStrip txns={txns} day={day} setDay={setDay} hide={hide} />
 
       {/* What I hold: swipe sideways to move between days */}
@@ -99,12 +95,14 @@ export default function TodayScreen() {
           <IconButton icon="left" label="Previous day" size={32} onPress={() => { haptic.tap(); setDay(addDays(day, -1)); }} />
           <IconButton icon="right" label="Next day" size={32} onPress={() => { if (day < today()) { haptic.tap(); setDay(addDays(day, 1)); } }} tint={day < today() ? t.label : t.label3} />
         </View>
-        <Amount testID="inhand-amount" value={tot.inHand} v="hero" roll style={{ marginTop: 2 }} />
+        <Press onPress={() => { haptic.tap(); useTabs.getState().go("khata"); }} scaleTo={0.98} accessibilityLabel="Open Khata">
+          <Amount testID="inhand-amount" value={tot.inHand} v="hero" roll style={{ marginTop: 2 }} />
+        </Press>
         <WhoseBar accounts={accounts} bal={page.closing} />
         <View style={{ flexDirection: "row", marginTop: space.l, gap: space.l }}>
-          <Stat label="In" value={page.income} c="green" />
-          <Stat label="Out" value={page.expense} c="label" />
-          <Stat label="Moved" value={page.moved} c="label2" />
+          <Stat label="In" value={page.income} c="green" on={only === "income"} onPress={() => setOnly(only === "income" ? null : "income")} />
+          <Stat label="Out" value={page.expense} c="label" on={only === "expense"} onPress={() => setOnly(only === "expense" ? null : "expense")} />
+          <Stat label="Moved" value={page.moved} c="label2" on={only === "transfer"} onPress={() => setOnly(only === "transfer" ? null : "transfer")} />
         </View>
         </LinearGradient>
       </Card>
@@ -132,11 +130,14 @@ export default function TodayScreen() {
       <ForYou txns={txns} day={day} hide={hide} />
 
       {/* The day's page */}
-      <Section title="Entries" action={page.entries.length ? "Count cash" : undefined} onAction={() => router.push("/count")}>
-        {page.entries.length ? (
+      <Section title={only ? `Entries · ${only === "income" ? "In" : only === "expense" ? "Out" : "Moved"}` : "Entries"}
+        action={only ? "Show all" : page.entries.length ? "Count cash" : undefined} onAction={() => (only ? setOnly(null) : router.push("/count"))}>
+        {shown.length ? (
           <Card pad={false}>
-            {page.entries.map((e, i) => <EntryRow testID={`entry-${i}`} key={e.id} t={e} accounts={accounts} last={i === page.entries.length - 1} />)}
+            {shown.map((e, i) => <EntryRow testID={`entry-${i}`} key={e.id} t={e} accounts={accounts} last={i === shown.length - 1} />)}
           </Card>
+        ) : only ? (
+          <Card><T v="footnote" c="label3" center>None on this day.</T></Card>
         ) : (
           <Card>
             <Empty icon="today" title="Nothing on this page yet" sub="Write or speak what happened. Try: 450 petrol cash, 5000 SBI me jama kiya" />
@@ -172,12 +173,15 @@ export default function TodayScreen() {
   );
 }
 
-function Stat({ label, value, c }: { label: string; value: number; c: "green" | "label" | "label2" }) {
+/** In / Out / Moved: tap to show only those entries below; tap again for all. */
+function Stat({ label, value, c, on, onPress }: { label: string; value: number; c: "green" | "label" | "label2"; on: boolean; onPress: () => void }) {
+  const t = useTheme();
   return (
-    <View style={{ flex: 1 }}>
-      <T v="caption" c="label2">{label}</T>
+    <Press testID={`stat-${label}`} onPress={() => { haptic.tap(); onPress(); }} scaleTo={0.95} accessibilityState={{ selected: on }}
+      style={{ flex: 1, marginHorizontal: -8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, backgroundColor: on ? t.surface : "transparent" }}>
+      <T v="caption" c={on ? "accent" : "label2"}>{label}</T>
       <Amount value={value} v="headline" c={c} short={Math.abs(value) >= 1e5} />
-    </View>
+    </Press>
   );
 }
 

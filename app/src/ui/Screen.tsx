@@ -9,14 +9,16 @@ import { Icon, IconName } from "./Icon";
 import { IconButton, Press, T, haptic } from "./kit";
 import { space, useTheme } from "./theme";
 import { Logo } from "./Logo";
+import { LinearGradient } from "expo-linear-gradient";
 
 /** True inside the swipeable tabs: the tab bar already sits above the system bar, so screens skip that inset. */
 export const InTabs = createContext(false);
 /** The tab screen's scroll position and top bar height, for content that reacts to scrolling (the wallet stack). */
 export const ScrollCtx = createContext<{ y: SharedValue<number>; barH: number } | null>(null);
+/** Room below the content: inside the tabs the floating tab bar sits over the page, so leave its height. */
 const useBottom = () => {
   const insets = useSafeAreaInsets();
-  return useContext(InTabs) ? 0 : insets.bottom;
+  return useContext(InTabs) ? insets.bottom + 74 : insets.bottom;
 };
 
 export function Screen({ title, kicker, right, children, fab, refreshing, onRefresh, testID, header }: {
@@ -30,6 +32,8 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
   const bigStyle = useAnimatedStyle(() => ({ opacity: interpolate(y.get(), [0, 50], [1, 0], Extrapolation.CLAMP) }));
   const barH = insets.top + 52;
   const bottom = useBottom();
+  // Inside the tabs, header buttons and the add button live in the home's floating layer instead.
+  const inTabs = useContext(InTabs);
   return (
     <View testID={testID} style={{ flex: 1, backgroundColor: t.bg }}>
       <Animated.ScrollView showsVerticalScrollIndicator={false}
@@ -37,7 +41,7 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={-200} tintColor="transparent" colors={["transparent"]} progressBackgroundColor="transparent" style={{ backgroundColor: "transparent" }} /> : undefined}
-        contentContainerStyle={{ paddingTop: barH, paddingHorizontal: space.l, paddingBottom: bottom + 120 }}
+        contentContainerStyle={{ paddingTop: barH, paddingHorizontal: space.l, paddingBottom: bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}
       >
         <Animated.View style={[{ paddingHorizontal: space.xs, marginBottom: space.l }, bigStyle]}>
           {kicker ? <T v="label" c="label2" style={{ textTransform: "uppercase", letterSpacing: 0.6 }}>{kicker}</T> : null}
@@ -49,19 +53,21 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
       </Animated.ScrollView>
       {/* Top bar: transparent at rest, frosted with a small title once scrolled */}
       <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: barH }}>
-        <Animated.View pointerEvents="none" style={[{ position: "absolute", inset: 0 }, barStyle]}>
-          <View style={{ flex: 1, backgroundColor: t.bg }} />
-          <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 0.5, backgroundColor: t.sep }} />
+        {/* No hard white bar: the page fades out under the status bar, and the title floats in its own capsule */}
+        <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, top: 0, height: barH + 22 }, barStyle]}>
+          <LinearGradient colors={[t.bg, t.bg, t.bg + "00"]} locations={[0, 0.68, 1]} style={{ flex: 1 }} />
         </Animated.View>
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: space.l }}>
           <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, alignItems: "center" }, barStyle]}>
-            <T v="headline">{title}</T>
+            <View style={{ paddingHorizontal: 16, height: 36, borderRadius: 18, justifyContent: "center", backgroundColor: t.surface, borderWidth: 0.5, borderColor: t.sep, boxShadow: t.dark ? "0 4px 14px rgba(0,0,0,0.5)" : "0 4px 14px rgba(0,0,0,0.08)" }}>
+              <T v="headline" lines={1}>{title}</T>
+            </View>
           </Animated.View>
           <View style={{ flex: 1 }} />
-          <View style={{ flexDirection: "row", gap: 8 }}>{right}</View>
+          {inTabs ? null : <View style={{ flexDirection: "row", gap: 8 }}>{right}</View>}
         </View>
       </View>
-      {fab}
+      {inTabs ? null : fab}
     </View>
   );
 }

@@ -9,6 +9,9 @@ import { readAadhaarQr, readIdText, readPaymentCard } from "../lib/scan";
 import { CARD_ICON, Icon } from "../ui/Icon";
 import { Press, T, haptic } from "../ui/kit";
 import { toast } from "../ui/toast";
+import { nfc } from "../../modules/kosh-nfc";
+import { Logo } from "../ui/Logo";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { radius, space, useTheme } from "../ui/theme";
 
 export type CardDraft = { cardType: string; fields: Record<string, string>; photos: string[]; barcode?: { value: string; format: string }; found: string[] };
@@ -45,6 +48,27 @@ export async function cardFromUris(uris: string[], known?: { texts: string[] }):
 export default function CardNew() {
   const t = useTheme();
   const [busy, setBusy] = useState(false);
+  const [tapping, setTapping] = useState(false);
+  const nfcState = nfc?.state() ?? "none";
+  /** Tap a contactless card on the back of the phone: number, expiry and network fill themselves. */
+  const tap = async () => {
+    if (!nfc) return;
+    if (tapping) { nfc.cancel(); setTapping(false); return; }
+    setTapping(true);
+    haptic.tap();
+    try {
+      const r = await nfc.readCard();
+      haptic.success();
+      const fields: Record<string, string> = { number: r.number.replace(/(\d{4})(?=\d)/g, "$1 "), expiry: r.expiry };
+      if (r.holder) fields.holder = r.holder;
+      useCardDraft.getState().set({ cardType: "payment", fields, photos: [], found: Object.keys(fields) });
+      router.replace("/card-edit");
+    } catch (e: any) {
+      if (e?.code !== "cancelled" && !/stopped|new read/i.test(e?.message || "")) toast(e?.message || "Could not read the card", { error: true });
+    } finally {
+      setTapping(false);
+    }
+  };
   const scan = async () => {
     setBusy(true);
     try {
@@ -69,6 +93,19 @@ export default function CardNew() {
           <T v="sub" style={{ color: t.accentInk, opacity: 0.75 }}>Front, then back. Kosh fills the rest.</T>
         </View>
       </Press>
+      {nfcState !== "none" ? (
+        <Press testID="nfc-tap" onPress={nfcState === "off" ? () => toast("Turn on NFC in the phone's settings, then tap here.") : tap}
+          style={{ marginTop: space.m, borderRadius: radius.xl, backgroundColor: t.surface, padding: 18, flexDirection: "row", alignItems: "center", gap: 16 }}>
+          <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center" }}>
+            {tapping ? <Logo size={34} loading shadow={false} /> : <Icon name="card" size={28} color={t.accent} />}
+          </View>
+          <View style={{ flex: 1 }}>
+            <T v="headline">{tapping ? "Hold the card on the back" : "Tap a bank card"}</T>
+            <T v="footnote" c="label2">{tapping ? "Keep it still for a second. Tap here to stop." : nfcState === "off" ? "NFC is off in phone settings" : "Contactless: number and expiry fill instantly"}</T>
+          </View>
+        </Press>
+      ) : null}
+      {tapping ? <Animated.View entering={FadeIn}><T v="caption" c="label3" center style={{ marginTop: 8 }}>Only the number, expiry and network are read. The PIN and CVV are not on the chip.</T></Animated.View> : null}
       <T v="title3" style={{ marginTop: space.xxl, marginBottom: space.m, marginLeft: 4 }}>Or choose</T>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {CARD_TYPES.map((ty) => (

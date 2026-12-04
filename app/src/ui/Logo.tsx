@@ -53,7 +53,7 @@ export function Logo({ size = 72, animate = false, loading = false, shadow = tru
   const id = `k${size}`;
 
   return (
-    <Animated.View style={[{ width: size, height: size, borderRadius: size * 0.28 }, shadow ? { boxShadow: `0 ${size * 0.12}px ${size * 0.4}px rgba(201,151,47,0.35)` } : null, tileStyle]}
+    <Animated.View style={[{ width: size, height: size, borderRadius: size * 0.28 }, shadow ? { boxShadow: `0 ${Math.round(size * 0.06)}px ${Math.round(size * 0.18)}px rgba(0,0,0,0.18)` } : null, tileStyle]}
       accessibilityRole={loading ? "progressbar" : "image"} accessibilityLabel={loading ? "Loading" : "Kosh"}>
       <Svg width={size} height={size} viewBox="0 0 100 100">
         <Defs>

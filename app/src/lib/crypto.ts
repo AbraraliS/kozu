@@ -22,6 +22,8 @@ import { argon2idAsync } from "@noble/hashes/argon2.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { pbkdf2Async } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha1 } from "@noble/hashes/legacy.js";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -245,4 +247,58 @@ export function strength(p: string) {
   if (/[a-z]/.test(p) && /[A-Z0-9]/.test(p)) s++;
   if (/[^a-zA-Z0-9]/.test(p) || p.split(/\s+/).length >= 3) s++;
   return Math.min(4, s);
+}
+
+// ---------- Password manager helpers ----------
+
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+/** Base32 (RFC 4648) as used by authenticator apps; spaces and lower case allowed. */
+export function fromBase32(text: string) {
+  const clean = text.toUpperCase().replace(/[\s=-]/g, "");
+  let bits = 0, value = 0;
+  const out: number[] = [];
+  for (const ch of clean) {
+    const i = B32.indexOf(ch);
+    if (i < 0) throw new VaultError("bad-secret", "That 2FA key has letters an authenticator key cannot have.");
+    value = (value << 5) | i;
+    bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return new Uint8Array(out);
+}
+
+/** The 6-digit code an authenticator app shows (TOTP, SHA-1, 30 s), and seconds left. Accepts a bare key or an
+ *  otpauth:// link. */
+export function totp(secret: string, now = Date.now(), digits = 6, period = 30) {
+  const m = secret.match(/[?&]secret=([^&]+)/i);
+  const key = fromBase32(m ? decodeURIComponent(m[1]) : secret);
+  const counter = Math.floor(now / 1000 / period);
+  const msg = new Uint8Array(8);
+  let c = counter;
+  for (let i = 7; i >= 0; i--) { msg[i] = c & 255; c = Math.floor(c / 256); }
+  const h = hmac(sha1, key, msg);
+  const o = h[h.length - 1] & 15;
+  const bin = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return { code: String(bin % 10 ** digits).padStart(digits, "0"), left: period - (Math.floor(now / 1000) % period) };
+}
+
+/** A strong random password from the phone's secure random source (no modulo bias). */
+export function makePassword(length = 18, opts: { digits?: boolean; symbols?: boolean } = { digits: true, symbols: true }) {
+  const sets = ["abcdefghijkmnopqrstuvwxyz", "ABCDEFGHJKLMNPQRSTUVWXYZ", ...(opts.digits !== false ? ["23456789"] : []), ...(opts.symbols !== false ? ["!@#$%&*-_+=?"] : [])];
+  const all = sets.join("");
+  const pick = (chars: string) => {
+    for (;;) {
+      const b = randomBytes(1)[0];
+      if (b < 256 - (256 % chars.length)) return chars[b % chars.length];
+    }
+  };
+  const out = sets.map(pick); // at least one from each set
+  while (out.length < length) out.push(pick(all));
+  for (let i = out.length - 1; i > 0; i--) { // shuffle
+    let j: number;
+    do { j = randomBytes(1)[0]; } while (j >= 256 - (256 % (i + 1)));
+    j %= i + 1;
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out.join("");
 }
