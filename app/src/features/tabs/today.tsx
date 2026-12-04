@@ -18,6 +18,7 @@ import { EntryRow, PlaceTile, WhoseBar } from "../../ui/money";
 import { Fab, Screen } from "../../ui/Screen";
 import { toast } from "../../ui/toast";
 import { font, radius, space, useTheme } from "../../ui/theme";
+import { LinearGradient } from "expo-linear-gradient";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -78,20 +79,19 @@ export default function TodayScreen() {
       }
       fab={<Fab testID="fab" label="Add" onPress={() => router.push("/capture")} onLongPress={() => router.push({ pathname: "/capture", params: { voice: "1" } })} />}
     >
-      {/* Day switcher */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: -8, marginBottom: space.l, paddingHorizontal: space.xs }}>
-        <IconButton icon="left" label="Previous day" size={34} onPress={() => { haptic.tap(); setDay(addDays(day, -1)); }} />
-        <IconButton icon="right" label="Next day" size={34} onPress={() => { if (day < today()) { haptic.tap(); setDay(addDays(day, 1)); } }} tint={day < today() ? t.label : t.label3} />
-        {day !== today() ? (
-          <Press onPress={() => setDay(today())} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: t.accentSoft, justifyContent: "center" }}>
-            <T v="label" c="accent">Back to today</T>
-          </Press>
-        ) : null}
-      </View>
-
       {/* What I hold */}
-      <Card testID="inhand">
-        <T v="footnote" c="label2">{day === today() ? "In hand now" : "In hand that night"}</T>
+      <Card testID="inhand" pad={false}>
+        <LinearGradient colors={[t.accentSoft, t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ padding: space.l }}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <T v="footnote" c="label2" style={{ flex: 1 }}>{day === today() ? "In hand now" : "In hand that night"}</T>
+          {day !== today() ? (
+            <Press onPress={() => { haptic.tap(); setDay(today()); }} style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, backgroundColor: t.accentSoft, justifyContent: "center", marginRight: 6 }}>
+              <T v="label" c="accent">Today</T>
+            </Press>
+          ) : null}
+          <IconButton icon="left" label="Previous day" size={32} onPress={() => { haptic.tap(); setDay(addDays(day, -1)); }} />
+          <IconButton icon="right" label="Next day" size={32} onPress={() => { if (day < today()) { haptic.tap(); setDay(addDays(day, 1)); } }} tint={day < today() ? t.label : t.label3} />
+        </View>
         <Amount testID="inhand-amount" value={tot.inHand} v="hero" style={{ marginTop: 2 }} />
         <WhoseBar accounts={accounts} bal={page.closing} />
         <View style={{ flexDirection: "row", marginTop: space.l, gap: space.l }}>
@@ -99,12 +99,13 @@ export default function TodayScreen() {
           <Stat label="Out" value={page.expense} c="label" />
           <Stat label="Moved" value={page.moved} c="label2" />
         </View>
+        </LinearGradient>
       </Card>
 
       {/* Places */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l, marginTop: space.m }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 10 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l, marginTop: space.m }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 10, alignItems: "stretch" }}>
         {places.map((a) => <PlaceTile key={a.id} a={a} value={page.closing[a.id] || 0} />)}
-        <Press onPress={() => router.push("/page-edit")} style={{ width: 64, borderRadius: radius.l, backgroundColor: t.fill, alignItems: "center", justifyContent: "center" }}>
+        <Press onPress={() => router.push("/page-edit")} accessibilityLabel="Add a place" style={{ width: 64, alignSelf: "stretch", borderRadius: radius.l, backgroundColor: t.fill, alignItems: "center", justifyContent: "center" }}>
           <Icon name="add" size={24} color={t.label2} />
         </Press>
       </ScrollView>
@@ -169,7 +170,7 @@ function Stat({ label, value, c }: { label: string; value: number; c: "green" | 
   return (
     <View style={{ flex: 1 }}>
       <T v="caption" c="label2">{label}</T>
-      <Amount value={value} v="headline" c={c} short />
+      <Amount value={value} v="headline" c={c} short={Math.abs(value) >= 1e5} />
     </View>
   );
 }

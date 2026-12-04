@@ -86,7 +86,11 @@ export const useVault = create<State>((set, get) => ({
   async unlockPassword(password, onProgress) {
     const info = await store.getMeta<KeyInfo>("keyinfo");
     if (!info) throw new C.VaultError("no_vault", "No vault on this phone.");
-    await openWith(await C.unwrapWithPassword(info.password, password, onProgress), set);
+    const t0 = Date.now();
+    const key = await C.unwrapWithPassword(info.password, password, onProgress);
+    const t1 = Date.now();
+    await openWith(key, set);
+    console.log(`[kosh] unlock: key ${t1 - t0} ms, open ${Date.now() - t1} ms`);
   },
 
   async unlockRecovery(code, newPassword) {

@@ -79,7 +79,7 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
         <Animated.View pointerEvents="none" style={{ position: "absolute", top: 8, left: 0, width: itemW - 16, height: 48, borderRadius: 16, backgroundColor: t.accentSoft, transform: [{ translateX: x }] }} />
         {ROUTES.map((r, i) => {
           const on = index === i;
-          const opacity = position.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [0.6, 1, 0.6], extrapolate: "clamp" });
+          const opacity = position.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [0.85, 1, 0.85], extrapolate: "clamp" });
           return (
             <Pressable key={r.key} testID={`tab-${r.key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={r.title}
               onPress={() => onPick(i)} style={{ width: itemW, alignItems: "center", justifyContent: "center" }}>

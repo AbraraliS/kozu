@@ -1,0 +1,15 @@
+# Launch Kosh. On a development build the launcher appears first: connect it to Metro on this PC
+# (adb reverse tcp:8081 tcp:8081) and close the dev menu it opens once. Release builds skip all of this.
+appId: dev.criza.kosh
+---
+- launchApp
+- runFlow:
+    when: { visible: "DEVELOPMENT SERVERS" }
+    commands:
+      - openLink: "exp+kosh://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+      - extendedWaitUntil: { notVisible: "DEVELOPMENT SERVERS", timeout: 120000 }
+- runFlow:
+    when: { visible: "Toggle performance monitor" }
+    commands:
+      - tapOn: { point: "50%,8%" }
+- extendedWaitUntil: { visible: { id: "setup|unlock-pw|today|recovery-code" }, timeout: 120000 }

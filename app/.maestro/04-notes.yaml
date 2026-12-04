@@ -1,9 +1,9 @@
 # Notes: write a note with a checklist, tick an item, find it by search.
 appId: dev.criza.kosh
 ---
-- launchApp
+- runFlow: start.yaml
 - runFlow: { file: unlock.yaml }
-- tapOn: "Notes"
+- tapOn: { id: "tab-notes" }
 - tapOn: { id: "new-note" }
 - inputText: "Shopping"
 - tapOn: { id: "add-check" }

@@ -1,9 +1,9 @@
 # Wallet: add a PAN card by hand, see it in the stack, open it, reveal and copy.
 appId: dev.criza.kosh
 ---
-- launchApp
+- runFlow: start.yaml
 - runFlow: { file: unlock.yaml }
-- tapOn: "Wallet"
+- tapOn: { id: "tab-wallet" }
 - extendedWaitUntil: { visible: { id: "wallet" }, timeout: 5000 }
 - tapOn: { id: "add-card" }
 - tapOn: { id: "type-pan" }

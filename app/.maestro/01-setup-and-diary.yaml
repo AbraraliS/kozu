@@ -3,7 +3,7 @@
 appId: dev.criza.kosh
 ---
 - clearState
-- launchApp
+- runFlow: start.yaml
 - tapOn: { id: "setup" }
 - tapOn: { id: "pw" }
 - inputText: "kosh-test-pass-1"
@@ -23,7 +23,7 @@ appId: dev.criza.kosh
 - inputText: "Got salary 50000 in bank. Petrol 500 cash. Rahul ko 2000 udhar diye cash"
 - tapOn: { id: "composer-send" }
 - extendedWaitUntil: { visible: { id: "review-save" }, timeout: 15000 }
-- assertVisible: "3 entries"
+- assertVisible: "3 changes"
 - takeScreenshot: shots/02-review
 - tapOn: { id: "review-save" }
 - extendedWaitUntil: { visible: { id: "entry-0" }, timeout: 15000 }

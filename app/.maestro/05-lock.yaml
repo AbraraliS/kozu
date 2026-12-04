@@ -1,9 +1,9 @@
 # Lock: wrong password is refused, right one opens.
 appId: dev.criza.kosh
 ---
-- launchApp
+- runFlow: start.yaml
 - runFlow: { file: unlock.yaml }
-- tapOn: "Today"
+- tapOn: { id: "tab-today" }
 - tapOn: { id: "settings" }
 - tapOn: "Lock now"
 - tapOn: { id: "unlock-pw" }

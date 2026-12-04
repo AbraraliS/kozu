@@ -80,8 +80,8 @@ function EntryRowBody({ t, accounts, last, onPress, showDate, testID }: { t: Txn
   const look = txnLook(t, accounts);
   const color = t.kind === "income" ? "green" : t.kind === "expense" ? "label" : "label2";
   return (
-    <Press testID={testID} onPress={onPress ?? (() => router.push({ pathname: "/entry", params: { id: t.id } }))} scaleTo={0.985}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.l, gap: space.m }}>
+    <Press testID={testID} onPress={onPress ?? (() => router.push({ pathname: "/entry", params: { id: t.id } }))} scaleTo={1}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.l, gap: space.m, backgroundColor: th.surface }}>
         <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: look.tint + "22", alignItems: "center", justifyContent: "center" }}>
           <Icon name={look.icon as any} size={20} color={look.tint} />
         </View>
