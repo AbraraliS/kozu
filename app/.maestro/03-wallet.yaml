@@ -22,5 +22,5 @@ appId: dev.criza.kosh
 - tapOn: { id: "lift-open" }
 - assertVisible: "ABCDE1234F"
 - tapOn: { id: "copy-number" }
-- assertVisible: "copied"
+- assertVisible: ".*copied.*"
 - takeScreenshot: shots/09-card-detail

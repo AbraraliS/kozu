@@ -15,7 +15,8 @@ import { describe, dueRecurring } from "../../lib/recurring";
 import { useVault } from "../../lib/vault";
 import { Button } from "../../ui/kit";
 import { addDays, dayPage, flowOf, isLiquid, today, totals } from "../../lib/money";
-import { readWords } from "../../lib/read";
+import { readWords, recentTxns } from "../../lib/read";
+import { parseDiary } from "../../lib/parse";
 import { useDraft } from "../../lib/draft";
 import { checkSms } from "../../lib/capture";
 import { Icon } from "../../ui/Icon";
@@ -192,13 +193,20 @@ function Composer({ day }: { day: string }) {
   const input = useRef<TextInputInstance>(null);
   const { accounts } = useBalances();
   const settings = useSettings();
+  // Live reading while typing (on the phone, instant): what Kozu understood, before you send it.
+  const [quiet, setQuiet] = useState("");
+  const has = !!text.trim();
+  useEffect(() => { useTabs.getState().setWriting(has); return () => useTabs.getState().setWriting(false); }, [has]);
+  useEffect(() => { const h = setTimeout(() => setQuiet(text), 220); return () => clearTimeout(h); }, [text]);
+  const live = useMemo(() => (quiet.trim().length > 2 ? parseDiary(quiet, accounts, day, recentTxns(day)) : null), [quiet, accounts, day]);
+  const nameOf = (id?: string) => (id?.startsWith("new:") ? id.slice(4) : accounts.find((a) => a.id === id)?.name || "");
   const send = async () => {
     const s = text.trim();
     if (!s) return;
     setBusy(true);
     try {
-      const r = await readWords(s, accounts, day, settings, (e) => toast(`AI not reached: ${e.message}. Using the quick reader.`, { error: true }));
-      useDraft.getState().set({ proposals: r.entries, words: r.words, text: s, source: "diary", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
+      const r = await readWords(s, accounts, day, settings, (e) => toast(`Kozu AI not reached: ${e.message}. Using the quick reader.`, { error: true }));
+      useDraft.getState().set({ aiAlt: undefined, proposals: r.entries, words: r.words, text: s, source: "diary", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
       setText("");
       input.current?.blur();
       router.push("/review");
@@ -207,23 +215,45 @@ function Composer({ day }: { day: string }) {
     }
   };
   return (
-    <Animated.View entering={FadeIn} style={{ marginTop: space.m, backgroundColor: t.surface, borderRadius: radius.l, padding: 6, paddingLeft: 16, flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
-      <TextInput
-        testID="composer"
-        ref={input}
-        value={text}
-        onChangeText={setText}
-        placeholder="Write your day…"
-        placeholderTextColor={t.label3}
-        selectionColor={t.accent}
-        multiline
-        style={{ flex: 1, color: t.label, fontFamily: font.regular, fontSize: 17, lineHeight: 23, paddingVertical: 12, maxHeight: 160 }}
-      />
-      {text.trim() ? (
-        <IconButton testID="composer-send" icon="send" label="Add to diary" bg={t.accent} tint={t.accentInk} size={44} onPress={send} />
-      ) : (
-        <IconButton testID="composer-mic" icon="mic" label="Speak" bg={t.accentSoft} tint={t.accent} size={44} onPress={() => router.push({ pathname: "/capture", params: { voice: "1" } })} />
-      )}
+    <Animated.View entering={FadeIn} style={{ marginTop: space.m, backgroundColor: t.surface, borderRadius: radius.l, padding: 6, paddingLeft: 16 }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
+        <TextInput
+          testID="composer"
+          ref={input}
+          value={text}
+          onChangeText={setText}
+          placeholder="Write your day… petrol 450 cash, Rahul ko 2000 diye"
+          placeholderTextColor={t.label3}
+          selectionColor={t.accent}
+          multiline
+          style={{ flex: 1, color: t.label, fontFamily: font.regular, fontSize: 17, lineHeight: 24, paddingVertical: 12, maxHeight: 160 }}
+        />
+        {text.trim() ? (
+          <IconButton testID="composer-send" icon="send" label="Add to diary" bg={t.accent} tint={t.accentInk} size={44} onPress={send} />
+        ) : (
+          <IconButton testID="composer-mic" icon="mic" label="Speak" bg={t.accentSoft} tint={t.accent} size={44} onPress={() => router.push({ pathname: "/capture", params: { voice: "1" } })} />
+        )}
+      </View>
+      {live?.story ? (
+        <Animated.View entering={FadeIn.duration(140)} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 10, paddingRight: 8 }}>
+          <Icon name="ask" size={15} color={t.accent} />
+          <T v="footnote" c="label2" style={{ flex: 1 }}>{aiConfig(settings) ? "A long story: Kozu AI will read it all, in order." : "A long story: connect Kozu AI to read it right. You can still check each entry."}</T>
+        </Animated.View>
+      ) : live && (live.entries.length || live.unsure.length) ? (
+        <Animated.View entering={FadeIn.duration(140)} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingBottom: 8, paddingRight: 8 }}>
+          {live.entries.slice(0, 6).map((e, i) => {
+            const inn = e.kind === "income" || (e.kind === "transfer" && nameOf(e.from) && accounts.find((a) => a.id === e.from && (a.kind === "person" || a.kind === "business")));
+            const where = e.kind === "expense" ? nameOf(e.from) : e.kind === "income" ? nameOf(e.to) : `${nameOf(e.from) || "?"} → ${nameOf(e.to) || "?"}`;
+            return (
+              <View key={i} testID={`live-${i}`} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: t.fill }}>
+                <T v="footnote" c={inn ? "green" : "label"} style={{ fontFamily: font.semibold }}>{inn ? "+" : e.kind === "expense" ? "−" : ""}₹{Math.round(e.amount).toLocaleString("en-IN")}</T>
+                <T v="footnote" c="label2" lines={1}>{[e.category && e.kind !== "transfer" ? e.category : "", where].filter(Boolean).join(" · ")}</T>
+              </View>
+            );
+          })}
+          {live.unsure.length ? <T v="footnote" c="orange" style={{ alignSelf: "center" }}>{live.unsure.length} unclear{aiConfig(settings) ? ": Kozu AI will read it" : ""}</T> : null}
+        </Animated.View>
+      ) : null}
       {busy ? <Animated.View entering={FadeIn.duration(120)} style={{ position: "absolute", inset: 0, borderRadius: radius.l, backgroundColor: t.surface + "E6", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10 }}><Logo size={30} loading shadow={false} /><T v="sub" c="label2">Reading</T></Animated.View> : null}
     </Animated.View>
   );

@@ -9,7 +9,14 @@ appId: dev.criza.kosh
       - openLink: "exp+kosh://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
       - extendedWaitUntil: { notVisible: "DEVELOPMENT SERVERS", timeout: 120000 }
 - runFlow:
+    when: { visible: "This is the developer menu.*" }
+    commands:
+      - tapOn: "Continue"
+- runFlow:
     when: { visible: "Toggle performance monitor" }
     commands:
-      - tapOn: { point: "50%,8%" }
+      - back
 - extendedWaitUntil: { visible: { id: "setup|unlock-pw|today|recovery-code" }, timeout: 120000 }
+# Development builds only: drag the floating dev gear off the top-right corner, where it covers Save buttons.
+- swipe: { start: "94%,10%", end: "94%,62%", duration: 600 }
+

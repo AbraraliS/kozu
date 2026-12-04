@@ -15,7 +15,8 @@ code. Without one of them nobody, including the developer, can read it.
 | Feature | What is sent | Where |
 | --- | --- | --- |
 | Sync (off by default) | Encrypted records only | The sync server you choose (by default the project's Cloudflare Worker), which cannot decrypt them |
-| Kozu AI (off until you add a server) | The text you type or speak, page names, and a money summary when you ask a question | The AI server whose address you enter. Passwords, card numbers, ID numbers, CVV and PIN are never sent |
+| Kozu AI (off until you choose a provider) | The text you type or speak, page names, a money summary when you ask a question, and a bill photo when you scan one | The provider you pick: your own Ollama server, or a cloud service (Groq, Google Gemini, OpenAI, Anthropic, OpenRouter, Mistral, or a custom address) with your own key. Passwords, card numbers, ID numbers, CVV and PIN are never sent. For cloud providers Kozu first masks phone numbers, emails, UPI IDs, PAN, Aadhaar, IFSC, card and account numbers; amounts stay. Each cloud provider's own terms decide whether it keeps or trains on what it receives (for example, Google's free Gemini tier may use it). Your own server is not masked because it is yours |
+| Tidy by itself (off by default) | Short notes of entries without a category | The Kozu AI provider you picked, masked the same way |
 | Investment prices | Fund codes and coin names you track | mfapi.in and CoinGecko |
 | Update check | A normal request for the latest release | GitHub (api.github.com) |
 

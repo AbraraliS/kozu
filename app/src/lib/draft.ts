@@ -14,6 +14,8 @@ type Draft = {
   pendingIds: string[];
   /** Kozu AI is still reading; its answer replaces the proposals when it comes. */
   refining?: boolean;
+  /** For a long story: Kozu AI's own reading, offered next to the quick one instead of replacing it. */
+  aiAlt?: Proposal[];
   set(p: Partial<Omit<Draft, "set" | "setDay">>): void;
 };
 

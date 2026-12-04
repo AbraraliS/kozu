@@ -255,10 +255,12 @@ export function SwipeTabs<K extends string>({ value, keys, onChange, children }:
 }
 
 // ---------- Inputs ----------
-export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: string; right?: ReactNode; big?: boolean }>(function Field({ label, right, big, style, ...rest }, ref) {
+export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: string; right?: ReactNode; big?: boolean }>(function Field({ label, right, big, style, secureTextEntry, ...rest }, ref) {
   const onCard = useContext(OnSurface);
   const t = useTheme();
   const [focus, setFocus] = useState(false);
+  // Every password box gets an eye to show what was typed; it hides again when the box closes.
+  const [shown, setShown] = useState(false);
   return (
     <View style={{ marginBottom: space.m }}>
       {label ? <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 4 }}>{label}</T> : null}
@@ -270,8 +272,15 @@ export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: st
           onFocus={(e) => { setFocus(true); rest.onFocus?.(e); }}
           onBlur={(e) => { setFocus(false); rest.onBlur?.(e); }}
           style={[big ? type.title : type.body, { flex: 1, color: t.label, minHeight: big ? 60 : 50, paddingVertical: 10 }, style]}
+          secureTextEntry={!!secureTextEntry && !shown}
           {...rest}
         />
+        {secureTextEntry ? (
+          <Pressable testID={rest.testID ? `${rest.testID}-eye` : undefined} accessibilityRole="button" accessibilityLabel={shown ? "Hide password" : "Show password"}
+            hitSlop={10} onPress={() => { setShown((v) => !v); haptic.tap(); }} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center", marginRight: -8 }}>
+            <Icon name={shown ? "eyeOff" : "eye"} size={20} color={t.label2} />
+          </Pressable>
+        ) : null}
         {right}
       </View>
     </View>

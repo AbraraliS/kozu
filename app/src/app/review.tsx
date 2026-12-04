@@ -67,12 +67,19 @@ export default function Review() {
   return (
     <View style={{ flex: 1 }}>
       <KeyboardAwareScrollView bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
-        <T v="title">{list.length ? (list.length === 1 ? "1 change" : `${list.length} changes`) : "Nothing to book"}</T>
+        <T v="title">{list.length ? (list.length === 1 ? "1 change" : `${list.length} changes`) : draft.refining ? "Reading your story" : "Nothing to book"}</T>
         {draft.text ? <T v="sub" c="label2" style={{ marginTop: 4 }} lines={3}>“{draft.text}”</T> : null}
         {draft.refining ? (
           <Animated.View entering={FadeIn} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: space.s }}>
             <Logo size={20} loading shadow={false} />
-            <T v="footnote" c="label2">Kozu AI is checking. You can add these now.</T>
+            <T v="footnote" c="label2" style={{ flex: 1 }}>{list.length ? "Kozu AI is checking. You can add these now." : "Kozu AI is reading it all, in order. Entries show here when it is done."}</T>
+          </Animated.View>
+        ) : null}
+        {draft.aiAlt?.length ? (
+          <Animated.View entering={FadeIn} style={{ marginTop: space.m, padding: 12, borderRadius: radius.m, backgroundColor: t.accentSoft, flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Icon name="ask" size={18} color={t.accent} />
+            <T v="footnote" style={{ flex: 1 }}>Kozu AI read it as {draft.aiAlt.length === 1 ? "1 entry" : `${draft.aiAlt.length} entries`}.</T>
+            <Button testID="use-ai" title="Use it" small onPress={() => { touched.current = true; setList(draft.aiAlt!); useDraft.getState().set({ aiAlt: undefined }); haptic.tap(); }} />
           </Animated.View>
         ) : null}
         <View style={{ gap: 10, marginTop: space.l }}>

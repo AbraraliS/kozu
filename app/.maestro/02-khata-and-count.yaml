@@ -15,6 +15,7 @@ appId: dev.criza.kosh
 - takeScreenshot: shots/05-person-page
 - back
 - tapOn: { id: "tab-today" }
+- scrollUntilVisible: { element: "Count cash", direction: DOWN, centerElement: true, timeout: 10000 }
 - tapOn: "Count cash"
 - tapOn: { id: "denom-500" }
 - inputText: "3"

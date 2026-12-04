@@ -1,7 +1,6 @@
 // Download a release APK and open Android's installer for it (native side of lib/update.ts).
 import Constants from "expo-constants";
 import * as FS from "expo-file-system/legacy";
-import * as IntentLauncher from "expo-intent-launcher";
 import type { Release } from "./update";
 import { away } from "./vault";
 
@@ -18,6 +17,8 @@ export async function installUpdate(rel: Release, onProgress?: (p: number) => vo
   const r = await dl.downloadAsync();
   if (!r || r.status !== 200) throw new Error("Download failed. Try again on Wi-Fi.");
   const uri = await FS.getContentUriAsync(r.uri);
+  // Loaded only here: older builds without the native module still start.
+  const IntentLauncher = require("expo-intent-launcher") as typeof import("expo-intent-launcher");
   await away(() => IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
     data: uri,
     type: "application/vnd.android.package-archive",

@@ -64,6 +64,10 @@ tampered file cannot replace the app.
   a table, points or a to-do list, summarise, title, and translate (English, Hindi, Gujarati).
 
 ### Also
+- Long stories: write a whole week in one go ("on 9/3 put 20k in my bank, on 11/3 ordered a mixer
+  for my sister and she sent me 1900") and Kozu splits it by day, opens pages for new banks and people,
+  and turns "give me 5k each month" into a monthly reminder.
+- Wallet photos: swipe through them, share or save one, and browse every photo in one gallery.
 - Recycle bin: deleted items wait 30 days and can be restored.
 - Erase everything, behind a typed confirmation.
 - Light and dark themes; hold the round buttons for quick actions.
@@ -77,7 +81,11 @@ tampered file cannot replace the app.
 - Screenshots and screen recording are blocked.
 - Passwords, card numbers and ID numbers are never sent to the AI.
 - Sync is optional and goes to your own Cloudflare Worker (`worker/`), which stores only ciphertext.
-- No ads, no analytics, no accounts. The AI is your own [Ollama](https://ollama.com) server (see `docs/AI-SERVER.md`).
+- No ads, no analytics, no accounts.
+- Kozu AI is your choice: your own [Ollama](https://ollama.com) server (see `docs/AI-SERVER.md`), or a cloud
+  provider with your own key (Groq, Gemini, OpenAI, Claude, OpenRouter, Mistral or any OpenAI-compatible
+  address). Before text goes to a cloud provider, phone numbers, emails, UPI IDs, PAN, Aadhaar, IFSC, card
+  and account numbers are masked on the phone.
 
 Full details: [Privacy policy](PRIVACY.md). Found a security problem? See [SECURITY.md](SECURITY.md).
 

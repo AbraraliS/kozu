@@ -27,5 +27,5 @@ appId: dev.criza.kosh
 - takeScreenshot: shots/02-review
 - tapOn: { id: "review-save" }
 - extendedWaitUntil: { visible: { id: "entry-0" }, timeout: 15000 }
-- assertVisible: { id: "entry-2" }
+- scrollUntilVisible: { element: { id: "entry-2" }, direction: DOWN, timeout: 10000 }
 - takeScreenshot: shots/03-today-filled

@@ -1,4 +1,5 @@
 // First run, unlock, recovery and joining from another phone.
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View, type TextInputInstance } from "react-native";
 import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
@@ -37,13 +38,15 @@ function Shell({ children }: { children: React.ReactNode }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, backgroundColor: t.bg }}>
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }}>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <KeyboardAwareScrollView bottomOffset={150} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }}>
         {children}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   );
 }
+
+let devOpened = false;
 
 export function Mark({ size = 72 }: { size?: number }) {
   return <Logo size={size} animate />;
@@ -165,7 +168,8 @@ function Unlock({ onRecover }: { onRecover: () => void }) {
     // Debug builds only: EXPO_PUBLIC_DEV_PASSWORD (given to Metro) opens the vault by itself, so the
     // emulator can be screenshotted and tested without typing. Release bundles drop this branch.
     const dev = __DEV__ ? process.env.EXPO_PUBLIC_DEV_PASSWORD : undefined;
-    if (dev) { useVault.getState().unlockPassword(dev).catch(() => {}); return; }
+    // Once per app start: after "Lock now" it stays locked, so the lock screen itself can be tested.
+    if (dev && !devOpened) { devOpened = true; useVault.getState().unlockPassword(dev).catch(() => {}); return; }
     (async () => {
       const on = (await biometricEnabled()) && (await biometricAvailable());
       setBio(on);

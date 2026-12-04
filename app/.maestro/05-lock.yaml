@@ -5,7 +5,8 @@ appId: dev.criza.kosh
 - runFlow: { file: unlock.yaml }
 - tapOn: { id: "tab-today" }
 - tapOn: { id: "settings" }
-- tapOn: "Lock now"
+- scrollUntilVisible: { element: { id: "lock-now" }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: "lock-now" }
 - tapOn: { id: "unlock-pw" }
 - inputText: "nope-wrong"
 - tapOn: { id: "unlock" }

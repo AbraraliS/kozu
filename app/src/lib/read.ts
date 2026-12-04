@@ -24,7 +24,7 @@ export async function readWords(text: string, accounts: Account[], day: string, 
     .then((entries) => (entries.length ? entries : null))
     .catch((e: any) => { onAiError?.(e); return null; });
   // The quick reader found something: show it now, and let Kozu AI improve it in place when it answers.
-  if (r.entries.length) {
+  if (r.entries.length && !r.story) {
     const early = await Promise.race([asked, new Promise<"slow">((ok) => setTimeout(() => ok("slow"), 1800))]);
     if (early === "slow") {
       asked.then((entries) => {
@@ -34,6 +34,18 @@ export async function readWords(text: string, accounts: Account[], day: string, 
       return { ...r, refining: true };
     }
     return early ? { ...r, entries: early, unsure: [], words: r.words.filter((w) => !/\d/.test(w)) } : r;
+  }
+  if (r.story) {
+    // The quick reading shows at once (each entry to check); Kozu AI's reading is offered beside it, not forced.
+    if (!r.entries.length) {
+      const entries = await asked;
+      return entries ? { ...r, entries, unsure: [], words: r.words.filter((w) => !/\d/.test(w)) } : r;
+    }
+    asked.then((entries) => {
+      const d = useDraft.getState();
+      if (d.text === text) d.set({ aiAlt: entries || undefined, refining: false });
+    });
+    return { ...r, refining: true };
   }
   const entries = await asked;
   return entries ? { ...r, entries, unsure: [], words: r.words.filter((w) => !/\d/.test(w)) } : r;

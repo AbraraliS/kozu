@@ -1,0 +1,20 @@
+# A long story over several days (made-up names and amounts): held money, a monthly duty, moves into a new
+# bank and an order for family. The quick reader must split it right without Kozu AI.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "tab-today" }
+- tapOn: { id: "composer" }
+- inputText: "on 03/11 my mummy gave me 80k and said give me 4k each month - on 5/11 i transferred 12k to my bank kotak, also on 8/11 i ordered a mixer on amazon for 1850rs for my sister and she sent me 1900."
+- hideKeyboard
+- scrollUntilVisible: { element: { id: "composer-send" }, direction: DOWN, centerElement: true, timeout: 10000 }
+- takeScreenshot: shots/09-story-typed
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil: { visible: { id: "review-save" }, timeout: 15000 }
+- assertVisible: "5 changes"
+- assertVisible: ".*Cash → Kotak.*"
+- assertVisible: ".*UPI → Sister.*"
+- takeScreenshot: shots/10-story-review
+- tapOn: { id: "review-save" }
+- extendedWaitUntil: { visible: { id: "today" }, timeout: 15000 }

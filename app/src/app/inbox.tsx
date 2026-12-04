@@ -35,7 +35,7 @@ export default function Inbox() {
             {pending.map((p, i) => (
               <View key={p.id}>
                 <EntryRow swipe={false} t={{ ...p.proposal, id: p.id } as any} accounts={accounts} showDate last onPress={() => {
-                  useDraft.getState().set({ proposals: [p.proposal], words: [], text: p.raw, source: "sms", photo: undefined, pendingIds: [p.id] });
+                  useDraft.getState().set({ aiAlt: undefined, refining: false, proposals: [p.proposal], words: [], text: p.raw, source: "sms", photo: undefined, pendingIds: [p.id] });
                   router.push("/review");
                 }} />
                 <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: space.l, paddingBottom: 12, borderBottomWidth: i === pending.length - 1 ? 0 : 0.5, borderColor: t.sep }}>

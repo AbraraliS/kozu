@@ -79,7 +79,7 @@ export default function Ask() {
       const day = today();
       const r = await readWords(msgs[i].content, accounts, day, settings, (e) => toast(`AI not reached: ${e.message}`, { error: true }));
       if (!r.entries.length) return toast("No money movement found in that message.");
-      useDraft.getState().set({ proposals: r.entries, words: [], text: msgs[i].content, source: "diary", photo: undefined, pendingIds: [] });
+      useDraft.getState().set({ aiAlt: undefined, proposals: r.entries, words: [], text: msgs[i].content, source: "diary", photo: undefined, pendingIds: [] });
       router.push("/review");
     } finally {
       setBooking(null);

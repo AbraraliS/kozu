@@ -1,5 +1,6 @@
 // One wallet item: the card, quick actions (show code, copy number, photos), every field with copy
 // and reveal, expiry, edit and delete. Opening it moves it to the front of the stack.
+import { PhotoViewer } from "../../ui/PhotoViewer";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
@@ -164,7 +165,7 @@ export default function CardDetail() {
           }} />
       </ScrollView>
 
-      <Modal visible={!!big} transparent animationType="fade" onRequestClose={() => setBig(null)} statusBarTranslucent>
+      <Modal visible={big === "code"} transparent animationType="fade" onRequestClose={() => setBig(null)} statusBarTranslucent>
         <Pressable onPress={() => setBig(null)} style={{ flex: 1, backgroundColor: big === "code" ? "#fff" : "rgba(0,0,0,0.94)", alignItems: "center", justifyContent: "center", padding: 24 }}>
           {big === "code" && c.barcode ? (
             <>
@@ -172,11 +173,10 @@ export default function CardDetail() {
               <T v="headline" style={{ color: "#000", marginTop: 24 }}>{c.bank || c.store || c.org || c.title || ty.label}</T>
               <T v="sub" style={{ color: "#555", marginTop: 4 }}>Tap anywhere to close</T>
             </>
-          ) : big ? (
-            <Image source={{ uri: big }} style={{ width: width - 24, height: (width - 24) / 1.4 }} contentFit="contain" />
           ) : null}
         </Pressable>
       </Modal>
+      {big && big !== "code" ? <PhotoViewer photos={photos} start={Math.max(0, photos.indexOf(big))} title={c.bank || c.store || c.org || c.title || ty.label} onClose={() => setBig(null)} /> : null}
     </View>
   );
 }

@@ -3,6 +3,7 @@
 //  Akbar ko 1500 udhar diye." gives five entries without any AI. Anything it cannot read with
 // confidence is returned in `unsure`, so the app can ask the AI or the user.
 
+import { isStory } from "./aiplan";
 import { Account, EXPENSE_CATEGORIES, INCOME_CATEGORIES, Kind, Txn, TxnKind, Cat, isParty, today, nowTime } from "./money";
 import { dateIn } from "./when";
 import { type Action, amountsIn, findTarget, isBalanceStatement, isDelete, isFix, knownPlace, newAndOld } from "./intent";
@@ -40,7 +41,7 @@ const NUM_WORDS: Record<string, number> = {
 };
 
 export function parseAmount(text: string): { value: number; raw: string; index: number } | null {
-  const s = String(text);
+  const s = String(text).replace(/(\d)(rs|inr|rupees?)\b/gi, "$1 $2");
   const re = /(?:₹|rs\.?|inr|rupees?)?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(k|l|lakhs?|lac|cr|crore|karod|hazaa?r|hajaa?r|thousand|so|sau|hundred)?\b(?:\s*(?:rs|rupees?|₹|\/-))?/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(s))) {
@@ -126,6 +127,20 @@ export function findMentions(clause: string, accounts: Account[]): Mention[] {
     taken.push([i, j]);
     found.push({ newName: name, index: i, end: j });
   }
+  // 4. Family words: "my papa gave me", "for my brother", "mummy ko". A page with that name wins (step 1).
+  const famRe = /\b(papa|pappa|pitaji|dad|daddy|father|mummy|mumm?y|mom|mother|maa|ammi|abbu|bhai|bhaiya|brother|sister|didi|behen|ben|chacha|kaka|mama|mami|uncle|aunty|nana|nani|dada|dadi|wife|husband)\b/gi;
+  while ((m = famRe.exec(clause))) {
+    const i = m.index;
+    const j = i + m[0].length;
+    if (!free(i, j)) continue;
+    // "brother shop" / "bhai ni dukan" is still the brother: his page holds what I spend for him.
+    const word = m[0].toLowerCase();
+    const name = word === "dad" || word === "daddy" || word === "father" || word === "pappa" || word === "pitaji" ? "Papa"
+      : word === "mom" || word === "mother" || word === "mumy" ? "Mummy" : word === "brother" ? "Brother" : word === "sister" ? "Sister" : word[0].toUpperCase() + word.slice(1);
+    const page = live.find((a) => isParty(a) && a.name.toLowerCase() === name.toLowerCase());
+    taken.push([i, j]);
+    found.push(page ? { account: page, index: i, end: j } : { newName: name, index: i, end: j });
+  }
   found.sort((a, b) => a.index - b.index);
   // Roles from the words around each mention.
   for (const f of found) {
@@ -133,7 +148,7 @@ export function findMentions(clause: string, accounts: Account[]): Mention[] {
     const before = lower.slice(Math.max(0, f.index - 14), f.index);
     if (/^\s*(se|thi|mathi|ma thi|maathi|mein se|me se|nu|walo)\b/.test(after) || /\b(from|via|using|by|with|out of)\s*$/.test(before)) f.role = "from";
     else if (/^\s*(me|ma|mein|maa|ko|na khata|account me|khate)\b/.test(after) || /\b(to|into|in|for)\s*$/.test(before)) f.role = "to";
-    else if (/^\s*ne\b/.test(after)) f.role = "subject";
+    else if (/^\s*ne\b/.test(after) || /^\s*(gave|sent|paid|transferred|returned)\s+(me|us)\b/.test(after)) f.role = "subject";
   }
   return found;
 }
@@ -166,7 +181,14 @@ function cleanNote(clause: string, amountRaw: string, mentions: Mention[]) {
   let s = clause;
   for (const m of [...mentions].sort((a, b) => b.index - a.index)) s = s.slice(0, m.index) + " " + s.slice(m.end);
   s = s.replace(amountRaw, " ").replace(FILLER, " ").replace(/[₹,.;:!]+/g, " ").replace(/\s+/g, " ").trim();
-  return s ? s[0].toUpperCase() + s.slice(1) : "";
+  // Story words that say nothing on a card ("On I transferred my", "She", "My"): drop them, and drop the verb
+  // of a plain move, so the card falls back to a clear label (Received, Paid, Into Kotak...).
+  s = s.replace(/\b(on|also|again|then|now|i|me|my|mine|he|she|they|him|her|it|its|the|a|an|so|said|and|ill|i'll|we|us|our|rs)\b/gi, " ")
+    .replace(/\b(transferred|transfer|moved|ordered|order|sent|send)\b/gi, (w) => (/order/i.test(w) ? w : " "))
+    .replace(/\b\d[\d,.]*\s*(rs|inr|rupees?|k|l)?\b|\b(bank|udhaa?r|loan)\b/gi, " ")
+    .replace(/\s+/g, " ").trim();
+  if (s.length < 3) return "";
+  return s[0].toUpperCase() + s.slice(1);
 }
 
 export function splitClauses(text: string) {
@@ -188,11 +210,17 @@ export function defaultsFrom(accounts: Account[]): ParseDefaults {
   };
 }
 
-export function parseClause(clause: string, accounts: Account[], d: ParseDefaults = defaultsFrom(accounts)): Proposal | null {
+const REPEAT = /\b(every|each|har)\s+(month|mahine|mahina|mahino|week|hafte|hafta|athvadiye)\b|\bmonthly\b|\bweekly\b/i;
+const PRONOUN_GIVER = /\b(he|she|they|usne|unhone|ene|emne|teo)\b/i;
+
+export function parseClause(clause: string, accounts: Account[], d: ParseDefaults & { lastParty?: Mention } = defaultsFrom(accounts)): Proposal | null {
   const amt = parseAmount(clause);
   if (!amt) return null;
   const lower = clause.toLowerCase();
   const mentions = findMentions(clause, accounts);
+  // "he sent me 2409", "give me 5k each month": no name here, so the person named last in the story.
+  if (d.lastParty && !mentions.some((m) => (m.account && isParty(m.account)) || m.newName) && (PRONOUN_GIVER.test(lower) || REPEAT.test(lower) || /\b(give|pay)\s+me\b/.test(lower)))
+    mentions.push({ ...d.lastParty, index: 0, end: 0, role: PRONOUN_GIVER.test(lower) && /\b(gave|sent|paid|returned|transferred)\s+me\b/.test(lower) ? "subject" : "to" });
   const party = mentions.find((m) => (m.account && isParty(m.account)) || m.newName);
   const places = mentions.filter((m) => m.account && !isParty(m.account));
   const placeFrom = places.find((m) => m.role === "from") || null;
@@ -202,7 +230,8 @@ export function parseClause(clause: string, accounts: Account[], d: ParseDefault
   const base = { amount: amt.value, date, time: date === today() ? nowTime() : undefined, note: cleanNote(clause, amt.raw, mentions), text: clause };
   const pid = (m?: Mention | null) => (m ? m.account?.id || `new:${m.newName}` : undefined);
   const newParty = party?.newName;
-  const fallback = d.cash || d.upi || d.bank;
+  // An online order with no place named is paid by UPI.
+  const fallback = /\b(flipkart|amazon|meesho|myntra|ajio|swiggy|zomato|blinkit|zepto|online)\b/i.test(clause) ? d.upi || d.cash || d.bank : d.cash || d.upi || d.bank;
 
   const has = (k: keyof typeof RX) => RX[k].test(lower);
   const verbGet = has("get") || has("sale");
@@ -221,11 +250,34 @@ export function parseClause(clause: string, accounts: Account[], d: ParseDefault
     return { ...base, kind: "transfer", from: from?.account?.id || d.bank, to: to?.account?.id || d.cash, note: base.note || "Withdrawal", confidence: "high" };
   }
 
+  // "transferred 15k to my bank IDFC": a bank with no page yet gets a new one; the money leaves cash.
+  if (!party && (verbGive || has("deposit")) && /\b(to|into|in)\s+(my\s+)?(bank|account|a\/c)\b|\bbank\b/i.test(lower)) {
+    // A known bank (SBI, IDFC...) or any name right after "my bank" / before "bank": "to my bank Saraswat".
+    const named = clause.match(/\b(?:to|into|in)\s+(?:my\s+)?bank\s+([A-Za-z][A-Za-z]{1,20})\b/i)?.[1] || clause.match(/\b([A-Za-z][A-Za-z]{1,20})\s+bank\b/i)?.[1];
+    const other = named && !/^(my|the|a|to|in|into|own|same|your|his|her|our|of|from|and|again)$/i.test(named) ? named[0].toUpperCase() + named.slice(1).toLowerCase() : "";
+    const k = knownPlace(clause, accounts) || (other ? { page: accounts.find((x) => !x.archived && x.kind === "bank" && x.name.toLowerCase() === other.toLowerCase()), name: other, kind: "bank" as const } : null);
+    if (k && k.kind === "bank" && k.page && k.page.id !== anyPlace?.account?.id) {
+      return { ...base, kind: "transfer", from: placeFrom?.account?.id || d.cash, to: k.page.id, note: base.note && base.note.toLowerCase() !== k.page.name.toLowerCase() ? base.note : `Into ${k.page.name}`, confidence: "high" };
+    }
+    if (k && k.kind === "bank" && !k.page) {
+      const from = placeFrom?.account?.id || (anyPlace && anyPlace.account!.kind !== "bank" ? anyPlace.account!.id : d.cash);
+      return { ...base, kind: "transfer", from, to: `new:${k.name}`, newKind: "bank", note: base.note && base.note.toLowerCase() !== k.name.toLowerCase() ? base.note : `Into ${k.name}`, confidence: "high" };
+    }
+  }
+
   // Two places, one each side: a move between my own pages.
   if (!party && places.length >= 2) {
     const from = placeFrom || places.find((p) => p.role !== "to")!;
     const to = placeTo && placeTo !== from ? placeTo : places.find((p) => p !== from)!;
     return { ...base, kind: "transfer", from: from.account!.id, to: to.account!.id, confidence: "high" };
+  }
+
+  if (party && REPEAT.test(lower)) {
+    // A promise: "give me 5k each month" (said by the person whose money I hold) -> pay them monthly from my place.
+    const myPlace = anyPlace?.account?.id || fallback;
+    const day = Number((d.date || today()).slice(8, 10)) || 1;
+    const weekly = /\b(week|hafte|hafta|athvadiye|weekly)\b/i.test(lower);
+    return { ...base, kind: "transfer", from: myPlace, to: pid(party), newParty, action: "repeat", every: weekly ? "week" : "month", repeatDay: weekly ? new Date(d.date || today()).getDay() : day, note: base.note || "Every month", confidence: "low" } as Proposal;
   }
 
   if (party) {
@@ -234,7 +286,7 @@ export function parseClause(clause: string, accounts: Account[], d: ParseDefault
     let towardsMe: boolean;
     if (has("borrow")) towardsMe = true;
     else if (has("lend")) towardsMe = false;
-    else if (party.role === "subject" && RX.hindiGave.test(lower)) towardsMe = true; // "Rahul ne diye" (Hindi: Rahul gave)
+    else if (party.role === "subject" && (RX.hindiGave.test(lower) || /\b(gave|sent|paid|transferred|returned)\s+(me|us)\b/.test(lower))) towardsMe = true; // "Rahul ne diye", "papa gave me"
     else if (party.role === "subject" && RX.gujaratiGave.test(lower)) towardsMe = false; // "Rahul ne aapya" (Gujarati: gave to Rahul)
     else if (party.role === "from" || /\b(from)\b/.test(lower.slice(Math.max(0, party.index - 6), party.index))) towardsMe = true;
     else if (party.role === "to") towardsMe = false;
@@ -297,7 +349,8 @@ export function parseIntent(clause: string, accounts: Account[], d: ParseDefault
   return null;
 }
 
-const SENTENCES = /\n+|[.;!?]+(?=\s|$)/;
+// Also " - " and a comma before a new date ("..., also on 4/12 ..."), so each part of a story keeps its own day.
+const SENTENCES = /\n+|[.;!?]+(?=\s|$)|\s+[-–—]\s+|,\s+(?=(?:also\s+|and\s+|then\s+|aur\s+|phir\s+)?(?:on\s+)?\d{1,2}\s*\/\s*\d{1,2}\b)/i;
 
 /** Whole diary text -> entries. Clauses without an amount are kept as plain diary text.
  *  `recent` (the last days' entries) lets "petrol 600 tha" fix an entry instead of adding one. */
@@ -306,21 +359,37 @@ export function parseDiary(text: string, accounts: Account[], date?: string, rec
   const entries: Proposal[] = [];
   const unsure: string[] = [];
   const words: string[] = [];
+  let carried: string | undefined;
+  let lastParty: Mention | undefined;
   for (const raw of String(text || "").split(SENTENCES)) {
     // "Kal petrol 500 aur chai 50": a date word puts the whole sentence on that day.
     const when = dateIn(raw, date || today());
     const sentence = when.text;
-    const dd = when.date ? { ...d, date: when.date } : d;
+    if (when.date) carried = when.date;
+    const dd = carried ? { ...d, date: carried } : d;
     // "SBI me 20,000 aur cash 3,500 hai": the "hai" at the end makes every part a balance.
     const balanceMode = isBalanceStatement(sentence) && splitClauses(sentence).length > 1;
+    // "someone gave 1 lakh to my papa": money between other people, not mine. It stays as diary words.
+    if (/^\W*(?:on\s+)?(someone|somebody|koi|kisi ne|he|she|they|uncle|aunty)\b/i.test(sentence.replace(/^\W*one\b/i, "")) && !/\b(i|me|maine|mujhe|mane|hum|mera|mere|my (?:bank|cash|account|wallet))\b/i.test(sentence)) {
+      const named = findMentions(sentence, accounts).find((m) => (m.account && isParty(m.account)) || m.newName);
+      if (named) lastParty = named;
+      words.push(sentence.trim());
+      continue;
+    }
     for (const clause of splitClauses(sentence)) {
-      const p = parseIntent(clause, accounts, dd, recent, balanceMode) || parseClause(clause, accounts, dd);
+      const p = parseIntent(clause, accounts, dd, recent, balanceMode) || parseClause(clause, accounts, { ...dd, lastParty });
+      const named = findMentions(clause, accounts).find((m) => (m.account && isParty(m.account)) || m.newName);
+      if (named) lastParty = named;
       if (!p) words.push(clause);
-      else if (p.confidence === "low") {
+      else if (p.kind === "transfer" && p.from && p.from === p.to) {
+        entries.push({ ...p, confidence: "low" });
+        unsure.push(clause);
+      } else if (p.confidence === "low") {
         entries.push(p);
         unsure.push(clause);
       } else entries.push(p);
     }
   }
-  return { entries, unsure, words };
+  if (isStory(text)) return { entries: entries.map((e) => ({ ...e, confidence: "low" as const })), unsure: entries.length ? [text] : unsure, words, story: true };
+  return { entries, unsure, words, story: false };
 }
