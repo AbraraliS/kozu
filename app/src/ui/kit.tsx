@@ -1,6 +1,6 @@
 // Kosh UI kit: the few building blocks every screen is made of.
 import * as Haptics from "expo-haptics";
-import { ReactNode, createContext, forwardRef, useContext, useState } from "react";
+import { ReactNode, createContext, forwardRef, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, PressableProps, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle, type TextInputInstance, type ViewInstance } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { create } from "zustand";
@@ -239,11 +239,33 @@ export const shortRupees = (n: number) => {
 
 export const usePrivacy = create<{ hide: boolean; toggle(): void }>((set) => ({ hide: false, toggle: () => set((s) => ({ hide: !s.hide })) }));
 
-export function Amount({ value, v = "callout", c, sign, style, short, testID }: { value: number; v?: keyof typeof type; c?: TProps["c"]; sign?: boolean; style?: StyleProp<TextStyle>; short?: boolean; testID?: string }) {
+/** Counts from the old value to the new one in ~0.5 s (ease-out). Runs only when the value changes. */
+function useCountUp(value: number, on: boolean) {
+  const reduced = useReducedMotion();
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    if (!on || reduced || from.current === value) { from.current = value; setShown(value); return; }
+    const a = from.current, start = Date.now(), dur = 520;
+    let raf = 0;
+    const tick = () => {
+      const k = Math.min(1, (Date.now() - start) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      setShown(Math.round(a + (value - a) * e));
+      if (k < 1) raf = requestAnimationFrame(tick); else from.current = value;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); from.current = value; };
+  }, [value, on, reduced]);
+  return on ? shown : value;
+}
+
+export function Amount({ value, v = "callout", c, sign, style, short, testID, roll }: { value: number; v?: keyof typeof type; c?: TProps["c"]; sign?: boolean; style?: StyleProp<TextStyle>; short?: boolean; testID?: string; roll?: boolean }) {
   const hide = usePrivacy((s) => s.hide);
+  const n = useCountUp(value, !!roll && !hide);
   return (
     <T testID={testID} v={v} c={c} num style={style}>
-      {hide ? "₹ ••••" : short ? shortRupees(value) : rupees(value, sign)}
+      {hide ? "₹ ••••" : short ? shortRupees(n) : rupees(n, sign)}
     </T>
   );
 }

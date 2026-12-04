@@ -19,6 +19,7 @@ appId: dev.criza.kosh
 - extendedWaitUntil: { visible: { id: "card-pan-0" }, timeout: 5000 }
 - takeScreenshot: shots/08-wallet
 - tapOn: { id: "card-pan-0" }
+- tapOn: { id: "lift-open" }
 - assertVisible: "ABCDE1234F"
 - tapOn: { id: "copy-number" }
 - assertVisible: "copied"

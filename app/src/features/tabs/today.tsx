@@ -98,7 +98,7 @@ export default function TodayScreen() {
           <IconButton icon="left" label="Previous day" size={32} onPress={() => { haptic.tap(); setDay(addDays(day, -1)); }} />
           <IconButton icon="right" label="Next day" size={32} onPress={() => { if (day < today()) { haptic.tap(); setDay(addDays(day, 1)); } }} tint={day < today() ? t.label : t.label3} />
         </View>
-        <Amount testID="inhand-amount" value={tot.inHand} v="hero" style={{ marginTop: 2 }} />
+        <Amount testID="inhand-amount" value={tot.inHand} v="hero" roll style={{ marginTop: 2 }} />
         <WhoseBar accounts={accounts} bal={page.closing} />
         <View style={{ flexDirection: "row", marginTop: space.l, gap: space.l }}>
           <Stat label="In" value={page.income} c="green" />

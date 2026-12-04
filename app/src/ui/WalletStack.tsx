@@ -7,6 +7,8 @@
 import { router } from "expo-router";
 import { useContext, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
 import Animated, {
   Extrapolation, FadeIn, FadeOut, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, type SharedValue,
 } from "react-native-reanimated";
@@ -35,6 +37,7 @@ export function WalletStack({ cards, width }: { cards: Card[]; width: number }) 
   const stackY = useSharedValue(0); // the stack's top inside the scroll content
   const sel = useSharedValue(-1);
   const lift = useSharedValue(0); // 0 = stacked, 1 = one card lifted
+  const drag = useSharedValue(0); // finger offset on the lifted card
   const [picked, setPicked] = useState<number>(-1);
   // Top-to-bottom order: oldest at the top, the front (most recent) card last and whole.
   const order = [...cards].reverse();
@@ -47,6 +50,7 @@ export function WalletStack({ cards, width }: { cards: Card[]; width: number }) 
   };
   const putBack = () => {
     haptic.tap();
+    drag.set(withSpring(0, SPRING));
     lift.set(reduced ? 0 : withSpring(0, SPRING));
     setPicked(-1);
   };
@@ -62,12 +66,12 @@ export function WalletStack({ cards, width }: { cards: Card[]; width: number }) 
   return (
     <View onLayout={(e) => stackY.set(e.nativeEvent.layout.y)} style={{ height: picked >= 0 ? Math.max(restH, ch * 2 + 120 + n * 10) : restH }}>
       {order.map((c, pos) => (
-        <StackCard key={c.id} c={c} pos={pos} n={n} width={width} ch={ch} peek={peek} scrollY={scrollY} stackY={stackY} barH={barH} sel={sel} lift={lift} visibleH={visibleH}
+        <StackCard key={c.id} c={c} pos={pos} n={n} width={width} ch={ch} peek={peek} scrollY={scrollY} stackY={stackY} barH={barH} sel={sel} lift={lift} drag={drag} visibleH={visibleH} picked={picked === pos} onDismiss={putBack}
           onPress={() => (picked === pos ? open(c) : picked >= 0 ? putBack() : pick(pos))} />
       ))}
       {picked >= 0 ? (
         <Animated.View entering={FadeIn.delay(160).duration(180)} exiting={FadeOut.duration(100)} style={[{ position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", gap: 10, zIndex: 200 }, actions]}>
-          <Button title="Open" icon="right" small style={{ flex: 1 }} onPress={() => open(order[picked])} />
+          <Button testID="lift-open" title="Open" icon="right" small style={{ flex: 1 }} onPress={() => open(order[picked])} />
           {order[picked].number ? (
             <Button title="Copy number" icon="copy" kind="secondary" small style={{ flex: 1 }}
               onPress={() => copySecret(typeOf(order[picked].cardType).fields.find((f) => f.key === "number")?.label || "Number", String(order[picked].number).replace(/\s/g, ""))} />
@@ -79,10 +83,18 @@ export function WalletStack({ cards, width }: { cards: Card[]; width: number }) 
   );
 }
 
-function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lift, visibleH, onPress }: {
+function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lift, drag, visibleH, picked, onDismiss, onPress }: {
   c: Card; pos: number; n: number; width: number; ch: number; peek: number; scrollY: SharedValue<number>; stackY: SharedValue<number>; barH: number;
-  sel: SharedValue<number>; lift: SharedValue<number>; visibleH: number; onPress: () => void;
+  sel: SharedValue<number>; lift: SharedValue<number>; drag: SharedValue<number>; visibleH: number; picked: boolean; onDismiss: () => void; onPress: () => void;
 }) {
+  const pan = Gesture.Pan()
+    .enabled(picked)
+    .activeOffsetY([-10, 10])
+    .onUpdate((e) => { drag.set(e.translationY > 0 ? e.translationY : e.translationY * 0.2); })
+    .onEnd((e) => {
+      if (e.translationY > 90 || e.velocityY > 700) scheduleOnRN(onDismiss);
+      else drag.set(withSpring(0, { duration: 360, dampingRatio: 0.8, velocity: e.velocityY }));
+    });
   const style = useAnimatedStyle(() => {
     const base = pos * peek;
     // Where the top of the visible area is, in the stack's own coordinates.
@@ -98,7 +110,7 @@ function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lif
     const top = Math.max(0, viewTop);
     const yLift = isSel ? top : top + ch + 84 + k * 10;
     const l = lift.get();
-    const y = yRest + (yLift - yRest) * l;
+    const y = yRest + (yLift - yRest) * l + (isSel ? drag.get() : 0);
     const scale = (1 - squeeze * 0.07) * (1 - (isSel ? 0 : l * (0.1 - k * 0.008)));
     return {
       transform: [{ translateY: y }, { scale }],
@@ -107,10 +119,12 @@ function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lif
     };
   });
   return (
+    <GestureDetector gesture={pan}>
     <Animated.View style={[{ position: "absolute", top: 0, left: 0, width, height: ch }, style]}>
       <Press testID={`card-${typeOf(c.cardType).id}-${n - 1 - pos}`} scaleTo={0.98} onPress={onPress} accessibilityLabel={c.title || typeOf(c.cardType).label}>
         <WalletCard c={c} width={width} />
       </Press>
     </Animated.View>
+    </GestureDetector>
   );
 }
