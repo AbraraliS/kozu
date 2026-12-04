@@ -172,6 +172,17 @@ export type DayPage = {
   /** Places whose balance changed today, with opening and closing. */
   changed: { account: Account; open: number; close: number }[];
 };
+/** How an entry reads on the day page: money that came to me (in), left me (out), or only moved between my own
+ *  places. Money from a person into my bank is "in"; paying a person from my cash is "out". */
+export function flowOf(t: Txn, accounts: Account[]): "income" | "expense" | "transfer" {
+  if (t.kind !== "transfer") return t.kind;
+  const from = accounts.find((a) => a.id === t.from);
+  const to = accounts.find((a) => a.id === t.to);
+  if (isParty(from) && to && !isParty(to)) return "income";
+  if (isParty(to) && from && !isParty(from)) return "expense";
+  return "transfer";
+}
+
 export function dayPage(accounts: Account[], txns: Txn[], date: string): DayPage {
   const entries = txns.filter((t) => t.date === date).sort((a, b) => (a.time || "").localeCompare(b.time || "") || (a.createdAt || 0) - (b.createdAt || 0));
   const opening = balances(accounts, txns, date, true);
@@ -181,8 +192,9 @@ export function dayPage(accounts: Account[], txns: Txn[], date: string): DayPage
   let moved = 0;
   for (const t of entries) {
     if (!counts(t)) continue;
-    if (t.kind === "income") income += t.amount;
-    else if (t.kind === "expense") expense += t.amount;
+    const f = flowOf(t, accounts);
+    if (f === "income") income += t.amount;
+    else if (f === "expense") expense += t.amount;
     else moved += t.amount;
   }
   const changed = accounts

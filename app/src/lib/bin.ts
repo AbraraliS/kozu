@@ -13,7 +13,7 @@ export const binExpired = (b: Pick<BinItem, "deletedAt">, now = Date.now()) => n
 /** A short title for a bin row, whatever the item was. */
 export function binTitle(b: BinItem) {
   const r = b.rec || {};
-  const what: Record<string, string> = { account: "Page", txn: "Entry", card: "Wallet item", note: "Note", diary: "Diary", count: "Cash count", recurring: "Repeat", chat: "Chat", holding: "Investment" };
+  const what: Record<string, string> = { account: "Page", txn: "Entry", card: "Wallet item", note: "Note", diary: "Diary", count: "Cash count", recurring: "Repeat", chat: "Chat", holding: "Investment", photo: "Photo" };
   const name = r.title || r.name || r.site || r.bank || r.note || r.category || (r.amount ? `₹${Number(r.amount).toLocaleString("en-IN")}` : "") || r.date || "";
   return { kind: what[b.of] || b.of, name: String(name).slice(0, 60) };
 }

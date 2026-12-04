@@ -1,3 +1,5 @@
+import { setHapticsOn } from "../ui/kit";
+import { useAutoTidy } from "../lib/useAutoTidy";
 import { useUpdate } from "../lib/updateStore";
 import { cleanUpdates } from "../lib/installer";
 import "../lib/polyfills";
@@ -45,6 +47,9 @@ export default function Root() {
     }).catch(() => {});
   }, [status]);
   const recovery = useVault((s) => s.recoveryToShow);
+  const settings = useSettings();
+  useAutoTidy(status === "open", settings);
+  useEffect(() => { setHapticsOn(settings.haptics !== false); }, [settings.haptics]);
 
   useEffect(() => {
     useVault.getState().init();

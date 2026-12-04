@@ -4,6 +4,7 @@
 //   Off: a plain assistant for anything.
 // - Replies stream with Markdown; copy, share, save as a note, or regenerate. Long-press your own
 //   message to edit and resend it. Speak instead of typing, or attach a photo to ask about it.
+import { PROVIDERS, providerOf } from "../lib/aiproviders";
 import { away } from "../lib/vault";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import * as Clipboard from "expo-clipboard";
@@ -17,7 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ASK_SYSTEM, chat } from "../lib/ai";
 import { jpegBase64, pickImage } from "../lib/capture";
 import { buildContext } from "../lib/context";
-import { aiConfig, useBalances, useCards, useNotes, useSettings } from "../lib/hooks";
+import { aiConfig, saveSettings, useBalances, useCards, useNotes, useSettings } from "../lib/hooks";
 import { plain } from "../lib/md";
 import { isStory } from "../lib/aiplan";
 import { readWords } from "../lib/read";
@@ -88,7 +89,7 @@ export default function Ask() {
   useEffect(() => {
     if (params.q && ai) setTimeout(() => send(params.q!), 250);
     if (params.voice && ai) setTimeout(listen, 300);
-    if (params.photo) setTimeout(async () => { const u = await pickImage(); if (u) setPhoto(await jpegBase64(u, 1024, 0.7)); }, 300);
+    if (params.photo) setTimeout(async () => { const u = await pickImage(); if (u) setPhoto(await jpegBase64(u, 896, 0.65)); }, 300);
     return () => { abort.current?.abort(); ExpoSpeechRecognitionModule.abort(); };
   }, []);
 
@@ -121,18 +122,28 @@ export default function Ask() {
     abort.current = new AbortController();
     let reply = "";
     try {
-      const sys = useData ? `${DATA_SYSTEM}\n\n${buildContext(accounts, txns, notes, cards)}` : FREE_SYSTEM;
-      const wire = await Promise.all(history.slice(-20).map(async (m) => {
-        const images = m.photo ? [String(await loadPhoto(m.photo)).replace(/^data:image\/\w+;base64,/, "")] : undefined;
-        return { role: m.role, content: m.content, ...(images ? { images } : {}) };
+      const sys = useData ? `${DATA_SYSTEM}\n\n${buildContext(accounts, txns, notes, cards, ai.provider === "ollama" || !ai.provider)}` : FREE_SYSTEM;
+      // Only the newest photo travels with the question: older ones were already answered, and resending
+      // them made every reply slow.
+      const recent = history.slice(-20);
+      const lastPhoto = recent.map((m) => !!m.photo).lastIndexOf(true);
+      const wire = await Promise.all(recent.map(async (m, i) => {
+        const images = m.photo && i === lastPhoto ? [String(await loadPhoto(m.photo)).replace(/^data:image\/\w+;base64,/, "")] : undefined;
+        return { role: m.role, content: m.content || (m.photo ? "(photo)" : ""), ...(images ? { images } : {}) };
       }));
+      // Paint the streamed reply at most every 60 ms instead of on every token: far fewer renders.
+      let paint: ReturnType<typeof setTimeout> | null = null;
+      const flush = () => { paint = null; setMsgs((m) => { const c = m.slice(); c[c.length - 1] = { role: "assistant", content: reply }; return c; }); };
       await chat(ai, [{ role: "system", content: sys }, ...wire], {
         signal: abort.current.signal,
+        think: !!settings.aiThink,
         onToken: (tok) => {
           reply += tok;
-          setMsgs((m) => { const c = m.slice(); c[c.length - 1] = { role: "assistant", content: reply }; return c; });
+          if (!paint) paint = setTimeout(flush, 60);
         },
       });
+      if (paint) clearTimeout(paint);
+      flush();
     } catch (e: any) {
       if (e.name !== "AbortError") reply = reply || `Couldn't reach your AI: ${e.message}`;
     } finally {
@@ -182,6 +193,24 @@ export default function Ask() {
   useEffect(() => { if (msgs.length) setTimeout(() => list.current?.scrollToEnd({ animated: true }), 60); }, [msgs.length, busy]);
 
   const title = chatId ? chats[chatId]?.title || "Kozu AI" : "Kozu AI";
+  // Quick switch: every provider you saved a key for, with the model you last used there.
+  const switchModel = () => {
+    const keys = settings.aiKeys || {};
+    const ready = PROVIDERS.filter((p) => (p.id === "ollama" || p.id === "custom" ? (settings.aiUrls || {})[p.id] || (p.id === settings.aiProvider && settings.aiUrl) : keys[p.id]));
+    const items = ready.flatMap((p) => {
+      const last = (settings.aiModels || {})[p.id] || p.models[0] || "";
+      const models = Array.from(new Set([last, ...p.models])).filter(Boolean).slice(0, 3);
+      return models.map((m) => ({
+        label: `${p.name.replace(/ \(.*\)/, "")} · ${m}${p.id === ai?.provider && m === ai?.model ? "  ✓" : ""}`,
+        icon: "star" as const,
+        onPress: () => {
+          saveSettings({ aiProvider: p.id, aiToken: keys[p.id] || (p.id === settings.aiProvider ? settings.aiToken : "") || "", aiUrl: p.id === "ollama" || p.id === "custom" ? (settings.aiUrls || {})[p.id] || settings.aiUrl || "" : settings.aiUrl, aiModel: m, aiModels: { ...(settings.aiModels || {}), [p.id]: m } });
+          haptic.tap();
+        },
+      }));
+    });
+    openMenu({ title: "Kozu AI model", items: [...items, { label: "Add or change providers", icon: "settings", onPress: () => router.push({ pathname: "/settings", params: { section: "ai" } }) }] });
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -189,7 +218,10 @@ export default function Ask() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 8 }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
         <IconButton testID="ask-history" icon="bullets" label="Chats" onPress={() => { haptic.tap(); setDrawer(true); }} />
-        <T v="headline" lines={1} center style={{ flex: 1 }}>{title}</T>
+        <Press testID="ask-model" onPress={switchModel} style={{ flex: 1, alignItems: "center" }}>
+          <T v="headline" lines={1} center>{title}</T>
+          {ai ? <T v="caption" c="label3" lines={1} center>{providerOf(ai.provider).name.replace(/ \(.*\)/, "")} · {ai.model || "default"} ▾</T> : null}
+        </Press>
         <IconButton testID="ask-new" icon="edit" label="New chat" onPress={newChat} />
       </View>
 

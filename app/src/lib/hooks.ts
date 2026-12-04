@@ -10,9 +10,20 @@ import { DEFAULT_MODEL, type AiConfig } from "./ai";
 export type Settings = {
   id: string;
   voiceLang: string;
+  aiProvider?: import("./aiproviders").ProviderId;
   aiUrl?: string;
   aiToken?: string;
   aiModel?: string;
+  aiVisionModel?: string;
+  /** Keys kept per provider so switching back does not lose one. Stored inside the encrypted vault. */
+  aiKeys?: Record<string, string>;
+  /** Last model used with each provider, for the quick switch in Ask. */
+  aiModels?: Record<string, string>;
+  aiUrls?: Record<string, string>;
+  /** Let Kozu AI tidy uncategorised entries by itself while the app is open. */
+  aiAuto?: boolean;
+  /** Think longer before answering in Ask (slower, better). */
+  aiThink?: boolean;
   smsOn?: boolean;
   smsSince?: number;
   autoLockMin?: number;
@@ -22,6 +33,10 @@ export type Settings = {
   remindClose?: boolean;
   closeAt?: string;
   remindExpiry?: boolean;
+  /** Bank messages already added or skipped (newest 600), so a message never comes back for review. */
+  smsDone?: string[];
+  /** Vibration on taps and results; on unless turned off. */
+  haptics?: boolean;
 };
 export type Card = Rec & { cardType: string; style?: string; photos?: string[]; barcode?: { value: string; format: string } } & Record<string, any>;
 export type Note = Rec & { title: string; blocks: Block[]; color?: string; pinned?: boolean; labels?: string[]; archived?: boolean };
@@ -82,7 +97,12 @@ export const saveSettings = (patch: Partial<Settings>) => {
   return useVault.getState().put("settings", { ...cur, ...patch, id: SETTINGS_ID });
 };
 export function aiConfig(s: Settings): AiConfig | null {
-  return s.aiUrl ? { url: s.aiUrl, token: s.aiToken || "", model: s.aiModel || DEFAULT_MODEL } : null;
+  const provider = s.aiProvider || (s.aiUrl ? "ollama" : undefined);
+  if (!provider) return null;
+  const needsUrl = provider === "ollama" || provider === "custom";
+  if (needsUrl && !s.aiUrl) return null;
+  if (!needsUrl && !s.aiToken) return null;
+  return { provider, url: needsUrl ? s.aiUrl || "" : "", token: s.aiToken || "", model: s.aiModel || (provider === "ollama" ? DEFAULT_MODEL : ""), visionModel: s.aiVisionModel || undefined };
 }
 
 /** Save confirmed proposals: creates any new person pages first, then the entries. */
@@ -127,6 +147,8 @@ export async function applyProposals(list: Proposal[], source: Txn["source"]) {
       date: p.date,
       time: p.time,
       source,
+      ...((p as any).ref ? { ref: (p as any).ref } : {}),
+      ...((p as any).smsId ? { smsId: (p as any).smsId } : {}),
     } as any);
   }
   const saved = (await v().putMany("txn", txns as any)) as unknown as Txn[];

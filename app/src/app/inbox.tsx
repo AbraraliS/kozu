@@ -1,4 +1,5 @@
 // Entries found in bank and UPI messages, waiting for one tap.
+import { markSmsDone } from "../lib/capture";
 import { router, Stack } from "expo-router";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,6 +20,7 @@ export default function Inbox() {
   const addAll = async () => {
     const ok = pending.filter((p) => (p.proposal.kind === "income" ? p.proposal.to : p.proposal.from));
     await saveProposals(ok.map((p) => p.proposal), "sms");
+    await markSmsDone(ok.map((p) => p.smsId));
     for (const p of ok) await useVault.getState().remove("pending", p.id);
     haptic.success();
     toast(`${ok.length} added`);
@@ -38,7 +40,7 @@ export default function Inbox() {
                 }} />
                 <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: space.l, paddingBottom: 12, borderBottomWidth: i === pending.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
                   <T v="caption" c="label3" style={{ flex: 1 }} lines={2}>{p.raw}</T>
-                  <Button title="Skip" kind="secondary" small onPress={() => useVault.getState().remove("pending", p.id)} />
+                  <Button title="Skip" kind="secondary" small onPress={async () => { await markSmsDone([p.smsId]); await useVault.getState().remove("pending", p.id); }} />
                 </View>
               </View>
             ))}

@@ -185,7 +185,7 @@ export default function CardEdit() {
         <T v="title3" style={{ marginTop: space.l, marginBottom: space.s }}>Photos</T>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
           {oldPhotos.map((p) => (
-            <Thumb key={p.id} uri={p.uri} onRemove={() => { deletePhoto(p.id); setOldPhotos((x) => x.filter((y) => y.id !== p.id)); }} />
+            <Thumb key={p.id} uri={p.uri} onRemove={() => { useVault.getState().binPhoto(p.id, "card", id, 0); setOldPhotos((x) => x.filter((y) => y.id !== p.id)); }} />
           ))}
           {newPhotos.map((b, i) => (
             <Thumb key={i} uri={`data:image/jpeg;base64,${b}`} onRemove={() => setNewPhotos((x) => x.filter((_, j) => j !== i))} />

@@ -12,20 +12,29 @@ import { Logo } from "./Logo";
 
 export const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
+// Settings > General > Vibration turns every haptic off.
+let hapticsOn = true;
+export const setHapticsOn = (on: boolean) => { hapticsOn = on; };
+const buzz = (f: () => Promise<unknown>) => (hapticsOn ? f().catch(() => {}) : Promise.resolve());
 export const haptic = {
-  tap: () => Haptics.selectionAsync().catch(() => {}),
-  light: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}),
-  medium: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}),
-  success: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}),
-  error: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {}),
+  tap: () => buzz(() => Haptics.selectionAsync()),
+  light: () => buzz(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
+  medium: () => buzz(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)),
+  success: () => buzz(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
+  error: () => buzz(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)),
 };
 
 // ---------- Text ----------
 type TProps = { onPress?: () => void; children?: ReactNode; style?: StyleProp<TextStyle>; v?: keyof typeof type; c?: "label" | "label2" | "label3" | "accent" | "green" | "red" | "blue" | "orange"; num?: boolean; lines?: number; center?: boolean; selectable?: boolean; testID?: string };
+/** Hindi and Gujarati marks sit above and below the line: give them room and no letter spacing (which breaks
+ *  conjuncts), so nothing is cut off. */
+const INDIC = /[ऀ-෿]/;
+export const scriptFix = (text: unknown, size: number) => (typeof text === "string" && INDIC.test(text) ? { lineHeight: Math.round(size * 1.55), letterSpacing: 0 } : null);
+
 export function T({ children, style, v = "body", c = "label", num, lines, center, selectable, testID, onPress }: TProps) {
   const t = useTheme();
   return (
-    <Text testID={testID} onPress={onPress} selectable={selectable} numberOfLines={lines} style={[type[v], { color: t[c] }, num && nums, center && { textAlign: "center" }, style]}>
+    <Text testID={testID} onPress={onPress} selectable={selectable} numberOfLines={lines} style={[type[v], { color: t[c] }, num && nums, center && { textAlign: "center" }, scriptFix(children, (StyleSheet.flatten(style)?.fontSize as number) || type[v].fontSize), style]}>
       {children}
     </Text>
   );
@@ -177,7 +186,7 @@ export function Chip({ label, active, onPress, icon, testID }: { label: string; 
     <Press testID={testID} onPress={() => { haptic.tap(); onPress?.(); }} accessibilityRole="button" accessibilityState={{ selected: !!active }}
       style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: active ? (t.dark ? t.accent : t.label) : t.fill, flexDirection: "row", alignItems: "center", gap: 6 }}>
       {icon ? <Icon name={icon} size={16} color={active ? (t.dark ? t.accentInk : t.bg) : t.label} /> : null}
-      <Text style={[type.label, { color: active ? (t.dark ? t.accentInk : t.bg) : t.label, fontFamily: active ? font.semibold : font.medium, fontSize: 14 }]}>{label}</Text>
+      <Text style={[type.label, { color: active ? (t.dark ? t.accentInk : t.bg) : t.label, fontFamily: active ? font.semibold : font.medium, fontSize: 14 }, scriptFix(label, 14)]}>{label}</Text>
     </Press>
   );
 }

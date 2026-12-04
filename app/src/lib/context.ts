@@ -6,7 +6,8 @@ import { typeOf, expiries, isSecretType } from "./cards";
 
 const r = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
-export function buildContext(accounts: Account[], txns: Txn[], notes: Note[], cards: Card[]) {
+/** `small` is for a slow own server: fewer entries and notes so the first word comes in seconds. */
+export function buildContext(accounts: Account[], txns: Txn[], notes: Note[], cards: Card[], small = false) {
   const bal = balances(accounts, txns);
   const t = totals(accounts, bal);
   const w = whoseMoney(accounts, bal);
@@ -19,9 +20,9 @@ export function buildContext(accounts: Account[], txns: Txn[], notes: Note[], ca
     `Pages: ${accounts.filter((a) => !a.archived).map((a) => `${a.name} [${a.kind}] ${r(bal[a.id] || 0)}`).join("; ")}`,
     `This month: in ${r(m.income)}, spent ${r(m.expense)}; top spending ${m.byCat.slice(0, 6).map(([c, v]) => `${c} ${r(v)}`).join(", ")}.`,
     `Recent entries (newest first):`,
-    ...txns.slice(0, 80).map((x) => `${x.date} ${x.kind} ${r(x.amount)} ${x.from ? "from " + name[x.from] : ""} ${x.to ? "to " + name[x.to] : ""} ${x.category || ""} ${x.note || ""}`.replace(/\s+/g, " ")),
+    ...txns.slice(0, small ? 20 : 80).map((x) => `${x.date} ${x.kind} ${r(x.amount)} ${x.from ? "from " + name[x.from] : ""} ${x.to ? "to " + name[x.to] : ""} ${x.category || ""} ${x.note || ""}`.replace(/\s+/g, " ")),
     `Notes:`,
-    ...notes.filter((n) => !n.archived).slice(0, 25).map((n) => `- ${n.title}: ${n.blocks.filter((b) => b.k !== "p").map((b) => (b.k === "c" ? `[${b.done ? "x" : " "}] ` : "") + b.text).join(" / ").slice(0, 300)}`),
+    ...notes.filter((n) => !n.archived).slice(0, small ? 6 : 25).map((n) => `- ${n.title}: ${n.blocks.filter((b) => b.k !== "p").map((b) => (b.k === "c" ? `[${b.done ? "x" : " "}] ` : "") + b.text).join(" / ").slice(0, small ? 120 : 300)}`),
     `Wallet (names and expiry only): ${cards.filter((c) => !isSecretType(c.cardType)).map((c) => `${typeOf(c.cardType).label}${c.bank || c.title || c.store ? " " + (c.bank || c.title || c.store) : ""}${expiries(c)[0] ? ` expires in ${expiries(c)[0].days} days` : ""}`).join("; ")}`,
   ];
   return lines.join("\n");

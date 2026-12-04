@@ -52,6 +52,8 @@ type State = {
   /** Deletes go to the recycle bin (30 days) unless forever is set (undo of something just made, emptying the bin). */
   remove(type: RecType, id: string, opts?: { forever?: boolean }): Promise<void>;
   restore(binId: string): Promise<void>;
+  /** A photo taken out of a note or card waits in the bin too; restoring puts it back where it was. */
+  binPhoto(photoId: string, parentType: "note" | "card", parentId: string | undefined, at: number): Promise<void>;
   emptyBin(onlyExpired?: boolean): Promise<number>;
   /** Erase everything on this phone: records, photos and keys. Back to first setup. */
   eraseEverything(): Promise<void>;
@@ -182,9 +184,29 @@ export const useVault = create<State>((set, get) => ({
     changed();
   },
 
+  async binPhoto(photoId, parentType, parentId, at) {
+    await get().put("bin", { of: "photo", rec: { id: photoId, parentType, parentId, at, photos: [photoId] }, deletedAt: Date.now() } as any);
+  },
+
   async restore(binId) {
     const b = get().data.bin[binId] as unknown as BinItem | undefined;
     if (!b) return;
+    if (b.of === "photo") {
+      const { id: pid, parentType, parentId, at } = b.rec || {};
+      const parent = parentId ? (get().data[parentType as RecType]?.[parentId] as any) : null;
+      if (parent && parentType === "note") {
+        const blocks = [...(parent.blocks || [])];
+        blocks.splice(Math.min(at ?? blocks.length, blocks.length), 0, { k: "p", text: pid });
+        await get().put("note", { ...parent, blocks });
+      } else if (parent && parentType === "card") {
+        await get().put("card", { ...parent, photos: Array.from(new Set([...(parent.photos || []), pid])) });
+      } else {
+        // The note or card is gone too: the photo comes back as its own note.
+        await get().put("note", { title: "Restored photo", blocks: [{ k: "p", text: pid }] } as any);
+      }
+      await get().remove("bin", binId, { forever: true });
+      return;
+    }
     await get().put(b.of as RecType, b.rec);
     await get().remove("bin", binId, { forever: true });
   },

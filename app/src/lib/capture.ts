@@ -12,7 +12,7 @@ import type { Account, Txn } from "./money";
 import { today, isParty } from "./money";
 import { readBankSms, matchAccount } from "./sms";
 import type { Proposal } from "./parse";
-import { useVault } from "./vault";
+import { SETTINGS_ID, useVault } from "./vault";
 import { saveSettings, type Settings } from "./hooks";
 
 /** Camera with edge detection and auto-crop. Returns image uris (front, back...) or [] if cancelled. */
@@ -61,13 +61,34 @@ export async function smsPermission(ask = true) {
 }
 
 /** Read new bank/UPI SMS since the last check and add them to the inbox for one-tap confirm. */
-export async function checkSms(settings: Settings, accounts: Account[], txns: Txn[]) {
+let checking: Promise<number> | null = null;
+/** Only one check at a time: two at once used to read the same messages twice. */
+export function checkSms(settings: Settings, accounts: Account[], txns: Txn[]) {
+  checking ||= checkSmsOnce(settings, accounts, txns).finally(() => { checking = null; });
+  return checking;
+}
+
+/** Remember that a bank message was dealt with (added or skipped). */
+export async function markSmsDone(ids: (string | undefined)[]) {
+  const add = ids.filter(Boolean) as string[];
+  if (!add.length) return;
+  const cur = (useVault.getState().data.settings as any)?.[SETTINGS_ID]?.smsDone || [];
+  await saveSettings({ smsDone: Array.from(new Set([...add, ...cur])).slice(0, 600) });
+}
+
+async function checkSmsOnce(settings: Settings, accounts: Account[], txns: Txn[]) {
   if (!settings.smsOn || !(await smsPermission(false))) return 0;
+  // Read the newest settings, not the ones from the last render.
+  settings = ((useVault.getState().data.settings as any)?.[SETTINGS_ID] as Settings) || settings;
   const since = settings.smsSince || Date.now() - 3 * 86400_000;
   const list = await listSms(since, 500);
   const v = useVault.getState();
-  const seen = new Set(Object.values(v.data.pending).map((p: any) => String(p.smsId)));
-  const refs = new Set(txns.map((t) => t.ref).filter(Boolean));
+  const seen = new Set([
+    ...Object.values(v.data.pending).map((p: any) => String(p.smsId)),
+    ...(settings.smsDone || []),
+    ...Object.values(v.data.txn).map((t: any) => t.smsId).filter(Boolean).map(String),
+  ]);
+  const refs = new Set(Object.values(v.data.txn).map((t: any) => t.ref).filter(Boolean));
   const add: any[] = [];
   let newest = since;
   for (const m of list) {
@@ -75,7 +96,9 @@ export async function checkSms(settings: Settings, accounts: Account[], txns: Tx
     if (seen.has(String(m._id))) continue;
     const s = readBankSms(m.body, m.address);
     if (!s || (s.ref && refs.has(s.ref))) continue;
-    const acc = matchAccount(s, accounts, m.address);
+    // No card or account number matched: with only one bank (or UPI) page, that is where it went.
+    const banks = accounts.filter((a) => !a.archived && (a.kind === "bank" || (s.method === "upi" && a.kind === "wallet")));
+    const acc = matchAccount(s, accounts, m.address) || (banks.length === 1 ? banks[0] : undefined);
     const d = new Date(m.date);
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -89,6 +112,8 @@ export async function checkSms(settings: Settings, accounts: Account[], txns: Tx
     else proposal = s.direction === "out"
       ? { kind: "expense", amount: s.amount, from: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: m.body }
       : { kind: "income", amount: s.amount, to: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: m.body };
+    Object.assign(proposal, { smsId: String(m._id), ...(s.ref ? { ref: s.ref } : {}) });
+    seen.add(String(m._id));
     add.push({ source: "sms", proposal, raw: m.body, smsId: String(m._id), at: m.date, ref: s.ref });
   }
   if (add.length) await v.putMany("pending", add);

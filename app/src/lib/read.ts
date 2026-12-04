@@ -6,6 +6,7 @@ import { aiConfig, type Settings } from "./hooks";
 import { Account, Txn, addDays } from "./money";
 import { parseDiary } from "./parse";
 import { useVault } from "./vault";
+import { useDraft } from "./draft";
 
 /** Entries from the last two weeks around `day`: what "petrol 600 tha" or "chai wali hatao" can refer to. */
 export function recentTxns(day: string, days = 14) {
@@ -19,11 +20,21 @@ export async function readWords(text: string, accounts: Account[], day: string, 
   const ai = aiConfig(settings);
   const missed = r.words.some((w) => /\d/.test(w)); // a number the reader could not place
   if (!ai || !(isStory(text) || r.unsure.length || missed || (!r.entries.length && /\d/.test(text)))) return r;
-  try {
-    const entries = await parseDiaryAi(ai, text, accounts, day, recent);
-    if (entries.length) return { ...r, entries, unsure: [], words: r.words.filter((w) => !/\d/.test(w)) };
-  } catch (e: any) {
-    onAiError?.(e);
+  const asked = parseDiaryAi(ai, text, accounts, day, recent)
+    .then((entries) => (entries.length ? entries : null))
+    .catch((e: any) => { onAiError?.(e); return null; });
+  // The quick reader found something: show it now, and let Kozu AI improve it in place when it answers.
+  if (r.entries.length) {
+    const early = await Promise.race([asked, new Promise<"slow">((ok) => setTimeout(() => ok("slow"), 1800))]);
+    if (early === "slow") {
+      asked.then((entries) => {
+        const d = useDraft.getState();
+        if (d.text === text) d.set(entries ? { proposals: entries, words: r.words.filter((w) => !/\d/.test(w)), refining: false } : { refining: false });
+      });
+      return { ...r, refining: true };
+    }
+    return early ? { ...r, entries: early, unsure: [], words: r.words.filter((w) => !/\d/.test(w)) } : r;
   }
-  return r;
+  const entries = await asked;
+  return entries ? { ...r, entries, unsure: [], words: r.words.filter((w) => !/\d/.test(w)) } : r;
 }

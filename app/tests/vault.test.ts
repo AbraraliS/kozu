@@ -42,6 +42,34 @@ describe("vault", () => {
     await useVault.getState().init();
   });
 
+  it("a note with a photo comes back whole from the bin, also after locking", async () => {
+    await useVault.getState().createVault("my long password");
+    const v = () => useVault.getState();
+    const pid = await savePhoto("AAAA");
+    const n = await v().put("note", { title: "Trip", blocks: [{ k: "p", text: pid }, { k: "t", text: "hi" }] });
+    await v().remove("note", n.id);
+    const [b] = Object.values(v().data.bin) as any[];
+    // the app is closed and opened again before restoring
+    v().lock();
+    await v().unlockPassword("my long password");
+    await v().restore(b.id);
+    expect(v().data.note[n.id]).toMatchObject({ title: "Trip" });
+    expect(await loadPhoto(pid)).toBe("data:image/jpeg;base64,AAAA");
+  });
+
+  it("a photo taken out of a note waits in the bin and goes back in its place", async () => {
+    await useVault.getState().createVault("my long password");
+    const v = () => useVault.getState();
+    const pid = await savePhoto("AAAA");
+    const n = await v().put("note", { title: "Trip", blocks: [{ k: "t", text: "a" }, { k: "t", text: "b" }] });
+    await v().binPhoto(pid, "note", n.id, 1);
+    const [b] = Object.values(v().data.bin) as any[];
+    await v().restore(b.id);
+    expect((v().data.note[n.id] as any).blocks.map((x: any) => x.k)).toEqual(["t", "p", "t"]);
+    expect(await loadPhoto(pid)).toBe("data:image/jpeg;base64,AAAA");
+    expect(Object.keys(v().data.bin)).toHaveLength(0);
+  });
+
   it("deletes go to the recycle bin, restore and undo bring them back, erase wipes all", async () => {
     await useVault.getState().createVault("my long password");
     const v = () => useVault.getState();

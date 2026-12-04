@@ -1,6 +1,9 @@
 // Review what Kozu understood before it goes in the book. Tap an entry to fix it; one button adds all.
+import { Logo } from "../ui/Logo";
+import { markSmsDone } from "../lib/capture";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, TextInput, View, Pressable } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,10 +26,13 @@ export default function Review() {
   const draft = useDraft();
   const { accounts } = useBalances();
   const [list, setList] = useState<Proposal[]>(draft.proposals);
+  // When Kozu AI's better reading arrives, take it unless the owner already changed something.
+  const touched = useRef(false);
+  useEffect(() => { if (!touched.current) setList(draft.proposals); }, [draft.proposals]);
   const [open, setOpen] = useState<number | null>(list.length === 1 ? 0 : null);
   const [busy, setBusy] = useState(false);
   const diary = useDiary(draft.proposals[0]?.date || useDraft.getState().day);
-  const update = (i: number, p: Partial<Proposal>) => setList((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const update = (i: number, p: Partial<Proposal>) => { touched.current = true; setList((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x))); };
   const ready = list.filter((p) =>
     p.action === "balance" ? !!p.to && Number.isFinite(p.amount)
     : p.action === "fix" ? !!p.target && p.amount > 0
@@ -47,6 +53,7 @@ export default function Review() {
         const keep = draft.words.join(". ");
         if (keep) await useVault.getState().put("diary", { ...(diary || {}), date, text: [diary?.text, keep].filter(Boolean).join("\n") });
       }
+      await markSmsDone(draft.pendingIds.map((id) => (useVault.getState().data.pending[id] as any)?.smsId));
       for (const id of draft.pendingIds) await useVault.getState().remove("pending", id);
       haptic.success();
       const n = ready.length;
@@ -59,9 +66,15 @@ export default function Review() {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
+      <KeyboardAwareScrollView bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
         <T v="title">{list.length ? (list.length === 1 ? "1 change" : `${list.length} changes`) : "Nothing to book"}</T>
         {draft.text ? <T v="sub" c="label2" style={{ marginTop: 4 }} lines={3}>“{draft.text}”</T> : null}
+        {draft.refining ? (
+          <Animated.View entering={FadeIn} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: space.s }}>
+            <Logo size={20} loading shadow={false} />
+            <T v="footnote" c="label2">Kozu AI is checking. You can add these now.</T>
+          </Animated.View>
+        ) : null}
         <View style={{ gap: 10, marginTop: space.l }}>
           {list.map((p, i) => (
             <Animated.View key={i} layout={LinearTransition.duration(200)} entering={FadeIn.delay(i * 40)}>
@@ -77,7 +90,7 @@ export default function Review() {
         ) : null}
         <Button title="Add another" kind="secondary" icon="add" small style={{ alignSelf: "flex-start", marginTop: space.l }}
           onPress={() => { setList((l) => [...l, { kind: "expense", amount: 0, from: accounts.find((a) => a.kind === "cash")?.id, category: "Other", note: "", date: list[0]?.date || useDraft.getState().day, confidence: "high", text: "" }]); setOpen(list.length); }} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.l, paddingBottom: insets.bottom + space.l, backgroundColor: t.bg }}>
         <Button testID="review-save" title={ready.length ? (ready.length === 1 ? "Save to book" : `Save ${ready.length} to book`) : "Save diary"} loading={busy}
           disabled={!ready.length && !draft.words.length} onPress={save} />

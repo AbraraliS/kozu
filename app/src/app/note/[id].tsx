@@ -168,7 +168,12 @@ export default function NoteEditor() {
   const renderBlock = ({ b, i }: { b: Block; i: number }) => (
     <Animated.View key={i} layout={layout} entering={FadeIn.duration(140)} style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
       {b.k === "p" ? (
-        <Photo id={b.text} onRemove={async () => { await deletePhoto(b.text); removeAt(i); }} />
+        <Photo id={b.text} onRemove={async () => {
+          const pid = b.text;
+          removeAt(i);
+          await useVault.getState().binPhoto(pid, "note", recId.current, i);
+          toast("Photo moved to the recycle bin", { action: { label: "Undo", run: () => insertAt(i, [{ k: "p", text: pid } as Block], false) } });
+        }} />
       ) : b.k === "tb" ? (
         <TableBlock text={b.text} onChange={(text) => setBlock(i, { text })} onRemove={() => removeAt(i)} />
       ) : (

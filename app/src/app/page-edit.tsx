@@ -1,4 +1,5 @@
 // New page or edit one: a place (cash, bank, UPI, card...) or a party (person, business).
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -32,7 +33,7 @@ export default function PageEdit() {
   };
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
+      <KeyboardAwareScrollView bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
         <T v="title" style={{ marginBottom: space.l }}>{existing ? "Edit page" : "New page"}</T>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: space.l }}>
           {KINDS.map((k) => (
@@ -61,7 +62,7 @@ export default function PageEdit() {
             ) : null}
           </View>
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.l, paddingBottom: insets.bottom + space.l, backgroundColor: t.bg }}>
         <Button testID="page-save" title={existing ? "Save" : "Add page"} disabled={!d.name?.trim()} onPress={save} />
       </View>

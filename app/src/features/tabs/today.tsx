@@ -14,7 +14,7 @@ import { aiConfig, saveProposals, saveSettings, useBalances, useDiary, usePendin
 import { describe, dueRecurring } from "../../lib/recurring";
 import { useVault } from "../../lib/vault";
 import { Button } from "../../ui/kit";
-import { addDays, dayPage, isLiquid, today, totals } from "../../lib/money";
+import { addDays, dayPage, flowOf, isLiquid, today, totals } from "../../lib/money";
 import { readWords } from "../../lib/read";
 import { useDraft } from "../../lib/draft";
 import { checkSms } from "../../lib/capture";
@@ -55,7 +55,7 @@ export default function TodayScreen() {
   const page = useMemo(() => dayPage(accounts, txns, day), [accounts, txns, day]);
   const [only, setOnly] = useState<null | "income" | "expense" | "transfer">(null);
   useEffect(() => setOnly(null), [day]);
-  const shown = only ? page.entries.filter((e) => e.kind === only) : page.entries;
+  const shown = only ? page.entries.filter((e) => flowOf(e, accounts) === only) : page.entries;
   const tot = useMemo(() => totals(accounts, page.closing), [accounts, page]);
   const places = accounts.filter((a) => !a.archived && isLiquid(a));
   const [refreshing, setRefreshing] = useState(false);
@@ -198,7 +198,7 @@ function Composer({ day }: { day: string }) {
     setBusy(true);
     try {
       const r = await readWords(s, accounts, day, settings, (e) => toast(`AI not reached: ${e.message}. Using the quick reader.`, { error: true }));
-      useDraft.getState().set({ proposals: r.entries, words: r.words, text: s, source: "diary", photo: undefined, pendingIds: [] });
+      useDraft.getState().set({ proposals: r.entries, words: r.words, text: s, source: "diary", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
       setText("");
       input.current?.blur();
       router.push("/review");

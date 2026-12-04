@@ -1,5 +1,6 @@
 // Settings in two layers: the first page holds what is used often (fingerprint, lock, support);
 // each group opens its own page (/settings?section=...). Security, AI, auto-fill, sync, data.
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { away } from "../lib/vault";
 import * as Clipboard from "expo-clipboard";
 import { File, Paths } from "expo-file-system";
@@ -13,17 +14,19 @@ import { DEFAULT_MODEL, testAi } from "../lib/ai";
 import { notifyAllowed } from "../lib/notify";
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric } from "../lib/biometric";
 import { checkSms, smsPermission } from "../lib/capture";
-import { saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
+import { aiConfig, saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
 import { DEFAULT_SERVER, disableSync, enableSync, linkCode, syncConfig, syncNow, SyncCfg } from "../lib/sync";
 import { getStore, integrity, keyInfo, useVault } from "../lib/vault";
 import { toCsv } from "../lib/money";
-import { Button, Card, Chip, Field, IconButton, Row, Section, Segmented, T, haptic } from "../ui/kit";
+import { Button, Card, Chip, Field, IconButton, Press, Row, Section, Segmented, T, haptic, setHapticsOn } from "../ui/kit";
+import { Icon } from "../ui/Icon";
 import { NavHeader } from "../ui/Screen";
 import { Logo } from "../ui/Logo";
 import { toast } from "../ui/toast";
 import { space, useTheme } from "../ui/theme";
 import { useLook } from "../lib/appearance";
 import { useUpdate } from "../lib/updateStore";
+import { PROVIDERS, providerOf, type ProviderId } from "../lib/aiproviders";
 import { installUpdate } from "../lib/installer";
 
 const COFFEE = "https://buymeacoffee.com/abraralis";
@@ -40,12 +43,12 @@ export default function Settings() {
   const sec = section && section in TITLES ? section : undefined;
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60 }}>
+      <KeyboardAwareScrollView bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60 }}>
         <NavHeader title={sec ? TITLES[sec] : "Settings"} />
         <Animated.View entering={FadeIn.duration(180)}>
           {!sec ? <Home /> : sec === "security" ? <Security /> : sec === "ai" ? <Ai /> : sec === "autofill" ? <AutoFill /> : sec === "sync" ? <Sync /> : sec === "updates" ? <Updates /> : <Data />}
         </Animated.View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }
@@ -66,6 +69,7 @@ function Home() {
   const lock = s.autoLockMin ?? 0;
   const look = useLook((x) => x.look);
   const setLook = useLook((x) => x.set);
+  const hasUpdate = useUpdate((u) => !!u.rel);
   return (
     <>
       <View style={{ alignItems: "center", gap: 10, marginTop: space.l }}>
@@ -74,7 +78,7 @@ function Home() {
         <T v="caption" c="label3">Version {VERSION}</T>
       </View>
 
-      <Section title="">
+      <Section title="Privacy & security">
         <Card pad={false}>
           {bio.can ? (
             <Row tile icon="fingerprint" tint={t.accent} title="Fingerprint unlock" right={
@@ -83,49 +87,46 @@ function Home() {
                 refresh();
               }} />} />
           ) : null}
+          <Row tile testID="set-security" icon="shield" tint={t.green} title="Lock & password" right={lock === 0 ? "At once" : `${lock} min`} rightColor="label3" chevron onPress={() => open("security")} />
+          <Row tile testID="set-passwords" icon="lock" tint="#3E6AE1" title="Passwords" chevron onPress={() => router.push("/passwords")} />
           <Row tile testID="lock-now" icon="lock" tint="#8E8E93" title="Lock now" last onPress={() => { haptic.light(); useVault.getState().lock(); }} />
         </Card>
       </Section>
 
-      <Section title="">
+      <Section title="Kozu AI & automation">
         <Card pad={false}>
-          <Row tile icon={t.dark ? "moon" : "sun"} tint="#5856D6" title="Appearance" last />
-          <View style={{ paddingHorizontal: space.l, paddingBottom: space.l }}>
+          <Row tile testID="set-ai" icon="star" tint={t.purple} title="Kozu AI" right={s.aiProvider || s.aiUrl ? providerOf(s.aiProvider || "ollama").name.replace(/ \(.*\)/, "") : "Off"} rightColor={s.aiProvider || s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
+          <Row tile testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} rightColor="label3" chevron last onPress={() => open("autofill")} />
+        </Card>
+      </Section>
+
+      <Section title="General">
+        <Card pad={false}>
+          <Row tile icon={t.dark ? "moon" : "sun"} tint="#5856D6" title="Appearance" />
+          <View style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>
             <Segmented value={look} options={[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"]]} onChange={(v) => { haptic.tap(); setLook(v); }} />
           </View>
+          <Row tile testID="set-haptics" icon="bolt" tint={t.orange} title="Vibration" sub="On taps and results" last right={
+            <Switch testID="haptics-switch" value={s.haptics !== false} onValueChange={(v) => { setHapticsOn(v); saveSettings({ haptics: v }); if (v) haptic.light(); }} />} />
         </Card>
       </Section>
 
-      <Section title="">
+      <Section title="Your data">
         <Card pad={false}>
-          <Row tile testID="set-security" icon="shield" tint={t.green} title="Security" right={lock === 0 ? "Locks at once" : `Locks after ${lock} min`} rightColor="label3" chevron onPress={() => open("security")} />
-          <Row tile testID="set-ai" icon="star" tint={t.purple} title="Kozu AI" right={s.aiUrl ? "On" : "Off"} rightColor={s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
-          <Row tile testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} chevron onPress={() => open("autofill")} />
           <Row tile testID="set-sync" icon="sync" tint={t.orange} title="Sync" right={sync?.enabled ? "On" : "Off"} rightColor={sync?.enabled ? "green" : "label3"} chevron onPress={() => open("sync")} />
-          <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backup & export" chevron onPress={() => open("data")} />
-          <Row tile testID="set-updates" icon="sync" tint={t.green} title="Updates" right={useUpdate((u) => u.rel) ? "New" : `v${VERSION}`} rightColor={useUpdate((u) => u.rel) ? "green" : "label3"} chevron last onPress={() => open("updates")} />
-        </Card>
-      </Section>
-
-      <Section title="">
-        <Card pad={false}>
-          <Row tile testID="set-passwords" icon="lock" tint="#3E6AE1" title="Passwords" chevron onPress={() => router.push("/passwords")} />
+          <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backup, export & erase" chevron onPress={() => open("data")} />
           <Row tile testID="set-bin" icon="trash" tint="#8E8E93" title="Recycle bin" right={binCount ? String(binCount) : undefined} rightColor="label3" chevron last onPress={() => router.push("/bin")} />
         </Card>
       </Section>
 
-      <Section title="">
+      <Section title="About">
         <Card pad={false}>
-          <Row tile testID="coffee" icon="heart" tint={t.orange} title="Buy me a coffee" sub="Kozu is free. A coffee helps." chevron last
-            onPress={() => Linking.openURL(COFFEE).catch(() => toast("Could not open the link", { error: true }))} />
-        </Card>
-      </Section>
-
-      <Section title="">
-        <Card pad={false}>
+          <Row tile testID="set-updates" icon="download" tint={t.green} title="Updates" right={hasUpdate ? "New" : `v${VERSION}`} rightColor={hasUpdate ? "green" : "label3"} chevron onPress={() => open("updates")} />
           <Row tile testID="set-privacy" icon="shield" tint={t.green} title="Privacy" chevron onPress={() => openDoc("PRIVACY.md")} />
           <Row tile testID="set-terms" icon="info" tint="#8E8E93" title="Terms" chevron onPress={() => openDoc("TERMS.md")} />
-          <Row tile testID="set-source" icon="globe" tint="#121116" title="Source code" sub="Open source, Apache-2.0" chevron last onPress={() => openDoc("")} />
+          <Row tile testID="set-source" icon="globe" tint="#121116" title="Source code" sub="Open source, Apache-2.0" chevron onPress={() => openDoc("")} />
+          <Row tile testID="coffee" icon="heart" tint={t.orange} title="Buy me a coffee" sub="Kozu is free. A coffee helps." chevron last
+            onPress={() => Linking.openURL(COFFEE).catch(() => toast("Could not open the link", { error: true }))} />
         </Card>
       </Section>
       <T v="footnote" c="label3" style={{ textAlign: "center", marginTop: space.s }}>Kozu {VERSION} · provided as is, without warranty</T>
@@ -176,27 +177,79 @@ function Security() {
 }
 
 function Ai() {
+  const t = useTheme();
   const s = useSettings();
-  const [ai, setAi] = useState({ url: s.aiUrl || "", token: s.aiToken || "", model: s.aiModel || DEFAULT_MODEL });
-  const [state, setState] = useState("");
+  const [prov, setProv] = useState<ProviderId>(s.aiProvider || (s.aiUrl ? "ollama" : "groq"));
+  const P = providerOf(prov);
+  const keys = s.aiKeys || {};
+  const [ai, setAi] = useState({
+    url: s.aiUrl || "",
+    token: (s.aiProvider === prov ? s.aiToken : keys[prov]) || "",
+    model: (s.aiProvider === prov ? s.aiModel : "") || P.models[0] || "",
+    vision: (s.aiProvider === prov ? s.aiVisionModel : "") || P.vision || "",
+  });
+  const [models, setModels] = useState<string[]>([]);
+  const [state, setState] = useState(aiConfig(s) ? "Connected" : "");
+  const pick = (id: ProviderId) => {
+    const N = providerOf(id);
+    haptic.tap();
+    setProv(id);
+    setModels([]);
+    setState("");
+    setAi({ url: id === "ollama" || id === "custom" ? s.aiUrl || "" : "", token: (s.aiProvider === id ? s.aiToken : keys[id]) || "", model: (s.aiProvider === id ? s.aiModel : "") || N.models[0] || "", vision: (s.aiProvider === id ? s.aiVisionModel : "") || N.vision || "" });
+  };
+  const needsUrl = prov === "ollama" || prov === "custom";
+  const list = Array.from(new Set([...P.models, ...models])).slice(0, 40);
+  const save = async () => {
+    const cfg = { provider: prov, url: needsUrl ? ai.url : "", token: ai.token, model: ai.model, visionModel: ai.vision || undefined };
+    saveSettings({ aiProvider: prov, aiUrl: cfg.url, aiToken: ai.token, aiModel: ai.model, aiVisionModel: ai.vision, aiKeys: { ...keys, [prov]: ai.token }, aiModels: { ...(s.aiModels || {}), [prov]: ai.model }, aiUrls: needsUrl ? { ...(s.aiUrls || {}), [prov]: ai.url } : s.aiUrls });
+    if (needsUrl ? !ai.url : !ai.token) return setState("Add the " + (needsUrl ? "address" : "key") + " first");
+    setState("Testing…");
+    try {
+      const r = await testAi(cfg);
+      setModels(r.models);
+      setState(r.hasModel ? "Connected" : `Connected. "${ai.model}" is not in its list: pick one below.`);
+      haptic.success();
+    } catch (e: any) { setState(e.message); }
+  };
   return (
-    <Section title="">
-      <Card>
-        <T v="sub" c="label2" style={{ marginBottom: space.m }}>For messy text, photos and questions. Your own server, nothing paid.</T>
-        <Field label="Server address" placeholder="https://ai.example.com" autoCapitalize="none" keyboardType="url" value={ai.url} onChangeText={(v) => setAi((a) => ({ ...a, url: v.trim() }))} />
-        <Field label="Token" secureTextEntry autoCapitalize="none" value={ai.token} onChangeText={(v) => setAi((a) => ({ ...a, token: v.trim() }))} />
-        <Field label="Model" autoCapitalize="none" value={ai.model} onChangeText={(v) => setAi((a) => ({ ...a, model: v.trim() }))} />
-        <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-          <Button testID="ai-save" title="Save and test" small onPress={async () => {
-            saveSettings({ aiUrl: ai.url, aiToken: ai.token, aiModel: ai.model });
-            if (!ai.url) return setState("Off");
-            setState("Testing…");
-            try { await testAi(ai); setState("Connected"); haptic.success(); } catch (e: any) { setState(e.message); }
-          }} />
-          <T v="footnote" c={state === "Connected" ? "green" : "label2"} style={{ flex: 1 }} lines={2}>{state}</T>
-        </View>
-      </Card>
-    </Section>
+    <>
+      <Section title="Provider">
+        <Card pad={false}>
+          {PROVIDERS.map((x, i) => (
+            <Row key={x.id} testID={`ai-p-${x.id}`} title={x.name} sub={x.note} last={i === PROVIDERS.length - 1}
+              right={prov === x.id ? <Icon name="check" size={20} color={t.accent} /> : undefined} onPress={() => pick(x.id)} />
+          ))}
+        </Card>
+      </Section>
+      <Section title={P.name}>
+        <Card>
+          {needsUrl ? <Field label="Server address" placeholder={prov === "ollama" ? "https://ai.example.com" : "https://host/v1"} autoCapitalize="none" keyboardType="url" value={ai.url} onChangeText={(v) => setAi((a) => ({ ...a, url: v.trim() }))} /> : null}
+          <Field testID="ai-key" label={prov === "ollama" ? "Token" : "API key"} placeholder={P.keyHint} secureTextEntry autoCapitalize="none" value={ai.token} onChangeText={(v) => setAi((a) => ({ ...a, token: v.trim() }))} />
+          {P.keyUrl ? <Press onPress={() => Linking.openURL(P.keyUrl!)}><T v="footnote" c="accent" style={{ marginBottom: space.m }}>Get a key</T></Press> : null}
+          <Field label="Model" autoCapitalize="none" value={ai.model} onChangeText={(v) => setAi((a) => ({ ...a, model: v.trim() }))} />
+          {list.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: space.m }} contentContainerStyle={{ gap: 6 }}>
+              {list.map((m) => <Chip key={m} label={m.length > 28 ? m.slice(0, 27) + "…" : m} active={ai.model === m} onPress={() => setAi((a) => ({ ...a, model: m }))} />)}
+            </ScrollView>
+          ) : null}
+          <Field label="Model for photos" placeholder="Same as above" autoCapitalize="none" value={ai.vision} onChangeText={(v) => setAi((a) => ({ ...a, vision: v.trim() }))} />
+          <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+            <Button testID="ai-save" title="Save and test" small onPress={save} />
+            <T v="footnote" c={state === "Connected" ? "green" : "label2"} style={{ flex: 1 }} lines={3}>{state}</T>
+          </View>
+        </Card>
+        <T v="footnote" c="label3" style={{ marginTop: space.s, marginHorizontal: 4 }}>
+          {prov === "ollama" ? "Stays on your own server." : `What you send to Kozu AI goes to ${P.name}. Passwords, card and ID numbers never do.`} Keys are kept encrypted in Kozu.
+        </T>
+      </Section>
+      <Section title="">
+        <Card pad={false}>
+          <Row icon="bolt" tint={t.purple} title="Tidy by itself" sub="Sorts uncategorised entries while Kozu is open" right={<Switch testID="ai-auto" value={!!s.aiAuto} onValueChange={(v) => { saveSettings({ aiAuto: v }); }} />} />
+          <Row icon="star" tint={t.orange} title="Think longer" sub="Better answers in Ask, a little slower" last right={<Switch value={!!s.aiThink} onValueChange={(v) => { saveSettings({ aiThink: v }); }} />} />
+        </Card>
+      </Section>
+    </>
   );
 }
 

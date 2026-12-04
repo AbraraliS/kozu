@@ -92,7 +92,7 @@ export default function Capture() {
   const finish = async (text: string) => {
     setBusy("Reading what you said");
     const r = await readWords(text, accounts, day, settings);
-    useDraft.getState().set({ proposals: r.entries, words: r.words, text, source: "voice", photo: undefined, pendingIds: [] });
+    useDraft.getState().set({ proposals: r.entries, words: r.words, text, source: "voice", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
     setBusy(null);
     router.replace("/review");
   };
@@ -102,9 +102,10 @@ export default function Capture() {
     const [text, photo] = await Promise.all([known ?? readText(uri), jpegBase64(uri, 1200, 0.75)]);
     let m = readPaymentScreenshot(text) || (kind === "bill" ? readBill(text) : null);
     if ((!m || !m.amount) && ai) {
-      setBusy("Asking your AI");
+      setBusy("Asking Kozu AI");
       try {
-        const a = await readImageAi(ai, photo);
+        // A small copy for the AI (about 80 KB): uploads in a moment and reads just as well.
+        const a = await readImageAi(ai, await jpegBase64(uri, 832, 0.6), text);
         if (a?.amount) m = { amount: a.amount, direction: a.direction, party: a.party, date: a.date, category: a.category };
       } catch {}
     }

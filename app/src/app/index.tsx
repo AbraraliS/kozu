@@ -4,8 +4,8 @@
 // layer above the pages, so a swipe moves the pages but never shows two sets of buttons: each tab's
 // buttons fade out and the next tab's fade in as the pager moves.
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated as RNAnimated, BackHandler, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
@@ -42,17 +42,30 @@ export default function Home() {
   const go = useTabs((s) => s.go);
   const last = useRef(index);
 
+  // Back walks through the last three pages you visited, then Today, then leaves the app.
+  const history = useRef<number[]>([index]);
+  const goingBack = useRef(false);
   useEffect(() => {
     if (last.current !== index) haptic.tap(); // one tick per page change, tap or swipe
     last.current = index;
-    // Back on another page returns to Today before leaving the app.
+    if (goingBack.current) goingBack.current = false;
+    else if (history.current[history.current.length - 1] !== index) history.current = [...history.current.filter((i) => i !== index), index].slice(-4);
+  }, [index]);
+  // Only while the home is on screen: on a pushed screen, Back closes that screen as usual.
+  useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (useTabs.getState().index === 0) return false;
-      go(0);
-      return true;
+      const h = history.current;
+      if (h.length > 1) {
+        h.pop();
+        goingBack.current = true;
+        go(h[h.length - 1]);
+        return true;
+      }
+      if (useTabs.getState().index !== 0) { history.current = [0]; go(0); return true; }
+      return false;
     });
     return () => sub.remove();
-  }, [index]);
+  }, []));
 
   return (
     <InTabs.Provider value>
@@ -91,7 +104,7 @@ function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => 
   const fab: Btn[] = [
     { testID: "fab", icon: "add", label: "Add", onPress: () => router.push("/capture"), quick: [
       { icon: "mic", label: "Speak it", run: () => router.push({ pathname: "/capture", params: { voice: "1" } }) },
-      { icon: "qr", label: "Pay by QR", run: () => router.push("/qr") },
+      { icon: "qr", label: "Scan a QR code", run: () => router.push({ pathname: "/qr", params: { mode: "view" } }) },
       { icon: "count", label: "Count cash", run: () => router.push("/count") },
       { icon: "edit", label: "Type it in", run: () => router.push({ pathname: "/entry", params: { kind: "expense" } }) },
     ] },

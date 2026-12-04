@@ -10,6 +10,10 @@ import { IconButton, Press, T, haptic } from "./kit";
 import { space, useTheme } from "./theme";
 import { Logo } from "./Logo";
 import { LinearGradient } from "expo-linear-gradient";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+
+// Inputs on tab pages (Write your day, search) scroll above the keyboard.
+const AwareScroll = Animated.createAnimatedComponent(KeyboardAwareScrollView);
 
 /** True inside the swipeable tabs: the tab bar already sits above the system bar, so screens skip that inset. */
 export const InTabs = createContext(false);
@@ -36,7 +40,7 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
   const inTabs = useContext(InTabs);
   return (
     <View testID={testID} style={{ flex: 1, backgroundColor: t.bg }}>
-      <Animated.ScrollView showsVerticalScrollIndicator={false}
+      <AwareScroll showsVerticalScrollIndicator={false} bottomOffset={40}
         onScroll={onScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
@@ -50,7 +54,7 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
         {refreshing ? <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={{ alignItems: "center", marginBottom: space.m }}><Logo size={40} loading shadow={false} /></Animated.View> : null}
         {header}
         <ScrollCtx.Provider value={{ y, barH }}>{children}</ScrollCtx.Provider>
-      </Animated.ScrollView>
+      </AwareScroll>
       {/* Top bar: transparent at rest, frosted with a small title once scrolled */}
       <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: barH }}>
         {/* No hard white bar: the page fades out under the status bar, and the title floats in its own capsule */}
