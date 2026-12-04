@@ -17,6 +17,7 @@ import { DEFAULT_SERVER, disableSync, enableSync, linkCode, syncConfig, syncNow,
 import { getStore, integrity, keyInfo, useVault } from "../lib/vault";
 import { toCsv } from "../lib/money";
 import { Button, Card, Chip, Field, IconButton, Row, Section, T, haptic } from "../ui/kit";
+import { NavHeader } from "../ui/Screen";
 import { Logo } from "../ui/Logo";
 import { toast } from "../ui/toast";
 import { space, useTheme } from "../ui/theme";
@@ -34,10 +35,7 @@ export default function Settings() {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <IconButton icon="back" label="Back" onPress={() => router.back()} />
-          <T v="title" style={{ flex: 1 }}>{sec ? TITLES[sec] : "Settings"}</T>
-        </View>
+        <NavHeader title={sec ? TITLES[sec] : "Settings"} />
         <Animated.View entering={FadeIn.duration(180)}>
           {!sec ? <Home /> : sec === "security" ? <Security /> : sec === "ai" ? <Ai /> : sec === "autofill" ? <AutoFill /> : sec === "sync" ? <Sync /> : <Data />}
         </Animated.View>
@@ -149,7 +147,7 @@ function Ai() {
   return (
     <Section title="">
       <Card>
-        <T v="sub" c="label2">For messy text, photos and questions. Your own server, nothing paid.</T>
+        <T v="sub" c="label2" style={{ marginBottom: space.m }}>For messy text, photos and questions. Your own server, nothing paid.</T>
         <Field label="Server address" placeholder="https://ai.example.com" autoCapitalize="none" keyboardType="url" value={ai.url} onChangeText={(v) => setAi((a) => ({ ...a, url: v.trim() }))} />
         <Field label="Token" secureTextEntry autoCapitalize="none" value={ai.token} onChangeText={(v) => setAi((a) => ({ ...a, token: v.trim() }))} />
         <Field label="Model" autoCapitalize="none" value={ai.model} onChangeText={(v) => setAi((a) => ({ ...a, model: v.trim() }))} />
@@ -230,7 +228,7 @@ function Sync() {
           </>
         ) : (
           <>
-            <T v="sub" c="label2">Only encrypted data leaves the phone. The server can't read it.</T>
+            <T v="sub" c="label2" style={{ marginBottom: space.m }}>Only encrypted data leaves the phone. The server can't read it.</T>
             <Field label="Server" autoCapitalize="none" value={server} onChangeText={setServer} />
             <Field label="Invite code (if asked)" autoCapitalize="none" value={invite} onChangeText={setInvite} />
             <Button testID="sync-on" title="Turn on sync" icon="cloud" small style={{ alignSelf: "flex-start" }} onPress={async () => {

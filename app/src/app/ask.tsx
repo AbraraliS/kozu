@@ -9,6 +9,7 @@ import { ASK_SYSTEM, chat } from "../lib/ai";
 import { buildContext } from "../lib/context";
 import { aiConfig, useBalances, useCards, useNotes, useSettings } from "../lib/hooks";
 import { Button, Card, IconButton, T, haptic } from "../ui/kit";
+import { NavHeader } from "../ui/Screen";
 import { font, radius, space, useTheme } from "../ui/theme";
 
 type Msg = { role: "user" | "assistant"; content: string };
@@ -51,9 +52,7 @@ export default function Ask() {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingTop: insets.top + 8, paddingHorizontal: space.l, paddingBottom: 8 }}>
-        <IconButton icon="back" label="Back" onPress={() => router.back()} />
-        <T v="headline" style={{ flex: 1 }}>Ask Kosh</T>
-        {msgs.length ? <IconButton icon="trash" label="Clear chat" onPress={() => { abort.current?.abort(); setMsgs([]); }} /> : null}
+        <View style={{ flex: 1 }}><NavHeader title="Ask Kosh" right={msgs.length ? <IconButton icon="trash" label="Clear chat" onPress={() => { abort.current?.abort(); setMsgs([]); }} /> : undefined} /></View>
       </View>
       {!ai ? (
         <Card style={{ margin: space.l }}>

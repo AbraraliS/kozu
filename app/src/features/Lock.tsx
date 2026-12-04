@@ -162,6 +162,10 @@ function Unlock({ onRecover }: { onRecover: () => void }) {
     }
   };
   useEffect(() => {
+    // Debug builds only: EXPO_PUBLIC_DEV_PASSWORD (given to Metro) opens the vault by itself, so the
+    // emulator can be screenshotted and tested without typing. Release bundles drop this branch.
+    const dev = __DEV__ ? process.env.EXPO_PUBLIC_DEV_PASSWORD : undefined;
+    if (dev) { useVault.getState().unlockPassword(dev).catch(() => {}); return; }
     (async () => {
       const on = (await biometricEnabled()) && (await biometricAvailable());
       setBio(on);

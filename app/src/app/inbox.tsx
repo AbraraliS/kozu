@@ -6,6 +6,7 @@ import { saveProposals, useAccounts, usePending } from "../lib/hooks";
 import { useDraft } from "../lib/draft";
 import { useVault } from "../lib/vault";
 import { Button, Card, Empty, IconButton, T, haptic } from "../ui/kit";
+import { NavHeader } from "../ui/Screen";
 import { EntryRow } from "../ui/money";
 import { toast } from "../ui/toast";
 import { space, useTheme } from "../ui/theme";
@@ -26,10 +27,7 @@ export default function Inbox() {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <ScrollView contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 12, paddingBottom: 140 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: space.l }}>
-          <IconButton icon="back" label="Back" onPress={() => router.back()} />
-          <T v="title" style={{ flex: 1 }}>From your bank</T>
-        </View>
+        <View style={{ marginBottom: space.l }}><NavHeader title="From your bank" /></View>
         {pending.length ? (
           <Card pad={false}>
             {pending.map((p, i) => (

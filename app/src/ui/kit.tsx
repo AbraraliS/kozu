@@ -1,6 +1,6 @@
 // Kosh UI kit: the few building blocks every screen is made of.
 import * as Haptics from "expo-haptics";
-import { ReactNode, forwardRef, useState } from "react";
+import { ReactNode, createContext, forwardRef, useContext, useState } from "react";
 import { Pressable, PressableProps, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle, type TextInputInstance, type ViewInstance } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { create } from "zustand";
@@ -36,6 +36,7 @@ export const Press = forwardRef<ViewInstance, PressableProps & { style?: StylePr
   const s = useSharedValue(1);
   const reduced = useReducedMotion();
   const a = useAnimatedStyle(() => ({ transform: [{ scale: s.get() }] }));
+  const { outer, inner } = splitStyle(style);
   return (
     <Pressable
       ref={ref}
@@ -53,16 +54,34 @@ export const Press = forwardRef<ViewInstance, PressableProps & { style?: StylePr
         onPress?.(e);
       }}
       {...rest}
+      style={outer}
     >
-      <Animated.View style={[style, a]}>{children}</Animated.View>
+      <Animated.View style={[inner, a]}>{children}</Animated.View>
     </Pressable>
   );
 });
 
+// Size and placement belong to the Pressable (so "31%" widths and flex resolve against the real parent);
+// looks belong to the inner view, which fills it.
+const LAYOUT = new Set(["width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight", "flex", "flexGrow", "flexShrink", "flexBasis", "alignSelf",
+  "margin", "marginTop", "marginBottom", "marginLeft", "marginRight", "marginHorizontal", "marginVertical", "marginStart", "marginEnd",
+  "position", "top", "bottom", "left", "right", "start", "end", "zIndex", "aspectRatio"]);
+function splitStyle(style: StyleProp<ViewStyle>) {
+  const flat = (StyleSheet.flatten(style) || {}) as Record<string, any>;
+  const outer: Record<string, any> = {};
+  const inner: Record<string, any> = {};
+  for (const k in flat) (LAYOUT.has(k) ? outer : inner)[k] = flat[k];
+  if (outer.width != null || outer.flex != null || outer.flexGrow != null || outer.alignSelf === "stretch") inner.width = "100%";
+  if (outer.height != null || outer.aspectRatio != null || outer.minHeight != null) inner.flexGrow = 1;
+  return { outer: outer as ViewStyle, inner: inner as ViewStyle };
+}
+
 // ---------- Surfaces ----------
+/** True inside a Card: inputs there use the grey fill so they stay visible on the white card. */
+export const OnSurface = createContext(false);
 export function Card({ children, style, pad = true, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; pad?: boolean; testID?: string }) {
   const t = useTheme();
-  return <View testID={testID} style={[{ backgroundColor: t.surface, borderRadius: radius.l, borderCurve: "continuous", overflow: "hidden" }, pad && { padding: space.l }, style]}>{children}</View>;
+  return <View testID={testID} style={[{ backgroundColor: t.surface, borderRadius: radius.l, borderCurve: "continuous", overflow: "hidden" }, pad && { padding: space.l }, style]}><OnSurface.Provider value>{children}</OnSurface.Provider></View>;
 }
 
 export function Section({ title, action, onAction, children, style }: { title?: string; action?: string; onAction?: () => void; children?: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -176,12 +195,13 @@ export function Segmented<K extends string>({ value, options, onChange }: { valu
 
 // ---------- Inputs ----------
 export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: string; right?: ReactNode; big?: boolean }>(function Field({ label, right, big, style, ...rest }, ref) {
+  const onCard = useContext(OnSurface);
   const t = useTheme();
   const [focus, setFocus] = useState(false);
   return (
     <View style={{ marginBottom: space.m }}>
       {label ? <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 4 }}>{label}</T> : null}
-      <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: t.surface, borderRadius: 14, borderCurve: "continuous", borderWidth: 1.5, borderColor: focus ? t.accent : "transparent", paddingHorizontal: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: onCard ? t.fill : t.surface, borderRadius: 14, borderCurve: "continuous", borderWidth: 1.5, borderColor: focus ? t.accent : "transparent", paddingHorizontal: 14 }}>
         <TextInput
           ref={ref}
           placeholderTextColor={t.label3}

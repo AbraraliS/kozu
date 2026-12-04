@@ -57,7 +57,7 @@ export default function Count() {
                 placeholder="0"
                 placeholderTextColor={t.label3}
                 onChangeText={(s) => setDenoms((x) => ({ ...x, [d]: Number(s.replace(/\D/g, "")) || 0 }))}
-                style={{ width: 70, height: 40, marginLeft: 10, borderRadius: 10, backgroundColor: t.fill, textAlign: "center", color: t.label, fontFamily: font.semibold, fontSize: 17 }}
+                style={{ width: 92, height: 44, marginLeft: 12, borderRadius: 12, backgroundColor: t.fill, textAlign: "center", color: t.label, fontFamily: font.semibold, fontSize: 17 }}
               />
               <T v="callout" c="label2" num style={{ flex: 1, textAlign: "right" }}>{denoms[d] ? rupees(d * denoms[d]) : ""}</T>
             </View>

@@ -109,6 +109,7 @@ function Open() {
 function useAutoLock(minutes: number) {
   const left = useRef<number | null>(null);
   useEffect(() => {
+    if (__DEV__ && process.env.EXPO_PUBLIC_DEV_PASSWORD) return; // emulator testing: stay open
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "background") left.current = Date.now();
       if (s === "active" && left.current) {

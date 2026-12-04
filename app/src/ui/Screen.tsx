@@ -1,12 +1,12 @@
 // A tab screen: large title in the content that hands over to a small centred title in a
 // translucent bar as you scroll (One UI / iOS large-title pattern), and an optional floating button.
-import { BlurView } from "expo-blur";
 import { createContext, ReactNode, useContext } from "react";
 import { RefreshControl, View } from "react-native";
 import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from "react-native-reanimated";
+import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, IconName } from "./Icon";
-import { Press, T, haptic } from "./kit";
+import { IconButton, Press, T, haptic } from "./kit";
 import { space, useTheme } from "./theme";
 
 /** True inside the swipeable tabs: the tab bar already sits above the system bar, so screens skip that inset. */
@@ -46,7 +46,7 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
       {/* Top bar: transparent at rest, frosted with a small title once scrolled */}
       <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: barH }}>
         <Animated.View pointerEvents="none" style={[{ position: "absolute", inset: 0 }, barStyle]}>
-          <BlurView intensity={60} tint={t.dark ? "dark" : "light"} experimentalBlurMethod="dimezisBlurView" style={{ flex: 1 }} />
+          <View style={{ flex: 1, backgroundColor: t.bg }} />
           <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 0.5, backgroundColor: t.sep }} />
         </Animated.View>
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: space.l }}>
@@ -75,6 +75,17 @@ export function Fab({ icon = "add", onPress, onLongPress, label, testID }: { ico
         style={{ width: 64, height: 64, borderRadius: 22, borderCurve: "continuous", backgroundColor: t.accent, alignItems: "center", justifyContent: "center", boxShadow: t.dark ? "0 8px 24px rgba(232,195,106,0.28)" : "0 8px 20px rgba(184,134,43,0.35)" }}>
         <Icon name={icon} size={30} color={t.accentInk} />
       </Press>
+    </View>
+  );
+}
+
+/** Header for pushed screens: back, title, optional actions. One size everywhere. */
+export function NavHeader({ title, right, onBack }: { title: string; right?: ReactNode; onBack?: () => void }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52 }}>
+      <IconButton icon="back" label="Back" onPress={onBack || (() => router.back())} />
+      <T v="title3" lines={1} style={{ flex: 1 }}>{title}</T>
+      {right ? <View style={{ flexDirection: "row", gap: 8 }}>{right}</View> : null}
     </View>
   );
 }

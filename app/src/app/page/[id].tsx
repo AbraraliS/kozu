@@ -1,4 +1,5 @@
 // One khata page: balance, settle up, and every entry with the running balance.
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
 import { FlatList, Share, View } from "react-native";
@@ -58,13 +59,15 @@ export default function Page() {
               <IconButton icon="back" label="Back" onPress={() => router.back()} />
               <IconButton icon="edit" label="Edit page" onPress={() => router.push({ pathname: "/page-edit", params: { id: a.id } })} />
             </View>
-            <View style={{ alignItems: "center", gap: 6 }}>
+            <View style={{ borderRadius: 24, overflow: "hidden" }}>
+            <LinearGradient colors={[(a.color || k.tint) + "26", t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ alignItems: "center", gap: 6, paddingVertical: space.xl, paddingHorizontal: space.l }}>
               <View style={{ width: 64, height: 64, borderRadius: 22, backgroundColor: (a.color || k.tint) + "22", alignItems: "center", justifyContent: "center" }}>
                 <Icon name={KIND_ICON[a.kind]} size={32} color={a.color || k.tint} />
               </View>
               <T v="title" style={{ marginTop: 8 }}>{a.name}</T>
               <T v="sub" c="label2">{headline}</T>
               <Amount testID="page-balance" value={party ? Math.abs(v) : v} v="hero" c={party ? (v > 0 ? "green" : v < 0 ? "red" : "label") : v < 0 ? "red" : "label"} />
+            </LinearGradient>
             </View>
             <View style={{ flexDirection: "row", gap: 10, marginTop: space.l }}>
               {party && v > 0 ? <Button testID="remind" title="Remind" icon="send" kind="secondary" style={{ flex: 1 }}
@@ -82,7 +85,7 @@ export default function Page() {
               <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, paddingVertical: 12, gap: 12, borderBottomWidth: index === rows.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
                 <View style={{ flex: 1 }}>
                   <T v="callout" lines={1} onPress={() => router.push({ pathname: "/entry", params: { id: item.t.id } })}>{look.title}</T>
-                  <T v="footnote" c="label2">{item.t.date.slice(8)}/{item.t.date.slice(5, 7)}/{item.t.date.slice(2, 4)} · {look.sub}</T>
+                  <T v="footnote" c="label2" lines={1}>{shortDate(item.t.date)} · {look.sub}</T>
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <Amount value={item.delta} sign c={item.delta > 0 ? "green" : "label"} style={{ fontFamily: font.semibold }} />
@@ -96,4 +99,12 @@ export default function Page() {
       />
     </View>
   );
+}
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-12-04" → "4 Dec" (this year) or "4 Dec 25". */
+function shortDate(d: string) {
+  const [y, m, day] = d.split("-");
+  const yr = y === String(new Date().getFullYear()) ? "" : ` ${y.slice(2)}`;
+  return `${Number(day)} ${MON[Number(m) - 1]}${yr}`;
 }
