@@ -37,7 +37,7 @@ export default function RecoverySheet({ code }: { code: string }) {
           </T>
         </Card>
         <Button title="Copy" kind="secondary" icon="copy" small style={{ alignSelf: "center", marginTop: 14 }}
-          onPress={async () => { await Clipboard.setStringAsync(code); toast("Copied. Paste it somewhere safe, then clear your clipboard."); }} />
+          onPress={async () => { await Clipboard.setStringAsync(code, { android: { isSensitive: true } }); toast("Copied. Paste it somewhere safe, then clear your clipboard."); }} />
         <View style={{ flex: 1, minHeight: 32 }} />
         <Pressable testID="saved-check" onPress={() => { haptic.tap(); setSaved(!saved); }} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 }}>
           <Icon name={saved ? "checkCircle" : "circle"} size={26} color={saved ? t.accent : t.label3} />

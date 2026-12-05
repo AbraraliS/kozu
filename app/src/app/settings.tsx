@@ -13,12 +13,11 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DEFAULT_MODEL, testAi } from "../lib/ai";
 import { notifyAllowed } from "../lib/notify";
-import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric } from "../lib/biometric";
+import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, verifyUser } from "../lib/biometric";
 import { checkSms, smsPermission } from "../lib/capture";
 import { aiConfig, DEFAULT_LOCK_MIN, saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
 import { DEFAULT_SERVER, disableSync, enableSync, linkCode, syncConfig, syncNow, SyncCfg } from "../lib/sync";
 import { getStore, integrity, keyInfo, useVault } from "../lib/vault";
-import { toCsv } from "../lib/money";
 import { Button, Card, Chip, Field, IconButton, Press, Row, Section, Segmented, T, haptic, setHapticsOn } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { NavHeader } from "../ui/Screen";
@@ -474,21 +473,17 @@ function Sync() {
 
 function Data() {
   const t = useTheme();
-  const accounts = useAccounts();
-  const txns = useTxns();
   return (
     <Section title="">
       <Card pad={false}>
         <Row icon="download" tint={t.blue} title="Encrypted backup" sub="Opens only with your password" chevron onPress={async () => {
+          // Only ciphertext and the password-wrapped key go in; there is no plain export of anything.
+          if (!(await verifyUser("Make a backup"))) return;
           const rows = await getStore().all();
           const f = new File(Paths.cache, `kosh-backup-${new Date().toISOString().slice(0, 10)}.kosh`);
           f.write(JSON.stringify({ format: "kosh-backup-1", keyinfo: await keyInfo(), rows }));
-          await away(() => Sharing.shareAsync(f.uri, { mimeType: "application/json", dialogTitle: "Save backup" }));
-        }} />
-        <Row icon="share" tint={t.orange} title="Export entries (CSV)" sub="Not encrypted" chevron onPress={async () => {
-          const f = new File(Paths.cache, `kosh-entries.csv`);
-          f.write(toCsv(accounts, txns));
-          await away(() => Sharing.shareAsync(f.uri, { mimeType: "text/csv" }));
+          try { await away(() => Sharing.shareAsync(f.uri, { mimeType: "application/octet-stream", dialogTitle: "Save backup" })); }
+          finally { setTimeout(() => { try { f.delete(); } catch {} }, 60_000); }
         }} />
         <Row icon="checkCircle" tint={t.green} title="Check data" chevron last onPress={async () => {
           const r = await integrity();

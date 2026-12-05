@@ -6,6 +6,7 @@ import { ScrollView, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { expiries, GROUPS, isSecretType, typeOf } from "../../lib/cards";
 import { useCards } from "../../lib/hooks";
+import { ownerOf, useWalletFolder } from "../../lib/tabs";
 import { CARD_ICON, Icon } from "../../ui/Icon";
 import { Card, Chip, Empty, IconButton, Press, Row, Section, T } from "../../ui/kit";
 import { Fab, Screen } from "../../ui/Screen";
@@ -18,24 +19,40 @@ export default function Wallet() {
   const t = useTheme();
   const all = useCards();
   // Passwords are not cards: they live on the Passwords screen (top button, and the row below).
-  const cards = useMemo(() => all.filter((c) => !isSecretType(c.cardType)), [all]);
-  const pwCount = all.length - cards.length;
+  const items = useMemo(() => all.filter((c) => !isSecretType(c.cardType)), [all]);
+  const pwCount = all.length - items.length;
+  // Folders: my cards in front; each person's cards (Ammi, Bhai) in their own folder.
+  const folder = useWalletFolder((s) => s.folder);
+  const openFolder = useWalletFolder((s) => s.open);
+  const folders = useMemo(() => {
+    const m = new Map<string, { name: string; n: number }>();
+    for (const c of items) { const o = ownerOf(c as any); if (o) { const k = o.toLowerCase(); m.set(k, { name: m.get(k)?.name || o, n: (m.get(k)?.n || 0) + 1 }); } }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [items]);
+  const cards = useMemo(() => items.filter((c) => ownerOf(c as any).toLowerCase() === folder.toLowerCase()), [items, folder]);
   const { width } = useWindowDimensions();
   const [group, setGroup] = useState("all");
   const shown = useMemo(() => cards.filter((c) => group === "all" || typeOf(c.cardType).group === group), [cards, group]);
   const cw = width - space.l * 2;
   const ch = cw / CARD_RATIO;
   const peek = Math.round(ch * 0.27);
-  const soon = cards.flatMap((c) => expiries(c).filter((e) => e.days <= 60).map((e) => ({ c, e }))).sort((a, b) => a.e.days - b.e.days);
+  const soon = items.flatMap((c) => expiries(c).filter((e) => e.days <= 60).map((e) => ({ c, e }))).sort((a, b) => a.e.days - b.e.days);
   return (
-    <Screen testID="wallet" title="Wallet" {...pull}>
+    <Screen testID="wallet" title={folder ? `${folder}'s cards` : "Wallet"} {...pull}>
+      {folder ? (
+        <Press testID="folder-back" onPress={() => openFolder("")} scaleTo={0.97} style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: t.fill, marginBottom: space.m }}>
+          <Icon name="back" size={16} color={t.label} />
+          <T v="label">My cards</T>
+        </Press>
+      ) : null}
       {cards.length ? (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8, marginBottom: space.l }}>
             {GROUPS.filter(([k]) => k !== "secret").map(([k, l]) => <Chip key={k} label={l} active={group === k} onPress={() => setGroup(k)} />)}
           </ScrollView>
           <WalletStack key={group} cards={shown} width={cw} />
-          {pwCount ? <PasswordsRow n={pwCount} /> : null}
+          {!folder ? <Folders list={folders} onOpen={openFolder} /> : null}
+          {!folder && pwCount ? <PasswordsRow n={pwCount} /> : null}
           {soon.length ? (
             <Section title="Coming up">
               <Card pad={false}>
@@ -73,8 +90,9 @@ export default function Wallet() {
               );
             })}
           </Press>
-          {pwCount ? <PasswordsRow n={pwCount} /> : null}
-          <Empty title="Your wallet is empty" sub="Scan a bank card, Aadhaar, PAN, licence or any pass. Kozu reads it and fills the details." action="Scan a card" onAction={() => router.push("/card-new")} />
+          {!folder ? <Folders list={folders} onOpen={openFolder} /> : null}
+          {!folder && pwCount ? <PasswordsRow n={pwCount} /> : null}
+          <Empty title={folder ? `No cards for ${folder} yet` : "Your wallet is empty"} sub="Scan a bank card, Aadhaar, PAN, licence or any pass. Kozu reads it and fills the details." action="Scan a card" onAction={() => router.push("/card-new")} />
         </View>
       )}
     </Screen>
@@ -95,5 +113,30 @@ function PasswordsRow({ n }: { n: number }) {
       </View>
       <Icon name="right" size={16} color={t.label3} />
     </Press>
+  );
+}
+
+/** Each person's folder: their name and how many cards. Add a card and pick "Whose" to make one. */
+function Folders({ list, onOpen }: { list: { name: string; n: number }[]; onOpen: (f: string) => void }) {
+  const t = useTheme();
+  if (!list.length) return null;
+  return (
+    <View style={{ marginTop: space.l }}>
+      <T v="label" c="label2" style={{ marginLeft: 4, marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.5 }}>Family & others</T>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+        {list.map((f) => (
+          <Press key={f.name} testID={`folder-${f.name}`} onPress={() => onOpen(f.name)} scaleTo={0.97}
+            style={{ width: "48%", flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 18, backgroundColor: t.surface }}>
+            <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="folder" size={19} color={t.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <T v="callout" lines={1}>{f.name}</T>
+              <T v="footnote" c="label2">{f.n} {f.n === 1 ? "card" : "cards"}</T>
+            </View>
+          </Press>
+        ))}
+      </View>
+    </View>
   );
 }

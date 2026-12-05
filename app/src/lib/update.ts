@@ -28,6 +28,9 @@ export function readFeed(j: any): Release | null {
   return null;
 }
 
+/** Only APKs from Kozu's own releases are downloaded (over HTTPS). Android also checks the signature. */
+export const trustedApk = (url: string) => /^https:\/\/github\.com\/AbraraliS\/kozu\/releases\/download\/[^?#]+\.apk$/i.test(url);
+
 /** The newest release any feed offers, if it is newer than `current`. */
 export async function findUpdate(current: string, fetcher: typeof fetch = fetch): Promise<Release | null> {
   let best: Release | null = null;
@@ -36,7 +39,7 @@ export async function findUpdate(current: string, fetcher: typeof fetch = fetch)
       const r = await fetcher(url, { headers: { accept: "application/json" } });
       if (!r.ok) continue;
       const rel = readFeed(await r.json());
-      if (rel && (!best || compareVersions(rel.version, best.version) > 0)) best = rel;
+      if (rel && trustedApk(rel.url) && (!best || compareVersions(rel.version, best.version) > 0)) best = rel;
     } catch {
       // offline or feed not set up yet: try the next one
     }

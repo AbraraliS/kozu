@@ -105,6 +105,13 @@ app.post("/api/v1/sync", async (c) => {
       );
     });
   }
+  // Rows the app keeps on the phone only (wallet, passwords, their photos): delete any copy an older app sent.
+  // No tombstone is made, so no other device is told to delete them.
+  const forget = Array.isArray(body.forget) ? body.forget.filter((id) => typeof id === "string" && REC_RE.test(id)).slice(0, 20000) : [];
+  for (let i = 0; i < forget.length; i += 90) {
+    const part = forget.slice(i, i + 90);
+    stmts.push(DB.prepare(`DELETE FROM records WHERE vault_id = ? AND id IN (${part.map(() => "?").join(",")})`).bind(vault.id, ...part));
+  }
   if (stmts.length) await DB.batch(stmts);
 
   const { results } = await DB.prepare("SELECT id, seq, updated_at AS updatedAt, deleted, blob FROM records WHERE vault_id = ? AND seq > ? ORDER BY seq LIMIT ?")

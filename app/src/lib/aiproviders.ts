@@ -254,8 +254,9 @@ export function modelsRequest(cfg: AiConfig) {
 }
 
 /** True when a failed request means the model itself is gone or not allowed (so another model may work). */
+/** The provider says this model does not exist (any more). Not every error that mentions "model". */
 export const modelGone = (status: number, body: string) =>
-  status === 404 || ((status === 400 || status === 403) && /model|decommission|not found|does not exist|not supported|no longer|deprecated/i.test(body));
+  status === 404 || ((status === 400 || status === 403) && /decommission|model[^.]{0,40}(not found|does not exist|no longer (available|supported)|has been (removed|retired|deprecated))|unknown model|invalid model|model_not_found|not supported for generatecontent/i.test(body));
 
 /** Plain-language error for a failed request. */
 export function errorText(status: number, body: string) {

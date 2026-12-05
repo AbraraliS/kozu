@@ -152,6 +152,7 @@ function Unlock({ onRecover }: { onRecover: () => void }) {
   const [busy, setBusy] = useState(false);
   const [p, setP] = useState(0);
   const [bad, setBad] = useState(0);
+  const [wait, setWait] = useState("");
   const [bio, setBio] = useState(false);
   const input = useRef<TextInputInstance>(null);
   const tryBio = async () => {
@@ -182,8 +183,9 @@ function Unlock({ onRecover }: { onRecover: () => void }) {
     try {
       await useVault.getState().unlockPassword(pw, setP);
       haptic.success();
-    } catch {
+    } catch (e: any) {
       haptic.error();
+      setWait(e?.code === "wait" ? e.message : "");
       setBad((b) => b + 1);
       setBusy(false);
       setP(0);
@@ -198,7 +200,7 @@ function Unlock({ onRecover }: { onRecover: () => void }) {
         <Shake n={bad}>
           <Field testID="unlock-pw" ref={input} placeholder="Master password" secureTextEntry value={pw} onChangeText={setPw} onSubmitEditing={go} autoCapitalize="none" returnKeyType="go" />
         </Shake>
-        {bad ? <T testID="wrong" v="footnote" c="red" style={{ marginLeft: 4, marginTop: -4 }}>Wrong password. Try again.</T> : null}
+        {bad ? <T testID="wrong" v="footnote" c="red" style={{ marginLeft: 4, marginTop: -4 }}>{wait || "Wrong password. Try again."}</T> : null}
         <Button testID="unlock" title={busy ? "Opening…" : "Unlock"} onPress={go} disabled={!pw || busy} style={{ marginTop: 14 }} />
         {bio ? <Button title="Use fingerprint" kind="secondary" icon="fingerprint" onPress={tryBio} style={{ marginTop: 10 }} /> : null}
         <Button title="Forgot password?" kind="plain" onPress={onRecover} style={{ marginTop: 6 }} />

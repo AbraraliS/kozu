@@ -24,8 +24,20 @@ const brand = (host: string) => {
 const tokens = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !NOISE.has(w));
 const nameOf = (l: Login) => l.site || l.bank || l.title || "";
 
+/** Only a browser's word about the website counts. Any app can write a web address into its own screen, so a
+ *  fake app could claim "onlinesbi.sbi" to be offered the bank login: from an app, only its package is used. */
+export function safeAsk(ask: FillAsk): FillAsk {
+  if (ask.pkg && !BROWSERS.test(ask.pkg)) return { pkg: ask.pkg };
+  return ask;
+}
+
+/** Scores of 90 and up are sure: an app or site this login was filled into before, or the login's own site.
+ *  Below that is only a name that looks alike (a fake "SBI Rewards" app would too), so it is asked first. */
+export const SURE = 90;
+
 /** How well a login fits (0 = not at all). */
-export function fitScore(l: Login, ask: FillAsk) {
+export function fitScore(l: Login, ask0: FillAsk) {
+  const ask = safeAsk(ask0);
   const domain = hostOf(ask.domain);
   const pkg = ask.pkg && !BROWSERS.test(ask.pkg) ? ask.pkg.toLowerCase() : "";
   const apps = (l.apps || []).map((a) => a.toLowerCase());
@@ -39,26 +51,30 @@ export function fitScore(l: Login, ask: FillAsk) {
   return 0;
 }
 
-/** Logins that fit first (best and most recently used on top), then the rest for searching. */
+/** Sure fits first, then logins whose name only looks alike (filled after a check), then the rest for searching. */
 export function rankLogins(list: Login[], ask: FillAsk) {
   const scored = list.map((l) => ({ l, s: fitScore(l, ask) }));
-  const fit = scored.filter((x) => x.s > 0).sort((a, b) => b.s - a.s || (b.l.usedAt || 0) - (a.l.usedAt || 0)).map((x) => x.l);
+  const order = (a: { l: Login; s: number }, b: { l: Login; s: number }) => b.s - a.s || (b.l.usedAt || 0) - (a.l.usedAt || 0);
+  const sure = scored.filter((x) => x.s >= SURE).sort(order).map((x) => x.l);
+  const maybe = scored.filter((x) => x.s > 0 && x.s < SURE).sort(order).map((x) => x.l);
   const rest = scored.filter((x) => x.s === 0).map((x) => x.l).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
-  return { fit, rest };
+  return { sure, maybe, fit: [...sure, ...maybe], rest };
 }
 
 /** A login that can be filled: something to type in (a password, or at least a username). */
 export const fillable = (c: Record<string, any>) => (c.cardType === "login" || c.cardType === "netbank") && !!(c.password || c.username);
 
 /** A name for a new login saved from an app or site: "netflix.com" -> "Netflix"; "com.zerodha.kite3" -> "Zerodha". */
-export function nameFor(ask: FillAsk) {
+export function nameFor(ask0: FillAsk) {
+  const ask = safeAsk(ask0);
   const d = hostOf(ask.domain);
   const b = d ? brand(d) : ask.pkg && !BROWSERS.test(ask.pkg) ? tokens(ask.pkg.split(".").slice(1).join(" "))[0] || "" : "";
   return b ? b.charAt(0).toUpperCase() + b.slice(1) : "";
 }
 
 /** Remember that this login was used for this app or site, so it is first next time. */
-export const withApp = (apps: string[] | undefined, ask: FillAsk) => {
+export const withApp = (apps: string[] | undefined, ask0: FillAsk) => {
+  const ask = safeAsk(ask0);
   const key = hostOf(ask.domain) || (ask.pkg && !BROWSERS.test(ask.pkg) ? ask.pkg : "");
   return key && !(apps || []).includes(key) ? [...(apps || []), key].slice(-10) : apps;
 };

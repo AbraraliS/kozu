@@ -38,7 +38,9 @@ export async function chat(cfg: AiConfig, messages: Msg[], opts: ChatOpts & { on
       const next = photos ? pickVision(cfg.provider, live) : bestModel(cfg.provider, live);
       const used = photos ? cfg.visionModel : cfg.model;
       if (next && next !== used) {
-        healed.save(next, photos);
+        // The person's choice is only replaced when the provider's own list shows it is gone; otherwise this
+        // one answer uses another model and their pick stays.
+        if (live.length && used && !live.includes(used)) healed.save(next, photos);
         return chat(photos ? { ...cfg, visionModel: next } : { ...cfg, model: next }, messages, opts, true);
       }
     }

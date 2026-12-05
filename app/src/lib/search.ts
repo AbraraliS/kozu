@@ -34,7 +34,7 @@ export function searchAll(d: SearchData, q: string, limit = 60) {
     const hay = [t.note, t.category, name.get(t.from || ""), name.get(t.to || ""), ...(t.splits || []).map((s) => name.get(s.acct || "")), t.kind === "expense" ? "spent" : t.kind === "income" ? "got" : "moved"].filter(Boolean).join(" ");
     if ((amount != null && Math.abs(t.amount - amount) < 0.005) || matches(hay, w)) entries.push(t);
   }
-  const cards = d.cards.filter((c) => matches([d.cardLabel(c), c.bank, c.title, c.store, c.holder, c.name, c.website, c.username, c.last4].filter((x) => typeof x === "string").join(" "), w));
+  const cards = d.cards.filter((c) => matches([d.cardLabel(c), c.bank, c.title, c.store, c.holder, c.name, c.website, c.username, c.last4, c.owner].filter((x) => typeof x === "string").join(" "), w));
   const notes = d.notes.filter((n) => !n.archived && matches([n.title, ...(n.blocks || []).map((b) => b.text)].filter(Boolean).join(" "), w));
   const holdings = d.holdings.filter((h) => matches([h.name, h.where, h.asset].filter(Boolean).join(" "), w));
   return { pages, entries, cards, notes, holdings, total: pages.length + entries.length + cards.length + notes.length + holdings.length };

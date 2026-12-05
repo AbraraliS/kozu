@@ -261,6 +261,14 @@ export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: st
   const [focus, setFocus] = useState(false);
   // Every password box gets an eye to show what was typed; it hides again when the box closes.
   const [shown, setShown] = useState(false);
+  // What is typed is kept here and shown at once; the screen's value only replaces it when the screen itself
+  // changes it (a scan filled it, a key was detected). Round-tripping every keystroke through the screen made
+  // Android boxes drop letters or jump the cursor ("I can only paste").
+  const outer = rest.value;
+  const [text, setText] = useState(outer);
+  const sent = useRef(outer);
+  useEffect(() => { if (outer !== sent.current) { sent.current = outer; setText(outer); } }, [outer]);
+  const controlled = outer !== undefined;
   return (
     <View style={{ marginBottom: space.m }}>
       {label ? <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 4 }}>{label}</T> : null}
@@ -274,6 +282,7 @@ export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: st
           style={[big ? type.title : type.body, { flex: 1, color: t.label, minHeight: big ? 60 : 50, paddingVertical: 10 }, style]}
           secureTextEntry={!!secureTextEntry && !shown}
           {...rest}
+          {...(controlled ? { value: text, onChangeText: (v: string) => { setText(v); sent.current = v; rest.onChangeText?.(v); } } : {})}
         />
         {secureTextEntry ? (
           <Pressable testID={rest.testID ? `${rest.testID}-eye` : undefined} accessibilityRole="button" accessibilityLabel={shown ? "Hide password" : "Show password"}

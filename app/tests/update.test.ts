@@ -17,9 +17,12 @@ describe("updates", () => {
   });
 
   it("offers a release only when newer", async () => {
-    const f = (async () => ({ ok: true, json: async () => ({ tag_name: "v1.12.0", assets: [{ name: "a.apk", browser_download_url: "https://g/a.apk" }] }) })) as any;
+    const f = (async () => ({ ok: true, json: async () => ({ tag_name: "v1.12.0", assets: [{ name: "a.apk", browser_download_url: "https://github.com/AbraraliS/kozu/releases/download/v1.12.0/a.apk" }] }) })) as any;
     expect((await findUpdate("1.10.0", f))?.version).toBe("1.12.0");
     expect(await findUpdate("1.12.0", f)).toBeNull();
+    // An APK from anywhere else is never offered.
+    const other = (async () => ({ ok: true, json: async () => ({ tag_name: "v9.0.0", assets: [{ name: "a.apk", browser_download_url: "https://evil.example/a.apk" }] }) })) as any;
+    expect(await findUpdate("1.0.0", other)).toBeNull();
     const down = (async () => { throw new Error("offline"); }) as any;
     expect(await findUpdate("1.0.0", down)).toBeNull();
   });

@@ -62,6 +62,39 @@ type State = {
   clearRecovery(): void;
 };
 
+// Wrong passwords: after 5 in a row each next try waits longer (30 s, 1 min, 2 min ... up to 15 min), and the
+// count survives closing the app. Someone holding an unlocked phone cannot sit and guess. (A copy of the
+// database is protected by Argon2 itself, not by this.)
+const FREE_TRIES = 5;
+type Tries = { n: number; until: number };
+export const waitFor = (n: number) => (n < FREE_TRIES ? 0 : Math.min(15 * 60_000, 30_000 * 2 ** (n - FREE_TRIES)));
+async function notLockedOut() {
+  const t = await store.getMeta<Tries>("tries");
+  const left = t ? t.until - Date.now() : 0;
+  if (left > 0) {
+    const s = Math.ceil(left / 1000);
+    throw new C.VaultError("wait", `Too many wrong tries. Wait ${s >= 90 ? `${Math.ceil(s / 60)} min` : `${s} s`}.`);
+  }
+}
+async function failedTry() {
+  const t = (await store.getMeta<Tries>("tries")) || { n: 0, until: 0 };
+  const n = t.n + 1;
+  await store.setMeta("tries", { n, until: Date.now() + waitFor(n) });
+}
+
+// ---------- What never goes online ----------
+// The sync server holds only the money side (pages, entries, notes, settings). Wallet cards, IDs, passwords,
+// net banking, keys, their old values in the bin and their photos stay on this phone; the encrypted backup file
+// is the one place that holds everything. Such rows are written "clean", so sync never sends them.
+export const staysOnPhone = (type: string, rec?: any) => type === "card" || (type === "bin" && rec?.of === "card");
+/** Ids of every row that must not be on the server (sent so the server deletes any copy an older version made). */
+export function phoneOnlyIds(data: Data = useVault.getState().data) {
+  const ids: string[] = [];
+  for (const c of Object.values(data.card) as any[]) ids.push(c.id, ...((c.photos as string[]) || []));
+  for (const b of Object.values(data.bin) as any[]) if (b.of === "card") ids.push(b.id, ...((b.rec?.photos as string[]) || []));
+  return ids.filter(Boolean);
+}
+
 export const useVault = create<State>((set, get) => ({
   status: "loading",
   data: emptyData(),
@@ -75,7 +108,7 @@ export const useVault = create<State>((set, get) => ({
 
   async createVault(password, onProgress) {
     const key = C.generateVaultKey();
-    const pw = await C.wrapForPassword(key, password, C.ARGON2_PHONE, onProgress);
+    const pw = await C.wrapForPassword(key, password, C.defaultKdf(), onProgress);
     const { code, record: recovery } = C.createRecovery(key);
     const info: KeyInfo = {
       v: 1,
@@ -95,16 +128,38 @@ export const useVault = create<State>((set, get) => ({
   async unlockPassword(password, onProgress) {
     const info = await store.getMeta<KeyInfo>("keyinfo");
     if (!info) throw new C.VaultError("no_vault", "No vault on this phone.");
+    await notLockedOut();
     const t0 = Date.now();
-    const key = await C.unwrapWithPassword(info.password, password, onProgress);
+    let key: Uint8Array;
+    try {
+      key = await C.unwrapWithPassword(info.password, password, onProgress);
+    } catch (e) {
+      await failedTry();
+      throw e;
+    }
+    await store.delMeta("tries");
     const t1 = Date.now();
+    // An older, lighter key setting moves up to today's (Bitwarden's default) with the password just typed.
+    if (C.weakerKdf(info.password.kdf)) {
+      info.password = await C.wrapForPassword(key, password);
+      info.changedAt = Date.now();
+      await store.setMeta("keyinfo", info);
+    }
     await openWith(key, set);
     if (__DEV__) console.log(`[kosh] unlock: key ${t1 - t0} ms, open ${Date.now() - t1} ms`);
   },
 
   async unlockRecovery(code, newPassword) {
     const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
-    const key = C.unwrapWithRecovery(info.recovery, code);
+    await notLockedOut();
+    let key: Uint8Array;
+    try {
+      key = C.unwrapWithRecovery(info.recovery, code);
+    } catch (e) {
+      await failedTry();
+      throw e;
+    }
+    await store.delMeta("tries");
     info.password = await C.wrapForPassword(key, newPassword);
     // The used code was typed out and may have been seen: replace it and show the new one to save.
     const fresh = C.createRecovery(key);
@@ -162,7 +217,7 @@ export const useVault = create<State>((set, get) => ({
       const prev = get().data.txn[value.id] as any;
       if (prev) rec = { ...rec, rev: withRevision(prev, rec as any, now) } as any;
     }
-    await store.put({ id: rec.id, updatedAt: now, deleted: 0, dirty: 1, blob: C.encryptJson(vaultKey, rec.id, rec) });
+    await store.put({ id: rec.id, updatedAt: now, deleted: 0, dirty: staysOnPhone(type, rec) ? 0 : 1, blob: C.encryptJson(vaultKey, rec.id, rec) });
     set((s) => ({ data: { ...s.data, [type]: { ...s.data[type], [rec.id]: rec } }, version: s.version + 1 }));
     changed();
     if (type !== "bin") {
@@ -176,7 +231,7 @@ export const useVault = create<State>((set, get) => ({
     if (!vaultKey) throw new Error("Vault is locked");
     const now = Date.now();
     const recs = values.map((v, i) => ({ ...v, type, id: v.id || C.newId(), createdAt: v.createdAt || now + i, updatedAt: now }) as Rec);
-    await store.putMany(recs.map((r) => ({ id: r.id, updatedAt: now, deleted: 0, dirty: 1, blob: C.encryptJson(vaultKey!, r.id, r) })));
+    await store.putMany(recs.map((r) => ({ id: r.id, updatedAt: now, deleted: 0, dirty: staysOnPhone(type, r) ? 0 : 1, blob: C.encryptJson(vaultKey!, r.id, r) })));
     set((s) => ({ data: { ...s.data, [type]: { ...s.data[type], ...Object.fromEntries(recs.map((r) => [r.id, r])) } }, version: s.version + 1 }));
     changed();
     return recs;
@@ -187,7 +242,7 @@ export const useVault = create<State>((set, get) => ({
     if (rec && !opts?.forever && (BINNABLE as readonly string[]).includes(type) && vaultKey) {
       await get().put("bin", { of: type, rec, deletedAt: Date.now() } as any);
     }
-    await store.put({ id, updatedAt: Date.now(), deleted: 1, dirty: 1, blob: "" });
+    await store.put({ id, updatedAt: Date.now(), deleted: 1, dirty: staysOnPhone(type, rec) ? 0 : 1, blob: "" });
     set((s) => {
       const next = { ...s.data[type] };
       delete next[id];
@@ -277,12 +332,13 @@ async function decryptAll(key: C.VaultKey) {
 }
 
 // ---------- Photos (card fronts/backs, bills) ----------
-export async function savePhoto(base64Jpeg: string) {
+/** `onPhone`: a photo of a card or ID, which never syncs (see staysOnPhone). */
+export async function savePhoto(base64Jpeg: string, onPhone = false) {
   if (!vaultKey) throw new Error("Vault is locked");
   const id = "p_" + C.newId();
   const dataUrl = `data:image/jpeg;base64,${base64Jpeg}`;
   const now = Date.now();
-  await store.put({ id, updatedAt: now, deleted: 0, dirty: 1, blob: C.encryptJson(vaultKey, id, { type: "photo", id, dataUrl }) });
+  await store.put({ id, updatedAt: now, deleted: 0, dirty: onPhone ? 0 : 1, blob: C.encryptJson(vaultKey, id, { type: "photo", id, dataUrl }) });
   photoCache.set(id, dataUrl);
   changed();
   return id;

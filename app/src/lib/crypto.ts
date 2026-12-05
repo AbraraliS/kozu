@@ -32,6 +32,10 @@ export const FORMAT = "k1";
 /** Phone default: Argon2id 32 MiB, 3 passes (between OWASP's minimum and the web version's 64 MiB). */
 export const ARGON2_PHONE = Object.freeze({ alg: "argon2id", m: 32768, t: 3, p: 1 }) as Kdf;
 
+/** Bitwarden's default: Argon2id 64 MiB, 3 passes, 4 lanes. Used when the phone has native Argon2 (every
+ *  build since 1.2), and vaults made with the lighter setting move up to it on the next password unlock. */
+export const ARGON2_STRONG = Object.freeze({ alg: "argon2id", m: 65536, t: 3, p: 4 }) as Kdf;
+
 export type Kdf = { alg: "argon2id"; m: number; t: number; p: number } | { alg: "pbkdf2-sha256"; i: number };
 export type PasswordRecord = { salt: string; kdf: Kdf; wrapped: string };
 export type SaltedRecord = { salt: string; wrapped: string };
@@ -108,6 +112,15 @@ function checkKdf(kdf: Kdf) {
 type Argon2Fn = (pw: Uint8Array, salt: Uint8Array, kdf: { m: number; t: number; p: number }) => Promise<Uint8Array>;
 let nativeArgon2: Argon2Fn | null = null;
 export const setNativeArgon2 = (fn: Argon2Fn | null) => (nativeArgon2 = fn);
+/** The setting for a new or changed password: strong with native Argon2, lighter in pure JS (tests, old builds). */
+export const defaultKdf = (): Kdf => (nativeArgon2 ? ARGON2_STRONG : ARGON2_PHONE);
+/** Is this setting weaker than the one this phone would choose now? */
+export function weakerKdf(k: Kdf) {
+  const want = defaultKdf();
+  if (want.alg !== "argon2id") return false;
+  if (k.alg !== "argon2id") return true;
+  return k.m < want.m || k.t < want.t;
+}
 
 export async function passwordKek(password: string, salt: Uint8Array, kdf: Kdf, onProgress?: (p: number) => void) {
   checkKdf(kdf);
@@ -128,7 +141,7 @@ export async function passwordKek(password: string, salt: Uint8Array, kdf: Kdf, 
   }
 }
 
-export async function wrapForPassword(vaultKey: VaultKey, password: string, kdf: Kdf = ARGON2_PHONE, onProgress?: (p: number) => void): Promise<PasswordRecord> {
+export async function wrapForPassword(vaultKey: VaultKey, password: string, kdf: Kdf = defaultKdf(), onProgress?: (p: number) => void): Promise<PasswordRecord> {
   const salt = randomBytes(16);
   const kek = await passwordKek(password, salt, kdf, onProgress);
   try {

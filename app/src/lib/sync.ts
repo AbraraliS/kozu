@@ -1,7 +1,7 @@
 // End-to-end encrypted sync with your own Kozu server (Cloudflare Worker + D1, see ../../worker).
 // Only ciphertext leaves the phone. Same protocol as the first version of Kozu.
 import * as C from "./crypto";
-import { getStore, keyInfo, onChange, syncTokenB64, useVault, KeyInfo } from "./vault";
+import { getStore, keyInfo, onChange, phoneOnlyIds, syncTokenB64, useVault, KeyInfo } from "./vault";
 
 export const DEFAULT_SERVER = "https://kosh.crizatech.workers.dev";
 const MAX_BATCH_BYTES = 3_000_000;
@@ -57,7 +57,9 @@ async function doSync() {
   let cursor = cfg.cursor || 0;
   let pulled = 0;
   try {
-    const dirty = await store.dirty();
+    // Wallet and password rows never go up (they are written clean); an old row that slipped through is not sent.
+    const local = new Set(phoneOnlyIds());
+    const dirty = (await store.dirty()).filter((r) => !local.has(r.id));
     const batches: typeof dirty[] = [];
     let cur: typeof dirty = [];
     let size = 0;
@@ -74,12 +76,14 @@ async function doSync() {
     batches.push(cur);
     for (let i = 0; ; i++) {
       const push = (batches[i] || []).map(({ id, updatedAt, deleted, blob }) => ({ id, updatedAt, deleted, blob }));
-      const res = await call(cfg.url, "/api/v1/sync", { vaultId: info.vaultId, since: cursor, push, keyinfo: info }, token);
+      // `forget`: the server deletes its copy of these rows, if an earlier version of Kozu sent them.
+      const res = await call(cfg.url, "/api/v1/sync", { vaultId: info.vaultId, since: cursor, push, keyinfo: info, forget: i === 0 ? [...local] : undefined }, token);
       for (const p of push) await store.markClean(p.id, p.updatedAt);
       const incoming = [];
       for (const r of res.records || []) {
-        const local = await store.get(r.id);
-        if (local && local.updatedAt >= r.updatedAt) continue;
+        if (local.has(r.id)) continue;
+        const mine = await store.get(r.id);
+        if (mine && mine.updatedAt >= r.updatedAt) continue;
         incoming.push({ id: r.id, updatedAt: r.updatedAt, deleted: r.deleted ? 1 : 0, dirty: 0, blob: r.blob || "" } as const);
       }
       if (incoming.length) await store.putMany(incoming as any);

@@ -13,7 +13,7 @@ import { Amount, IconButton, Press, T } from "../ui/kit";
 import { EntryRow } from "../ui/money";
 import { font, radius, space, useTheme } from "../ui/theme";
 
-const cardLabel = (c: Record<string, any>) => [c.bank || c.title || c.store || c.website, typeOf(c.cardType).label].filter(Boolean).join(" · ");
+const cardLabel = (c: Record<string, any>) => [c.owner ? `${c.owner}'s` : "", c.bank || c.title || c.store || c.website, typeOf(c.cardType).label].filter(Boolean).join(" · ");
 
 export default function Search() {
   const t = useTheme();

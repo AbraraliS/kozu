@@ -4,12 +4,12 @@ import { PhotoViewer } from "../../ui/PhotoViewer";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Linking, Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { expiries, fmtDate, isSecretType, typeOf, type Extra } from "../../lib/cards";
 import { totp } from "../../lib/crypto";
-import type { PwOld } from "../../lib/bin";
+import { groupKey, groupOf, type PwOld } from "../../lib/bin";
 import type { Card } from "../../lib/hooks";
 import { loadPhoto, useVault, deletePhoto } from "../../lib/vault";
 import { Icon } from "../../ui/Icon";
@@ -18,6 +18,7 @@ import { Amount, Button, Card as Box, IconButton, Press, T, haptic } from "../..
 import { toast } from "../../ui/toast";
 import { useBalances } from "../../lib/hooks";
 import { copySecret } from "../../lib/clip";
+import { verifyUser } from "../../lib/biometric";
 import { radius, space, useTheme } from "../../ui/theme";
 import { WalletCard } from "../../ui/WalletCard";
 
@@ -29,6 +30,14 @@ export default function CardDetail() {
   const { width } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useVault((s) => s.data.card[id] as Card | undefined);
+  const cardMap = useVault((s) => s.data.card);
+  // Same group (chosen, or the same bank or site): a card and its logins link to each other.
+  const related = useMemo(() => {
+    if (!c) return [];
+    const key = groupOf(c) || groupKey(c as any);
+    if (!key || key === "other") return [];
+    return (Object.values(cardMap) as Card[]).filter((x) => x.id !== c.id && (groupOf(x) || groupKey(x as any)) === key).slice(0, 8);
+  }, [c, cardMap]);
   const { accounts, bal } = useBalances();
   const [reveal, setReveal] = useState(false);
   const [shown, setShown] = useState<Record<string, boolean>>({});
@@ -55,10 +64,11 @@ export default function CardDetail() {
         <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: space.l }}>
           <IconButton icon="back" label="Back" onPress={() => router.back()} />
           <View style={{ flexDirection: "row", gap: 8 }}>
-            {!secret ? <IconButton testID="reveal" icon={reveal ? "eyeOff" : "eye"} label={reveal ? "Hide number" : "Show number"} onPress={() => { haptic.tap(); setReveal(!reveal); }} /> : null}
-            <IconButton testID="card-edit" icon="edit" label="Edit" onPress={() => router.push({ pathname: "/card-edit", params: { id: c.id } })} />
+            {!secret ? <IconButton testID="reveal" icon={reveal ? "eyeOff" : "eye"} label={reveal ? "Hide number" : "Show number"} onPress={async () => { haptic.tap(); if (reveal || (await verifyUser("Show the number"))) setReveal(!reveal); }} /> : null}
+            <IconButton testID="card-edit" icon="edit" label="Edit" onPress={async () => { if (await verifyUser("Edit " + (secret ? "this login" : "this card"))) router.push({ pathname: "/card-edit", params: { id: c.id } }); }} />
           </View>
         </View>
+        {c.owner ? <T testID="card-owner" v="footnote" c="label2" center style={{ marginBottom: 8 }}>{String(c.owner)}'s</T> : null}
         {secret ? (
           // A password is not a card: its name, the account, and the two things you need, copy username and password.
           <View testID="login-head" style={{ alignItems: "center", gap: 6, paddingVertical: space.m }}>
@@ -69,13 +79,13 @@ export default function CardDetail() {
             {c.username || c.keyId ? <T v="callout" c="label2" center selectable>{c.username || c.keyId}</T> : null}
           </View>
         ) : (
-          <Pressable onPress={() => setReveal(!reveal)}>
+          <Pressable onPress={async () => { if (reveal || (await verifyUser("Show the number"))) setReveal(!reveal); }}>
             <WalletCard testID="card-face" c={c} width={width - space.l * 2} reveal={reveal} />
           </Pressable>
         )}
 
         <View style={{ flexDirection: "row", gap: 10, marginTop: space.l }}>
-          {secret && c.username ? <Action testID="copy-user" icon="person" label="Copy username" onPress={() => copy("Username", String(c.username))} /> : null}
+          {secret && c.username ? <Action testID="copy-user" icon="person" label="Copy username" onPress={() => copy("Username", String(c.username), false)} /> : null}
           {secret && (c.password || c.secretKey || c.phrase) ? <Action testID="copy-pass" icon="copy" label={c.password ? "Copy password" : "Copy secret"} onPress={() => copy(c.password ? "Password" : "Secret", String(c.password || c.secretKey || c.phrase))} /> : null}
           {secret && c.url ? <Action icon="globe" label="Open site" onPress={() => Linking.openURL(/^https?:/i.test(String(c.url)) ? String(c.url) : `https://${c.url}`).catch(() => {})} /> : null}
           {c.barcode ? <Action icon="qr" label="Show code" onPress={() => setBig("code")} /> : null}
@@ -113,13 +123,31 @@ export default function CardDetail() {
                   <T v="caption" c="label2">{f.label}</T>
                   <T v="callout" selectable={!hidden} style={{ marginTop: 2 }}>{hidden ? "••••••" : f.date ? fmtDate(v) : v}</T>
                 </View>
-                {f.secret ? <IconButton icon={hidden ? "eye" : "eyeOff"} label={`${hidden ? "Show" : "Hide"} ${f.label}`} bg="transparent" tint={t.label2} onPress={() => setShown((s) => ({ ...s, [f.key]: !s[f.key] }))} /> : null}
-                <IconButton icon="copy" label={`Copy ${f.label}`} bg="transparent" tint={t.label2} onPress={() => copy(f.label, v.replace(f.mask ? /\s/g : /^$/, ""))} />
+                {f.secret ? <IconButton icon={hidden ? "eye" : "eyeOff"} label={`${hidden ? "Show" : "Hide"} ${f.label}`} bg="transparent" tint={t.label2} onPress={async () => { if (shown[f.key] || (await verifyUser(`Show ${f.label.toLowerCase()}`))) setShown((s) => ({ ...s, [f.key]: !s[f.key] })); }} /> : null}
+                <IconButton icon="copy" label={`Copy ${f.label}`} bg="transparent" tint={t.label2} onPress={() => copy(f.label, v.replace(f.mask ? /\s/g : /^$/, ""), !!(f.secret || f.mask))} />
               </View>
             );
           })}
         </Box>
         {c.totp ? <TwoFactor secret={String(c.totp)} /> : null}
+        {related.length ? (
+          <View testID="related" style={{ marginTop: space.l }}>
+            <T v="headline" style={{ marginLeft: 4, marginBottom: 6 }}>Same group</T>
+            <Box pad={false}>
+              {related.map((x, i) => (
+                <Press key={x.id} onPress={() => router.push({ pathname: "/card/[id]", params: { id: x.id } })} scaleTo={0.99}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.l, minHeight: 56, borderBottomWidth: i === related.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
+                  <Icon name={isSecretType(x.cardType) ? "lock" : "card"} size={18} color={t.accent} />
+                  <View style={{ flex: 1 }}>
+                    <T v="callout" lines={1}>{x.site || x.bank || x.title || x.store || typeOf(x.cardType).label}</T>
+                    <T v="footnote" c="label2" lines={1}>{typeOf(x.cardType).label}{x.username ? ` · ${x.username}` : ""}</T>
+                  </View>
+                  <Icon name="right" size={16} color={t.label3} />
+                </Press>
+              ))}
+            </Box>
+          </View>
+        ) : null}
         {((c as any).history as PwOld[] | undefined)?.length ? (
           <View style={{ marginTop: space.l }}>
             <T v="headline" style={{ marginLeft: 4, marginBottom: 6 }}>Password history</T>
@@ -133,7 +161,7 @@ export default function CardDetail() {
                       <T v="caption" c="label2">{h.label} · until {new Date(h.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</T>
                       <T v="callout" selectable={!hidden} style={{ marginTop: 2 }}>{hidden ? "••••••" : h.value}</T>
                     </View>
-                    <IconButton icon={hidden ? "eye" : "eyeOff"} label={`${hidden ? "Show" : "Hide"} old ${h.label}`} bg="transparent" tint={t.label2} onPress={() => setShown((s) => ({ ...s, [k]: !s[k] }))} />
+                    <IconButton icon={hidden ? "eye" : "eyeOff"} label={`${hidden ? "Show" : "Hide"} old ${h.label}`} bg="transparent" tint={t.label2} onPress={async () => { if (shown[k] || (await verifyUser(`Show old ${h.label.toLowerCase()}`))) setShown((s) => ({ ...s, [k]: !s[k] })); }} />
                     <IconButton icon="copy" label={`Copy old ${h.label}`} bg="transparent" tint={t.label2} onPress={() => copy(`old ${h.label}`, h.value)} />
                   </View>
                 );

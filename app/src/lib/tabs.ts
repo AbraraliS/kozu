@@ -14,3 +14,8 @@ export const useTabs = create<{ index: number; go(i: number | TabName): void; wr
   hold: false,
   setHold: (hold) => set({ hold }),
 }));
+
+/** The Wallet folder that is open: "" for my own cards, or a person's name (Ammi, Bhai). */
+export const useWalletFolder = create<{ folder: string; open(f: string): void }>((set) => ({ folder: "", open: (folder) => set({ folder }) }));
+/** Whose an item is: "" means mine. Names compare without case. */
+export const ownerOf = (c: { owner?: string }) => String(c.owner || "").trim();

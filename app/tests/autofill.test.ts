@@ -36,3 +36,19 @@ describe("autofill matching", () => {
     expect(withApp(["x"], { pkg: "com.android.chrome" })).toEqual(["x"]);
   });
 });
+
+describe("autofill safety", () => {
+  const sbi = { id: "sbi", cardType: "netbank", site: "SBI", url: "https://onlinesbi.sbi", username: "u", password: "p" };
+  it("never trusts a web address an app writes into its own screen", () => {
+    // A fake app claiming SBI's site gets no sure match; a real browser saying so does.
+    expect(rankLogins([sbi], { pkg: "com.fake.rewards", domain: "onlinesbi.sbi" }).sure).toEqual([]);
+    expect(rankLogins([sbi], { pkg: "com.android.chrome", domain: "onlinesbi.sbi" }).sure.map((l) => l.id)).toEqual(["sbi"]);
+  });
+  it("a look-alike name is only a maybe", () => {
+    const r = rankLogins([sbi], { pkg: "com.sbi.rewards" });
+    expect(r.sure).toEqual([]);
+    expect(r.maybe.map((l) => l.id)).toEqual(["sbi"]);
+    // Once filled there after the check, that app is sure.
+    expect(rankLogins([{ ...sbi, apps: withApp(undefined, { pkg: "com.sbi.rewards" }) }], { pkg: "com.sbi.rewards" }).sure.length).toBe(1);
+  });
+});

@@ -2,9 +2,11 @@
 import * as Clipboard from "expo-clipboard";
 import { haptic } from "../ui/kit";
 import { toast } from "../ui/toast";
+import { verifyUser } from "./biometric";
 
-export async function copySecret(label: string, value: string) {
-  await Clipboard.setStringAsync(value);
+export async function copySecret(label: string, value: string, check = true) {
+  if (check && !(await verifyUser(`Copy ${label.toLowerCase()}`))) return;
+  await Clipboard.setStringAsync(value, { android: { isSensitive: true } }); // hidden from the keyboard's clipboard preview and history
   haptic.light();
   toast(`${label} copied. Clears in 45 s.`);
   setTimeout(async () => {

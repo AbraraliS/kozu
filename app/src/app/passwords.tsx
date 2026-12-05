@@ -10,7 +10,8 @@ import * as Sharing from "expo-sharing";
 import { useEffect, useMemo, useState } from "react";
 import { AppState, FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { checkup, groupLabel, groupOf, loginsFromCsv, loginsToCsv, sameLogin, searchLogins } from "../lib/bin";
+import { verifyUser } from "../lib/biometric";
+import { checkup, groupLabel, groupOf, loginsFromCsv, sameLogin, searchLogins } from "../lib/bin";
 import { isSecretType, typeOf } from "../lib/cards";
 import { autofillOn, autofillSupported, openAutofillSettings } from "../../modules/kosh-autofill";
 import { useCards, type Card } from "../lib/hooks";
@@ -51,7 +52,8 @@ export default function Passwords() {
   }, [only, health]);
 
   const list = useMemo(() => {
-    const base = secrets;
+    // Groups bring a bank's card and its logins together; the plain list is credentials only.
+    const base = view === "groups" ? cards : secrets;
     const hits = searchLogins(base.map((c) => ({ ...c, site: titleOf(c), note: `${c.note || ""} ${c.group || ""} ${typeOf(c.cardType).label}` })), q) as Item[];
     return flagged ? hits.filter((c) => flagged.has(c.id)) : hits;
   }, [cards, secrets, q, view, flagged]);
@@ -67,7 +69,8 @@ export default function Passwords() {
   const copyPw = async (c: Item) => {
     const v = c.password || c.loginPin || c.pin || c.secretKey || "";
     if (!v) return router.push({ pathname: "/card/[id]", params: { id: c.id } });
-    await Clipboard.setStringAsync(v);
+    if (!(await verifyUser("Copy password"))) return;
+    await Clipboard.setStringAsync(v, { android: { isSensitive: true } });
     haptic.light();
     toast("Password copied. Clears from Kozu in 45 s");
     setTimeout(async () => { if ((await Clipboard.getStringAsync()) === v) await Clipboard.setStringAsync(""); }, 45000);
@@ -92,24 +95,11 @@ export default function Passwords() {
     }
   };
 
-  const doExport = () =>
-    openMenu({
-      title: "Export passwords? The file is not encrypted: anyone with it can read every password.",
-      items: [{ label: "Export CSV", icon: "share", danger: true, onPress: async () => {
-        const logins = secrets.filter((c) => c.password).map((c) => ({ site: titleOf(c), url: c.url, username: c.username, password: c.password, note: c.note }));
-        const f = new File(Paths.cache, "kosh-passwords.csv");
-        f.write(loginsToCsv(logins));
-        await away(() => Sharing.shareAsync(f.uri, { mimeType: "text/csv", dialogTitle: "Export passwords" }));
-        setTimeout(() => { try { f.delete(); } catch {} }, 120000);
-      } }],
-    });
-
   const more = () =>
     openMenu({
       title: "Passwords",
       items: [
         { label: "Import from Google, Chrome or Bitwarden", icon: "download", testID: "pw-import", onPress: doImport },
-        { label: "Export (CSV)", icon: "share", onPress: doExport },
         { label: "Recycle bin", icon: "trash", onPress: () => router.push("/bin") },
       ],
     });
@@ -178,7 +168,7 @@ export default function Passwords() {
             ) : null}
             <Segmented value={view} onChange={(v) => setView(v as any)} options={[["all", "Passwords"], ["groups", "Groups"]]} />
             {view === "groups" ? (
-              making ? <NewGroup items={secrets} onDone={() => setMaking(false)} /> : (
+              making ? <NewGroup items={cards} onDone={() => setMaking(false)} /> : (
                 <Press testID="group-make" onPress={() => setMaking(true)} style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 48, paddingHorizontal: 14, borderRadius: radius.l, borderWidth: 1, borderStyle: "dashed", borderColor: t.sep }}>
                   <Icon name="add" size={20} color={t.accent} />
                   <T v="body" c="accent">New group</T>

@@ -24,5 +24,8 @@ describe("live model ranking", () => {
     expect(modelGone(400, '{"error":{"message":"The model `llama-3.3-70b-versatile` has been decommissioned"}}')).toBe(true);
     expect(modelGone(400, '{"error":{"message":"bad json"}}')).toBe(false);
     expect(modelGone(429, "model busy")).toBe(false);
+    // An error that only mentions "model" (bad request, too long) must not replace the person's pick.
+    expect(modelGone(400, '{"error":{"message":"Please reduce the length of the messages for this model"}}')).toBe(false);
+    expect(modelGone(400, '{"error":{"code":"model_not_found"}}')).toBe(true);
   });
 });

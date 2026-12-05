@@ -2,6 +2,9 @@
 import { PhotoViewer } from "../ui/PhotoViewer";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
+import { ownerOf, useWalletFolder } from "../lib/tabs";
+import { isParty } from "../lib/money";
+import { useAccounts } from "../lib/hooks";
 import { useEffect, useState } from "react";
 import { ScrollView, Switch, useWindowDimensions, View } from "react-native";
 import { SheetScroll } from "../ui/SheetScroll";
@@ -30,7 +33,7 @@ export default function CardEdit() {
   const { id, type: newType } = useLocalSearchParams<{ id?: string; type?: string }>();
   const existing = useVault((s) => (id ? (s.data.card[id] as Card) : null));
   const draft = useCardDraft((s) => s.d);
-  const [c, setC] = useState<Partial<Card>>(() => existing || { cardType: draft?.cardType || newType || "other", ...(draft?.fields || {}), barcode: draft?.barcode });
+  const [c, setC] = useState<Partial<Card>>(() => existing || { cardType: draft?.cardType || newType || "other", ...(draft?.fields || {}), barcode: draft?.barcode, owner: useWalletFolder.getState().folder || undefined });
   const [newPhotos, setNewPhotos] = useState<string[]>(draft && !existing ? draft.photos : []);
   const [viewing, setViewing] = useState<number | null>(null);
   const [oldPhotos, setOldPhotos] = useState<{ id: string; uri: string }[]>([]);
@@ -68,7 +71,7 @@ export default function CardEdit() {
   const set = (k: string, v: any) => setC((x) => ({ ...x, [k]: v }));
   const save = async () => {
     const photos = [...oldPhotos.map((p) => p.id)];
-    for (const b64 of newPhotos) photos.push(await savePhoto(b64));
+    for (const b64 of newPhotos) photos.push(await savePhoto(b64, true)); // card photos never sync
     let accountId: string | undefined = count ? c.accountId : undefined;
     if (count && lk) {
       const plan = linkPlan(c as any, { account: page, current: page ? bal[page.id] || 0 : 0, amount: Number(amount.replace(/,/g, "")) || 0, day: today() });
@@ -153,6 +156,7 @@ export default function CardEdit() {
             {f.key === "number" && c.cardType === "payment" && network(c.number) ? <T v="footnote" c="label2" style={{ marginTop: -6, marginBottom: 10, marginLeft: 4 }}>{network(c.number)}</T> : null}
           </View>
         ))}
+        <OwnerPick value={String((c as any).owner || "")} onChange={(o) => set("owner", o || undefined)} />
         <GroupPick value={(c as any).group || ""} guess={groupKey(c as any) === "other" ? "" : groupLabel(groupKey(c as any), [])} onChange={(g) => set("group", g)} />
         <Extras value={((c as any).extra || []) as Extra[]} onChange={(x) => set("extra", x)} />
         {lk ? (
@@ -293,6 +297,28 @@ function GroupPick({ value, guess, onChange }: { value: string; guess: string; o
         <Chip testID="group-new" icon="add" label="New group" active={typing} onPress={() => setTyping((x) => !x)} />
       </ScrollView>
       {typing ? <Field testID="group-name" label="Group name" placeholder="SBI, Office, Family..." value={current} onChangeText={onChange} autoFocus style={{ marginTop: 10 }} /> : null}
+    </View>
+  );
+}
+
+/** Whose it is: mine, or someone's (their own folder in the Wallet). Names from Khata people and earlier cards. */
+function OwnerPick({ value, onChange }: { value: string; onChange: (o: string) => void }) {
+  const cards = useCards();
+  const accounts = useAccounts();
+  const [typing, setTyping] = useState(false);
+  const names = [...new Map([...cards.map((x) => ownerOf(x as any)), ...accounts.filter((a) => isParty(a) && a.kind === "person" && !a.archived).map((a) => a.name)]
+    .filter(Boolean).map((n) => [n.toLowerCase(), n] as const)).values()].sort();
+  const cur = value.trim();
+  return (
+    <View style={{ marginTop: space.s, marginBottom: space.m }}>
+      <T v="headline" style={{ marginLeft: 4, marginBottom: 4 }}>Whose</T>
+      <T v="footnote" c="label2" style={{ marginLeft: 4, marginBottom: 8 }}>{cur ? `In ${cur}'s folder in the Wallet` : "Yours. Pick someone to keep it in their folder"}</T>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
+        <Chip testID="owner-me" label="Mine" icon="person" active={!cur} onPress={() => { onChange(""); setTyping(false); }} />
+        {names.map((n) => <Chip key={n} testID={`owner-${n}`} label={n} active={cur.toLowerCase() === n.toLowerCase()} onPress={() => onChange(n)} />)}
+        <Chip testID="owner-new" icon="add" label="Someone else" active={typing} onPress={() => setTyping((x) => !x)} />
+      </ScrollView>
+      {typing ? <Field testID="owner-name" label="Their name" placeholder="Ammi, Bhai, Sara..." value={cur} onChangeText={onChange} autoFocus autoCapitalize="words" style={{ marginTop: 10 }} /> : null}
     </View>
   );
 }
