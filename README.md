@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/AbraraliS/kozu/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/AbraraliS/kozu?label=download&color=D9A945"></a>
-  <a href="LICENSE"><img alt="Apache-2.0 licence" src="https://img.shields.io/badge/licence-Apache--2.0-121116"></a>
+  <a href="LICENSE"><img alt="AGPL-3.0 licence" src="https://img.shields.io/badge/licence-AGPL--3.0-121116"></a>
   <img alt="Android 13+" src="https://img.shields.io/badge/Android-13%2B-3DDC84">
   <img alt="Built with Expo and React Native" src="https://img.shields.io/badge/Expo%20SDK%2058-React%20Native-000">
 </p>
@@ -128,7 +128,7 @@ Full details: [Privacy policy](PRIVACY.md). Found a security problem? See [SECUR
 
 ## FAQ
 
-**Is Kozu free?** Yes. It is open source under the Apache License 2.0, with no ads and no subscription.
+**Is Kozu free?** Yes. It is open source under the GNU AGPL 3.0, with no ads and no subscription.
 
 **Does Kozu work offline?** Yes. Entries, the diary parser, scanning and the vault all work without
 internet. Only Kozu AI and optional sync need a connection.
@@ -181,7 +181,13 @@ safe. See the [Terms](TERMS.md) and the [Privacy policy](PRIVACY.md).
 
 ## Licence and name
 
-Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
-The name "Kozu" and its logo are not covered by the licence: forks must use their own name and icon.
+GNU Affero General Public License 3.0 (AGPL-3.0-only). See [LICENSE](LICENSE), [NOTICE](NOTICE) and
+[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). Anyone may study, change and share Kozu, but whoever ships a
+changed version, or runs a changed sync server for others, must publish its full source under the same licence,
+so no copy can be taken closed and every fork stays open to audit. Versions up to 1.20.0 were Apache-2.0.
+
+The name "Kozu" and its logo are not covered by the licence: forks must use their own name and icon. Install
+Kozu only from [GitHub Releases](https://github.com/AbraraliS/kozu/releases): those APKs are signed with Kozu's
+key, and Android refuses updates signed with any other.
 
 Made by AbrarAli S. The name comes from *kosh* (कोश), treasury.

@@ -17,5 +17,6 @@ npm test
 npx tsc --noEmit
 ```
 
-By contributing you agree that your work is released under the Apache License 2.0. The name "Kozu" and
-its logo stay with the project owner.
+By contributing you agree that your work is released under the GNU AGPL 3.0 (AGPL-3.0-only), and you
+grant AbrarAli S. permission to also license your contribution under other terms. The name "Kozu" and its
+logo stay with the project owner.

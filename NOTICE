@@ -1,11 +1,19 @@
 Kozu
 Copyright 2026 AbrarAli S.
 
-This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+General Public License as published by the Free Software Foundation, version 3 (see LICENSE). It comes with
+NO WARRANTY. Anyone who distributes a modified version, or runs one for other people over a network (such as
+the sync server), must publish its complete source under the same licence.
 
-"Kozu", the Kozu logo and the Kozu app icon are names and marks of AbrarAli S. The Apache License does
-not grant permission to use them (section 6). A modified version must use a different name and icon
-and must not suggest that it is the original Kozu or endorsed by its author.
+Versions up to and including 1.20.0 were also released under the Apache License, Version 2.0; copies
+received under those terms keep them. Later versions are AGPL-3.0 only.
+
+Additional terms under section 7 of the AGPL: "Kozu", the Kozu logo and the Kozu app icon are names and
+marks of AbrarAli S., and no rights to use them are granted (section 7(e)). A modified version must use a
+different name and icon, must be marked as changed (section 7(c)), and must not suggest that it is the
+original Kozu or endorsed by its author. Only APKs from github.com/AbraraliS/kozu/releases, signed with
+Kozu's key, are the original Kozu.
 
 This product includes software developed by others under their own licences; see
 THIRD-PARTY-LICENSES.md. In particular:

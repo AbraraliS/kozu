@@ -117,7 +117,7 @@ function Home() {
           <Row tile testID="set-updates" icon="download" tint={t.green} title="Updates" right={hasUpdate ? "New" : `v${VERSION}`} rightColor={hasUpdate ? "green" : "label3"} chevron onPress={() => open("updates")} />
           <Row tile testID="set-privacy" icon="shield" tint={t.green} title="Privacy" chevron onPress={() => openDoc("PRIVACY.md")} />
           <Row tile testID="set-terms" icon="info" tint="#8E8E93" title="Terms" chevron onPress={() => openDoc("TERMS.md")} />
-          <Row tile testID="set-source" icon="globe" tint="#121116" title="Source code" sub="Open source, Apache-2.0" chevron onPress={() => openDoc("")} />
+          <Row tile testID="set-source" icon="globe" tint="#121116" title="Source code" sub="Open source, AGPL-3.0" chevron onPress={() => openDoc("")} />
           <Row tile testID="coffee" icon="heart" tint={t.orange} title="Buy me a coffee" sub="Kozu is free. A coffee helps." chevron last
             onPress={() => Linking.openURL(COFFEE).catch(() => toast("Could not open the link", { error: true }))} />
         </Card>

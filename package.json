@@ -4,7 +4,7 @@
   "private": true,
   "description": "Kozu: open-source private money diary, khata book, password manager, card wallet and notes for Android, with an optional encrypted sync server on Cloudflare Workers.",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

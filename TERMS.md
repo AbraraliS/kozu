@@ -6,7 +6,7 @@ By installing or using Kozu you accept these terms.
 
 ## Provided as is, without warranty
 
-Kozu is free, open-source software released under the [Apache License 2.0](LICENSE). It is provided
+Kozu is free, open-source software released under the [GNU Affero General Public License 3.0](LICENSE). It is provided
 **"AS IS", WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND**, express or implied, including any warranty of
 correctness, fitness for a particular purpose or uninterrupted operation. To the extent the law allows,
 the developer is not liable for any loss or damage arising from its use, including lost data, lost

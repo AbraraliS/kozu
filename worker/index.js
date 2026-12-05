@@ -226,7 +226,8 @@ app.post("/api/v1/delete", async (c) => {
 
 app.all("/api/*", (c) => json(c, 404, { error: "Not found" }));
 
-app.get("/", (c) => c.text("Kosh sync server. It stores only encrypted records; the Kosh app holds the keys."));
+// AGPL-3.0 section 13: people using this server over the network can get its source.
+app.get("/", (c) => c.text("Kozu sync server. It stores only encrypted records; the Kozu app holds the keys.\nSource (AGPL-3.0): https://github.com/AbraraliS/kozu"));
 app.all("*", (c) => json(c, 404, { error: "Not found" }));
 
 export default app;
