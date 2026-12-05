@@ -5,9 +5,9 @@ import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { Linking, Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { expiries, fmtDate, typeOf, type Extra } from "../../lib/cards";
+import { expiries, fmtDate, isSecretType, typeOf, type Extra } from "../../lib/cards";
 import { totp } from "../../lib/crypto";
 import type { PwOld } from "../../lib/bin";
 import type { Card } from "../../lib/hooks";
@@ -45,6 +45,7 @@ export default function CardDetail() {
   const page = c?.accountId ? accounts.find((x) => x.id === c.accountId) : undefined;
   if (!c) return null;
   const ty = typeOf(c.cardType);
+  const secret = isSecretType(c.cardType);
   const exp = expiries(c);
   const filled = ty.fields.filter((f) => c[f.key]);
 
@@ -54,15 +55,29 @@ export default function CardDetail() {
         <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: space.l }}>
           <IconButton icon="back" label="Back" onPress={() => router.back()} />
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <IconButton testID="reveal" icon={reveal ? "eyeOff" : "eye"} label={reveal ? "Hide number" : "Show number"} onPress={() => { haptic.tap(); setReveal(!reveal); }} />
+            {!secret ? <IconButton testID="reveal" icon={reveal ? "eyeOff" : "eye"} label={reveal ? "Hide number" : "Show number"} onPress={() => { haptic.tap(); setReveal(!reveal); }} /> : null}
             <IconButton testID="card-edit" icon="edit" label="Edit" onPress={() => router.push({ pathname: "/card-edit", params: { id: c.id } })} />
           </View>
         </View>
-        <Pressable onPress={() => setReveal(!reveal)}>
-          <WalletCard testID="card-face" c={c} width={width - space.l * 2} reveal={reveal} />
-        </Pressable>
+        {secret ? (
+          // A password is not a card: its name, the account, and the two things you need, copy username and password.
+          <View testID="login-head" style={{ alignItems: "center", gap: 6, paddingVertical: space.m }}>
+            <View style={{ width: 72, height: 72, borderRadius: 22, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
+              <T style={{ fontSize: 32, fontWeight: "700", color: t.accent }}>{String(c.site || c.bank || c.title || "?").charAt(0).toUpperCase()}</T>
+            </View>
+            <T v="title3" center>{c.site || c.bank || c.title || ty.label}</T>
+            {c.username || c.keyId ? <T v="callout" c="label2" center selectable>{c.username || c.keyId}</T> : null}
+          </View>
+        ) : (
+          <Pressable onPress={() => setReveal(!reveal)}>
+            <WalletCard testID="card-face" c={c} width={width - space.l * 2} reveal={reveal} />
+          </Pressable>
+        )}
 
         <View style={{ flexDirection: "row", gap: 10, marginTop: space.l }}>
+          {secret && c.username ? <Action testID="copy-user" icon="person" label="Copy username" onPress={() => copy("Username", String(c.username))} /> : null}
+          {secret && (c.password || c.secretKey || c.phrase) ? <Action testID="copy-pass" icon="copy" label={c.password ? "Copy password" : "Copy secret"} onPress={() => copy(c.password ? "Password" : "Secret", String(c.password || c.secretKey || c.phrase))} /> : null}
+          {secret && c.url ? <Action icon="globe" label="Open site" onPress={() => Linking.openURL(/^https?:/i.test(String(c.url)) ? String(c.url) : `https://${c.url}`).catch(() => {})} /> : null}
           {c.barcode ? <Action icon="qr" label="Show code" onPress={() => setBig("code")} /> : null}
           {c.number ? <Action testID="copy-number" icon="copy" label="Copy number" onPress={() => copy(ty.fields.find((f) => f.key === "number")?.label || "Number", String(c.number).replace(/\s/g, ""))} /> : null}
           {photos.length ? <Action icon="photo" label="Photos" onPress={() => setBig(photos[0])} /> : null}

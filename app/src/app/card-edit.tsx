@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ScrollView, Switch, useWindowDimensions, View } from "react-native";
 import { SheetScroll } from "../ui/SheetScroll";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { STYLES, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES, EXTRA_PRESETS, type Extra } from "../lib/cards";
+import { STYLES, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES, EXTRA_PRESETS, type Extra, isSecretType } from "../lib/cards";
 import { makePassword } from "../lib/crypto";
 import { groupKey, groupLabel, groupOf, strength, withHistory } from "../lib/bin";
 import { useCards } from "../lib/hooks";
@@ -101,7 +101,7 @@ export default function CardEdit() {
         <Button testID="card-save" title="Save" small onPress={save} />
       </View>
       <SheetScroll bottomOffset={24} contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 60 }}>
-        <WalletCard c={c} width={width - space.l * 2} reveal />
+        {!isSecretType(c.cardType) ? <WalletCard c={c} width={width - space.l * 2} reveal /> : null}
         {found.size ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: space.m, padding: 12, borderRadius: radius.m, backgroundColor: t.accentSoft }}>
             <Icon name="ask" size={18} color={t.accent} />
@@ -110,10 +110,10 @@ export default function CardEdit() {
         ) : null}
         {!existing ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginTop: space.l }}>
-            {CARD_TYPES.map((x) => <Chip key={x.id} label={x.label} active={c.cardType === x.id} onPress={() => set("cardType", x.id)} />)}
+            {CARD_TYPES.filter((x) => (x.group === "secret") === isSecretType(c.cardType)).map((x) => <Chip key={x.id} label={x.label} active={c.cardType === x.id} onPress={() => set("cardType", x.id)} />)}
           </ScrollView>
         ) : null}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }} style={{ marginTop: space.l, marginBottom: space.l }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }} style={{ marginTop: space.l, marginBottom: space.l, display: isSecretType(c.cardType) ? "none" : "flex" }}>
           {Object.entries(STYLES).map(([k, s]) => (
             <Press key={k} onPress={() => { haptic.tap(); set("style", k); }} accessibilityLabel={`Finish ${k}`}
               style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: s.c[0], borderWidth: 3, borderColor: (c.style || ty.style) === k ? t.accent : t.surface }} />
@@ -135,7 +135,7 @@ export default function CardEdit() {
                 placeholder={f.placeholder || (f.date ? "YYYY-MM-DD" : "")}
                 value={String((c as any)[f.key] || "")}
                 onChangeText={(v) => set(f.key, f.upper ? v.toUpperCase() : f.mask ? v.replace(/[^\d\s]/g, "") : v)}
-                keyboardType={f.numeric || f.mask ? "number-pad" : "default"}
+                keyboardType={f.mask || (f.numeric && /number|pin|cvv|mobile|helpline|vid|day/i.test(f.key)) ? "number-pad" : f.numeric ? "decimal-pad" : "default"}
                 autoCapitalize={f.upper ? "characters" : f.key === "holder" || f.key === "bank" ? "words" : "none"}
                 secureTextEntry={f.secret}
                 multiline={f.multiline}

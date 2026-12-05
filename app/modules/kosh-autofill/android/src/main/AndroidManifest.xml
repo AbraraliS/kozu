@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Kozu as the phone's password filler (Settings > Passwords > Autofill service), like Google or Bitwarden. -->
+    <service
+      android:name="dev.criza.kosh.autofill.KozuAutofillService"
+      android:label="Kozu"
+      android:exported="true"
+      android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.autofill.AutofillService" />
+      </intent-filter>
+      <meta-data android:name="android.autofill" android:resource="@xml/kozu_autofill" />
+    </service>
+    <!-- The small Kozu window that unlocks, lets you pick a login and fills it (or saves a new one). -->
+    <activity
+      android:name="dev.criza.kosh.autofill.KozuFillActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:taskAffinity=""
+      android:launchMode="standard"
+      android:windowSoftInputMode="adjustResize"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+      android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+  </application>
+</manifest>

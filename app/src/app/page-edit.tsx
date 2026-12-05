@@ -24,6 +24,7 @@ export default function PageEdit() {
   const [d, setD] = useState<Partial<Account>>(existing || { kind: "bank", name: "", opening: 0, openingDate: today() });
   const [del, setDel] = useState(false);
   const set = (p: Partial<Account>) => setD((x) => ({ ...x, ...p }));
+  const [openTxt, setOpenTxt] = useState<string | null>(null); // "-", "1." while typing
   const used = existing ? txns.some((x) => x.from === existing.id || x.to === existing.id) : false;
   const party = d.kind === "person" || d.kind === "business";
   const save = async () => {
@@ -47,7 +48,7 @@ export default function PageEdit() {
         </View>
         <Field testID="page-name" label="Name" placeholder={party ? "Rahul" : "SBI savings"} value={d.name} onChangeText={(s) => set({ name: s })} ref={nameRef} />
         <Field label={party ? "Starting balance (+ they owe you, − you owe them)" : d.kind === "card" || d.kind === "loan" ? "Amount owed now (as a minus)" : "Balance now"} keyboardType="numbers-and-punctuation" placeholder="0"
-          value={d.opening ? String(d.opening) : ""} onChangeText={(s) => set({ opening: Number(s.replace(/[^\d.-]/g, "")) || 0 })} />
+          value={openTxt ?? (d.opening ? String(d.opening) : "")} onChangeText={(s) => { const c = s.replace(/[^\d.-]/g, ""); setOpenTxt(c); set({ opening: Number(c) || 0 }); }} />
         {!party ? <Field label="Card or account ending (matches bank messages)" placeholder="4521" keyboardType="number-pad" maxLength={4} value={d.last4 || ""} onChangeText={(s) => set({ last4: s.replace(/\D/g, "") })} /> : null}
         <Field label="Other names (comma separated, for speaking and typing)" placeholder={party ? "rahul bhai, rahulbhai" : "state bank, sbi"} value={d.aliases || ""} onChangeText={(s) => set({ aliases: s })} autoCapitalize="none" />
         {!party ? <Field label="Held by (optional)" placeholder="Me, Ammi, shop counter" value={d.holder || ""} onChangeText={(s) => set({ holder: s })} /> : <Field label="Phone (optional)" keyboardType="phone-pad" value={d.phone || ""} onChangeText={(s) => set({ phone: s })} />}

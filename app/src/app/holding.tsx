@@ -35,6 +35,10 @@ export default function HoldingEdit() {
   const existing = id ? all.find((h) => h.id === id) : undefined;
   const [h, setH] = useState<Partial<Holding>>(existing || { asset: "mf", compound: "quarterly", start: today() });
   const set = (k: keyof Holding, v: any) => setH((x) => ({ ...x, [k]: v }));
+  // Number fields show exactly what was typed ("7." while typing 7.1); the number is stored alongside.
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const shown = (k: keyof Holding) => typed[k as string] ?? (h[k] != null ? String(h[k]) : "");
+  const type_ = (k: keyof Holding, v: string) => { setTyped((x) => ({ ...x, [k]: v })); return num(v); };
   const [q, setQ] = useState("");
   const [found, setFound] = useState<{ code: string; name: string }[]>([]);
   const type = (h.asset || "mf") as HoldingType;
@@ -92,17 +96,17 @@ export default function HoldingEdit() {
       </View>
       <Field testID="h-where" label="Account / platform" value={h.where || ""} onChangeText={(v) => set("where", v)} autoCapitalize="words" />
 
-      <Field testID="h-invested" label={type === "rd" ? "Monthly amount" : "Money put in (total)"} keyboardType="decimal-pad" value={h.invested != null ? String(h.invested) : ""} onChangeText={(v) => set("invested", num(v))} />
+      <Field testID="h-invested" label={type === "rd" ? "Monthly amount" : "Money put in (total)"} keyboardType="decimal-pad" value={shown("invested")} onChangeText={(v) => set("invested", type_("invested", v))} />
       {TYPE_INFO[type].priced || type === "gold" || type === "stock" ? (
-        <Field testID="h-units" label={type === "gold" ? "Grams" : type === "mf" ? "Units" : type === "crypto" ? "Coins" : "Shares"} keyboardType="decimal-pad" value={h.units != null ? String(h.units) : ""} onChangeText={(v) => set("units", num(v))} />
+        <Field testID="h-units" label={type === "gold" ? "Grams" : type === "mf" ? "Units" : type === "crypto" ? "Coins" : "Shares"} keyboardType="decimal-pad" value={shown("units")} onChangeText={(v) => set("units", type_("units", v))} />
       ) : null}
       {type === "gold" || type === "stock" || type === "mf" || type === "crypto" ? (
-        <Field label={type === "gold" ? "Price per gram now (optional)" : type === "stock" ? "Price per share now" : "Price now (optional, Update fills it)"} keyboardType="decimal-pad" value={h.price != null ? String(h.price) : ""} onChangeText={(v) => setH((x) => ({ ...x, price: num(v), priceAt: Date.now() }))} />
+        <Field label={type === "gold" ? "Price per gram now (optional)" : type === "stock" ? "Price per share now" : "Price now (optional, Update fills it)"} keyboardType="decimal-pad" value={shown("price")} onChangeText={(v) => { const n = type_("price", v); setH((x) => ({ ...x, price: n, priceAt: Date.now() })); }} />
       ) : null}
 
       {isDeposit ? (
         <>
-          <Field testID="h-rate" label="Interest rate % a year" keyboardType="decimal-pad" value={h.rate != null ? String(h.rate) : ""} onChangeText={(v) => set("rate", num(v))} />
+          <Field testID="h-rate" label="Interest rate % a year" keyboardType="decimal-pad" value={shown("rate")} onChangeText={(v) => set("rate", type_("rate", v))} />
           <Field label="Started on" placeholder="YYYY-MM-DD" value={h.start || ""} onChangeText={(v) => set("start", v)} />
           <Field label="Matures on" placeholder="YYYY-MM-DD" value={h.maturity || ""} onChangeText={(v) => set("maturity", v)} />
           {type !== "rd" ? (
@@ -115,7 +119,7 @@ export default function HoldingEdit() {
         </>
       ) : null}
       {type === "ppf" || type === "nps" || type === "other" || type === "gold" ? (
-        <Field label="Value now (from passbook or statement)" keyboardType="decimal-pad" value={h.value != null ? String(h.value) : ""} onChangeText={(v) => set("value", num(v))} />
+        <Field label="Value now (from passbook or statement)" keyboardType="decimal-pad" value={shown("value")} onChangeText={(v) => set("value", type_("value", v))} />
       ) : null}
       <Field label="Note" value={h.note || ""} onChangeText={(v) => set("note", v)} multiline />
 

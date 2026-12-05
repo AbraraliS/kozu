@@ -2,7 +2,7 @@
   "name": "kozu",
   "version": "1.18.0",
   "license": "Apache-2.0",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
     "@noble/ciphers": "^2.4.0",

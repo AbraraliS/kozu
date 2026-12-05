@@ -7,11 +7,12 @@ import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { useMemo, useState } from "react";
-import { FlatList, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { AppState, FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { checkup, groupLabel, groupOf, loginsFromCsv, loginsToCsv, sameLogin, searchLogins } from "../lib/bin";
-import { typeOf } from "../lib/cards";
+import { isSecretType, typeOf } from "../lib/cards";
+import { autofillOn, autofillSupported, openAutofillSettings } from "../../modules/kosh-autofill";
 import { useCards, type Card } from "../lib/hooks";
 import { useVault } from "../lib/vault";
 import { CARD_ICON, Icon } from "../ui/Icon";
@@ -37,7 +38,10 @@ export default function Passwords() {
   const [only, setOnly] = useState<"" | "weak" | "reused" | "old">("");
   const [making, setMaking] = useState(false);
 
-  const secrets = useMemo(() => cards.filter(hasSecret), [cards]);
+  // Passwords live here, not in the Wallet: logins, net banking, secret keys and recovery phrases.
+  const secrets = useMemo(() => cards.filter((c) => isSecretType(c.cardType)), [cards]);
+  const [fillOn, setFillOn] = useState(autofillOn());
+  useEffect(() => { const s = AppState.addEventListener("change", (x) => { if (x === "active") setFillOn(autofillOn()); }); return () => s.remove(); }, []);
   const health = useMemo(() => checkup(secrets.map((c) => ({ id: c.id, password: c.password, updatedAt: c.updatedAt }))), [secrets]);
   const flagged = useMemo(() => {
     if (only === "weak") return new Set(health.weak);
@@ -47,7 +51,7 @@ export default function Passwords() {
   }, [only, health]);
 
   const list = useMemo(() => {
-    const base = view === "groups" ? cards : secrets;
+    const base = secrets;
     const hits = searchLogins(base.map((c) => ({ ...c, site: titleOf(c), note: `${c.note || ""} ${c.group || ""} ${typeOf(c.cardType).label}` })), q) as Item[];
     return flagged ? hits.filter((c) => flagged.has(c.id)) : hits;
   }, [cards, secrets, q, view, flagged]);
@@ -140,6 +144,17 @@ export default function Passwords() {
         contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: insets.bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}
         ListHeaderComponent={
           <View style={{ gap: space.m, marginBottom: space.m }}>
+            {autofillSupported() && !fillOn ? (
+              <Press testID="autofill-on" onPress={() => { haptic.tap(); away(async () => openAutofillSettings()); }} scaleTo={0.98}
+                style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: radius.l, backgroundColor: t.accentSoft }}>
+                <Icon name="lock" size={22} color={t.accent} />
+                <View style={{ flex: 1 }}>
+                  <T v="headline">Fill passwords in apps</T>
+                  <T v="footnote" c="label2">Make Kozu your autofill, in place of Google. It fills and saves logins.</T>
+                </View>
+                <T v="sub" c="accent">Turn on</T>
+              </Press>
+            ) : null}
             <Field testID="pw-search" placeholder="Search site, username, group" value={q} onChangeText={setQ} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" />
             {secrets.length ? (
               <Box>
@@ -163,7 +178,7 @@ export default function Passwords() {
             ) : null}
             <Segmented value={view} onChange={(v) => setView(v as any)} options={[["all", "Passwords"], ["groups", "Groups"]]} />
             {view === "groups" ? (
-              making ? <NewGroup items={cards} onDone={() => setMaking(false)} /> : (
+              making ? <NewGroup items={secrets} onDone={() => setMaking(false)} /> : (
                 <Press testID="group-make" onPress={() => setMaking(true)} style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 48, paddingHorizontal: 14, borderRadius: radius.l, borderWidth: 1, borderStyle: "dashed", borderColor: t.sep }}>
                   <Icon name="add" size={20} color={t.accent} />
                   <T v="body" c="accent">New group</T>

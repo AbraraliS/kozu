@@ -4,9 +4,9 @@ import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
-import { expiries, GROUPS, typeOf } from "../../lib/cards";
+import { expiries, GROUPS, isSecretType, typeOf } from "../../lib/cards";
 import { useCards } from "../../lib/hooks";
-import { CARD_ICON } from "../../ui/Icon";
+import { CARD_ICON, Icon } from "../../ui/Icon";
 import { Card, Chip, Empty, IconButton, Press, Row, Section, T } from "../../ui/kit";
 import { Fab, Screen } from "../../ui/Screen";
 import { CARD_RATIO } from "../../ui/WalletCard";
@@ -16,7 +16,10 @@ import { space, useTheme } from "../../ui/theme";
 export default function Wallet() {
   const pull = usePullRefresh();
   const t = useTheme();
-  const cards = useCards();
+  const all = useCards();
+  // Passwords are not cards: they live on the Passwords screen (top button, and the row below).
+  const cards = useMemo(() => all.filter((c) => !isSecretType(c.cardType)), [all]);
+  const pwCount = all.length - cards.length;
   const { width } = useWindowDimensions();
   const [group, setGroup] = useState("all");
   const shown = useMemo(() => cards.filter((c) => group === "all" || typeOf(c.cardType).group === group), [cards, group]);
@@ -29,9 +32,10 @@ export default function Wallet() {
       {cards.length ? (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8, marginBottom: space.l }}>
-            {GROUPS.map(([k, l]) => <Chip key={k} label={l} active={group === k} onPress={() => setGroup(k)} />)}
+            {GROUPS.filter(([k]) => k !== "secret").map(([k, l]) => <Chip key={k} label={l} active={group === k} onPress={() => setGroup(k)} />)}
           </ScrollView>
           <WalletStack key={group} cards={shown} width={cw} />
+          {pwCount ? <PasswordsRow n={pwCount} /> : null}
           {soon.length ? (
             <Section title="Coming up">
               <Card pad={false}>
@@ -69,9 +73,27 @@ export default function Wallet() {
               );
             })}
           </Press>
+          {pwCount ? <PasswordsRow n={pwCount} /> : null}
           <Empty title="Your wallet is empty" sub="Scan a bank card, Aadhaar, PAN, licence or any pass. Kozu reads it and fills the details." action="Scan a card" onAction={() => router.push("/card-new")} />
         </View>
       )}
     </Screen>
+  );
+}
+
+function PasswordsRow({ n }: { n: number }) {
+  const t = useTheme();
+  return (
+    <Press testID="wallet-passwords" onPress={() => router.push("/passwords")} scaleTo={0.98}
+      style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: space.l, padding: 14, borderRadius: 20, backgroundColor: t.surface }}>
+      <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="lock" size={20} color={t.accent} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <T v="callout">Passwords</T>
+        <T v="footnote" c="label2">{n} saved</T>
+      </View>
+      <Icon name="right" size={16} color={t.label3} />
+    </Press>
   );
 }

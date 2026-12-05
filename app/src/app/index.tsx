@@ -112,8 +112,7 @@ function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => 
     ] },
     { testID: "add-card", icon: "card", label: "Add card", onPress: () => router.push("/card-new"), quick: [
       { icon: "scan", label: "Scan a card", run: () => router.push("/card-new") },
-      { icon: "lock", label: "Password", run: () => router.push({ pathname: "/card-edit", params: { type: "login" } }) },
-      { icon: "bank", label: "Net banking", run: () => router.push({ pathname: "/card-edit", params: { type: "netbank" } }) },
+      { icon: "lock", label: "Passwords", run: () => router.push("/passwords") },
     ] },
     { testID: "new-note", icon: "edit", label: "New note", onPress: () => router.push("/note/new") },
   ];
