@@ -68,6 +68,7 @@ export const fillable = (c: Record<string, any>) => (c.cardType === "login" || c
 export function nameFor(ask0: FillAsk) {
   const ask = safeAsk(ask0);
   const d = hostOf(ask.domain);
+  if (/^\d+(\.\d+){3}$/.test(d)) return d; // an address like 192.168.1.1 has no name to show
   const b = d ? brand(d) : ask.pkg && !BROWSERS.test(ask.pkg) ? tokens(ask.pkg.split(".").slice(1).join(" "))[0] || "" : "";
   return b ? b.charAt(0).toUpperCase() + b.slice(1) : "";
 }

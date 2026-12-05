@@ -33,6 +33,8 @@ export type KeyInfo = {
   syncToken: string;
   createdAt: number;
   changedAt?: number;
+  /** Seal over the key info (crypto.keyinfoMac); remote key info without a valid one is not taken. */
+  mac?: string;
 };
 
 type State = {
@@ -95,6 +97,12 @@ export function phoneOnlyIds(data: Data = useVault.getState().data) {
   return ids.filter(Boolean);
 }
 
+/** Seal and store key info. */
+async function saveKeyinfo(key: Uint8Array, info: KeyInfo) {
+  info.mac = C.keyinfoMac(key, info);
+  await store.setMeta("keyinfo", info);
+}
+
 export const useVault = create<State>((set, get) => ({
   status: "loading",
   data: emptyData(),
@@ -118,7 +126,7 @@ export const useVault = create<State>((set, get) => ({
       syncToken: C.encryptJson(key, "sync-token", C.toB64(C.randomBytes(32))),
       createdAt: Date.now(),
     };
-    await store.setMeta("keyinfo", info);
+    await saveKeyinfo(key, info);
     await openWith(key, set);
     await seedDefaults();
     set({ recoveryToShow: code });
@@ -143,7 +151,11 @@ export const useVault = create<State>((set, get) => ({
     if (C.weakerKdf(info.password.kdf)) {
       info.password = await C.wrapForPassword(key, password);
       info.changedAt = Date.now();
-      await store.setMeta("keyinfo", info);
+      await saveKeyinfo(key, info);
+    } else if (!C.keyinfoOk(key, info)) {
+      // Key info from before seals: seal it now (a new date, so the sync server takes the sealed copy).
+      info.changedAt = Date.now();
+      await saveKeyinfo(key, info);
     }
     await openWith(key, set);
     if (__DEV__) console.log(`[kosh] unlock: key ${t1 - t0} ms, open ${Date.now() - t1} ms`);
@@ -165,7 +177,7 @@ export const useVault = create<State>((set, get) => ({
     const fresh = C.createRecovery(key);
     info.recovery = fresh.record;
     info.changedAt = Date.now();
-    await store.setMeta("keyinfo", info);
+    await saveKeyinfo(key, info);
     await openWith(key, set);
     set({ recoveryToShow: fresh.code });
   },
@@ -182,8 +194,8 @@ export const useVault = create<State>((set, get) => ({
     const key = await C.unwrapWithPassword(info.password, oldPassword);
     info.password = await C.wrapForPassword(key, newPassword);
     info.changedAt = Date.now();
+    await saveKeyinfo(key, info);
     key.fill(0);
-    await store.setMeta("keyinfo", info);
     changed();
   },
 
@@ -191,10 +203,10 @@ export const useVault = create<State>((set, get) => ({
     const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
     const key = await C.unwrapWithPassword(info.password, password);
     const { code, record } = C.createRecovery(key);
-    key.fill(0);
     info.recovery = record;
     info.changedAt = Date.now();
-    await store.setMeta("keyinfo", info);
+    await saveKeyinfo(key, info);
+    key.fill(0);
     changed();
     set({ recoveryToShow: code }); // the save sheet opens over the app
     return code;

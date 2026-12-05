@@ -244,6 +244,25 @@ export function decryptBytes(vaultKey: VaultKey, id: string, blob: string) {
 
 export const sha256B64 = (bytes: Uint8Array) => toB64(sha256(bytes));
 
+/** A seal over the key info (wrapped keys, sync token, date), made with a key only the vault key gives. A sync
+ *  server, or anyone who takes it over, cannot make one, so it cannot swap in other wrapped keys to lock the
+ *  owner out or roll a password change back. */
+export function keyinfoMac(vaultKey: VaultKey, info: { vaultId?: string; password?: unknown; recovery?: unknown; syncToken?: string; changedAt?: number }) {
+  const k = hkdfKek(vaultKey, new Uint8Array(0), "keyinfo-mac");
+  try {
+    return toB64(hmac(sha256, k, enc.encode(JSON.stringify([info.vaultId, info.password, info.recovery, info.syncToken, info.changedAt || 0]))));
+  } finally {
+    k.fill(0);
+  }
+}
+export function keyinfoOk(vaultKey: VaultKey, info: any) {
+  if (!info?.mac) return false;
+  const want = keyinfoMac(vaultKey, info);
+  let diff = want.length ^ String(info.mac).length;
+  for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ String(info.mac).charCodeAt(i);
+  return diff === 0;
+}
+
 export function newId(): string {
   const b = randomBytes(16);
   b[6] = (b[6] & 0x0f) | 0x40;

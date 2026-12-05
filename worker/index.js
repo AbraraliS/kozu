@@ -7,7 +7,16 @@ const PAGE = 400;
 const ID_RE = /^[0-9a-f-]{36}$/i;
 const REC_RE = /^(p_)?[0-9a-f-]{36}$/i;
 
-const json = (c, status, body) => c.json(body, status);
+const json = (c, status, body) => c.json(body, status, { "cache-control": "no-store", "x-content-type-options": "nosniff" });
+
+// Per-address limits (Cloudflare rate limiting bindings, see wrangler.jsonc): slows anyone hammering the API.
+async function limited(c, binding) {
+  const lim = c.env[binding];
+  if (!lim) return false;
+  const ip = c.req.header("cf-connecting-ip") || "unknown";
+  const { success } = await lim.limit({ key: ip });
+  return !success;
+}
 
 async function sha256B64(text) {
   const bin = Uint8Array.from(atob(text), (ch) => ch.charCodeAt(0));
@@ -47,12 +56,18 @@ async function auth(c, vaultId) {
   return sameText(hash, row.token_hash) ? row : null;
 }
 
+app.use("/api/*", async (c, next) => {
+  if (await limited(c, "API_LIMIT")) return json(c, 429, { error: "Too many requests. Try again in a minute." });
+  await next();
+});
+
 app.onError((err, c) => json(c, err.status || 500, { error: err.status ? err.message : "Server error" }));
 
 app.get("/api/v1/health", (c) => json(c, 200, { ok: true, app: "kosh", version: 1 }));
 
 // Create a vault on this server. If INVITE_CODE is set, only people who know it can.
 app.post("/api/v1/register", async (c) => {
+  if (await limited(c, "REGISTER_LIMIT")) return json(c, 429, { error: "Too many requests. Try again later." });
   const { vaultId, tokenHash, keyinfo, invite } = await readBody(c);
   if (c.env.INVITE_CODE && !sameText(String(invite || ""), c.env.INVITE_CODE)) return json(c, 403, { error: "This server needs an invite code." });
   if (!ID_RE.test(vaultId || "") || typeof tokenHash !== "string" || tokenHash.length !== 44 || !checkKeyinfo(keyinfo) || keyinfo.vaultId !== vaultId) {
@@ -70,13 +85,13 @@ app.post("/api/v1/register", async (c) => {
   return json(c, 200, { ok: true });
 });
 
-// The wrapped key info, so a new device can unlock with the password. Useless without it.
+// The wrapped key info, so a new phone can unlock with the password. Only for a holder of the sync token (it is
+// in the link code): a vault id alone gives nothing to guess passwords against.
 app.get("/api/v1/keyinfo/:id", async (c) => {
   const id = c.req.param("id");
-  if (!ID_RE.test(id)) return json(c, 404, { error: "Not found" });
-  const row = await c.env.DB.prepare("SELECT keyinfo FROM vaults WHERE id = ?").bind(id).first();
-  if (!row) return json(c, 404, { error: "Not found" });
-  return json(c, 200, { keyinfo: JSON.parse(row.keyinfo) });
+  const vault = await auth(c, id);
+  if (!vault) return json(c, 404, { error: "Not found" });
+  return json(c, 200, { keyinfo: JSON.parse(vault.keyinfo) });
 });
 
 app.post("/api/v1/sync", async (c) => {

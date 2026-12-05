@@ -1,7 +1,7 @@
 // End-to-end encrypted sync with your own Kozu server (Cloudflare Worker + D1, see ../../worker).
 // Only ciphertext leaves the phone. Same protocol as the first version of Kozu.
 import * as C from "./crypto";
-import { getStore, keyInfo, onChange, phoneOnlyIds, syncTokenB64, useVault, KeyInfo } from "./vault";
+import { getStore, getVaultKey, keyInfo, onChange, phoneOnlyIds, syncTokenB64, useVault, KeyInfo } from "./vault";
 
 export const DEFAULT_SERVER = "https://kosh.crizatech.workers.dev";
 const MAX_BATCH_BYTES = 3_000_000;
@@ -31,8 +31,9 @@ export async function enableSync(url: string, invite?: string) {
 }
 
 /** New phone: fetch the wrapped key info; the user then unlocks with the password. */
-export async function joinVault(url: string, vaultId: string) {
-  const { keyinfo } = await call(url, `/api/v1/keyinfo/${encodeURIComponent(vaultId)}`);
+export async function joinVault(url: string, vaultId: string, token?: string) {
+  if (!token) throw new Error("This link code is from an older Kozu. Make a new one on the other phone (Settings › Sync).");
+  const { keyinfo } = await call(url, `/api/v1/keyinfo/${encodeURIComponent(vaultId)}`, undefined, token);
   if (!keyinfo?.password?.wrapped) throw new Error("No vault with that id on this server.");
   await getStore().setMeta("keyinfo", keyinfo);
   await getStore().setMeta("sync", { url, cursor: 0, enabled: true, lastSync: 0 });
@@ -84,12 +85,18 @@ async function doSync() {
         if (local.has(r.id)) continue;
         const mine = await store.get(r.id);
         if (mine && mine.updatedAt >= r.updatedAt) continue;
+        // The server is not trusted: a record must open with our key under its own id, and its sealed date must
+        // be the date the server claims, so an old copy cannot be passed off as newer.
+        if (!r.deleted && !sealedAt(r.id, r.blob, mine ? r.updatedAt : undefined)) continue;
         incoming.push({ id: r.id, updatedAt: r.updatedAt, deleted: r.deleted ? 1 : 0, dirty: 0, blob: r.blob || "" } as const);
       }
       if (incoming.length) await store.putMany(incoming as any);
       pulled += incoming.length;
       cursor = res.cursor ?? cursor;
-      if (res.keyinfo && (res.keyinfo.changedAt || 0) > (info.changedAt || 0)) {
+      // Newer key info (a password changed on another phone) is taken only with a valid seal: the server cannot
+      // make one, so it cannot swap the wrapped keys to lock this vault.
+      const key = getVaultKey();
+      if (res.keyinfo && (res.keyinfo.changedAt || 0) > (info.changedAt || 0) && key && C.keyinfoOk(key, res.keyinfo) && res.keyinfo.vaultId === info.vaultId) {
         info = res.keyinfo as KeyInfo;
         await store.setMeta("keyinfo", info);
       }
@@ -120,13 +127,28 @@ export function startAutoSync() {
   };
 }
 
+/** `at`: the date the server claims, checked when this phone has a copy that an old one could replace. */
+function sealedAt(id: string, blob: string, at?: number) {
+  const key = getVaultKey();
+  if (!key) return false;
+  try {
+    const rec = C.decryptJson<any>(key, id, blob);
+    return rec?.id === id && (at == null || rec.updatedAt == null || Math.abs(Number(rec.updatedAt) - at) < 1000 || id.startsWith("p_"));
+  } catch {
+    return false;
+  }
+}
+
+/** Link code for a new phone: server, vault id and the sync token. The server gives the wrapped key info only to
+ *  someone holding the token, so knowing a vault id is not enough to try passwords against it. Show it only
+ *  to yourself (it is shown as a QR on this phone). */
 export async function linkCode() {
   const cfg = await syncConfig();
   const info = await keyInfo();
   if (!cfg?.url || !info) return null;
-  return `kosh:${cfg.url}#${info.vaultId}`;
+  return `kosh:${cfg.url}#${info.vaultId}.${C.toB64url(C.fromB64(await syncTokenB64()))}`;
 }
 export function parseLinkCode(text: string) {
-  const m = String(text || "").trim().match(/^kosh:(https?:\/\/[^#\s]+)#([0-9a-f-]{36})$/i);
-  return m ? { url: m[1], vaultId: m[2] } : null;
+  const m = String(text || "").trim().match(/^kosh:(https?:\/\/[^#\s]+)#([0-9a-f-]{36})(?:\.([A-Za-z0-9_-]{43}))?$/i);
+  return m ? { url: m[1], vaultId: m[2], token: m[3] ? C.toB64(C.fromB64url(m[3])) : undefined } : null;
 }

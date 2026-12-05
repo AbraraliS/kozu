@@ -8,5 +8,10 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "kosh", "database_id": "7af831bb-99e2-45ad-96f8-b055b1c52871" }
   ],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Per-address limits for the API (all calls) and for making new vaults.
+  "ratelimits": [
+    { "name": "API_LIMIT", "namespace_id": "4101", "simple": { "limit": 120, "period": 60 } },
+    { "name": "REGISTER_LIMIT", "namespace_id": "4102", "simple": { "limit": 5, "period": 60 } }
+  ]
 }

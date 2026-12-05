@@ -3,7 +3,6 @@
 import { setSmsAlerts } from "../../modules/kosh-sms";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { away } from "../lib/vault";
-import * as Clipboard from "expo-clipboard";
 import { File, Paths } from "expo-file-system";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
@@ -13,6 +12,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DEFAULT_MODEL, testAi } from "../lib/ai";
 import { notifyAllowed } from "../lib/notify";
+import { copySecret } from "../lib/clip";
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, verifyUser } from "../lib/biometric";
 import { checkSms, smsPermission } from "../lib/capture";
 import { aiConfig, DEFAULT_LOCK_MIN, saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
@@ -33,7 +33,7 @@ const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.18.0";
+const VERSION = "1.19.0";
 type Sec = "security" | "ai" | "autofill" | "sync" | "data" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data", updates: "Updates" };
 
@@ -451,7 +451,7 @@ function Sync() {
             <T v="footnote" c={sync.error ? "red" : "label2"} style={{ marginTop: 4 }}>{sync.error ? sync.error : sync.lastSync ? `Last synced ${new Date(sync.lastSync).toLocaleString("en-IN")}` : "Not synced yet"}</T>
             <View style={{ flexDirection: "row", gap: 8, marginTop: space.m, flexWrap: "wrap" }}>
               <Button title="Sync now" icon="sync" small onPress={async () => { try { await syncNow(); toast("Synced"); } catch (e: any) { toast(e.message, { error: true }); } refresh(); }} />
-              <Button title="Copy link code" icon="copy" kind="secondary" small onPress={async () => { const c = await linkCode(); if (c) { await Clipboard.setStringAsync(c); toast("Link code copied. Paste it on the other phone."); } }} />
+              <Button title="Copy link code" icon="copy" kind="secondary" small onPress={async () => { const c = await linkCode(); if (c) await copySecret("Link code", c); }} />
               <Button title="Turn off" kind="secondary" small onPress={async () => { await disableSync(); refresh(); }} />
             </View>
           </>

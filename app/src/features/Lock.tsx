@@ -248,7 +248,7 @@ function Join({ onBack, onJoined }: { onBack: () => void; onJoined: () => void }
     if (!link) return setErr("That is not a Kozu link code. Find it in Settings › Sync on your other phone.");
     setBusy(true);
     try {
-      await joinVault(link.url, link.vaultId);
+      await joinVault(link.url, link.vaultId, link.token);
       onJoined();
     } catch (e: any) {
       setErr(e.message);

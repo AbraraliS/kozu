@@ -66,8 +66,11 @@ tampered file cannot replace the app.
   secret keys and recovery phrases, in groups you make (for example "SBI").
 - Old values are kept when you change a password, so a mistake can be undone.
 - Strength meter and a checkup for weak, reused and old passwords. Search across everything.
-- Import from Google Password Manager, Chrome, Bitwarden, 1Password and Firefox CSV; export to the
-  Google format. Copied passwords clear from the clipboard after 45 seconds.
+- Import from Google Password Manager, Chrome, Bitwarden, 1Password and Firefox CSV. There is no plain
+  export: passwords leave Kozu only by autofill or copy, after a fingerprint, face or PIN check. Copied
+  passwords are hidden from keyboard clipboard previews and clear after 45 seconds.
+- Autofill in apps and browsers, like Google and Bitwarden: Kozu suggests the saved login, makes a strong
+  password on sign-up pages and offers to save new logins. Look-alike apps get a warning first.
 
 ### Card and ID wallet
 - One Scan button reads bank cards, Aadhaar (including the secure QR), PAN, driving licence, passport
@@ -95,12 +98,17 @@ tampered file cannot replace the app.
 ## Privacy and security
 
 - Every record is encrypted with **AES-256-GCM** under a random vault key before it touches the
-  phone's database. The vault key is wrapped by your password (**Argon2id**) and by a recovery code.
+  phone's database. The vault key is wrapped by your password (**Argon2id, 64 MiB**, Bitwarden's
+  default) and by a recovery code. After 5 wrong passwords each try waits longer.
+- Seeing, copying, editing or filling a password or card number needs a second check (fingerprint, face or
+  the phone's PIN), even while Kozu is open.
 - Kozu locks after 5 minutes away and wipes the key from memory (Settings › Lock & password: at once, 1, 5 or 15 minutes). Fingerprint unlock keeps the key in
   the Android Keystore behind biometric authentication, so opening the app again is instant.
 - Screenshots and screen recording are blocked.
 - Passwords, card numbers and ID numbers are never sent to the AI.
-- Sync is optional and goes to your own Cloudflare Worker (`worker/`), which stores only ciphertext.
+- Sync is optional and goes to your own Cloudflare Worker (`worker/`), which stores only ciphertext of the
+  money side. Cards, IDs, passwords and their photos never leave the phone except in the encrypted backup.
+  More in [SECURITY.md](SECURITY.md).
 - No ads, no analytics, no accounts.
 - Models come from the provider's own live list, so a retired model is never offered; if one is retired later,
   Kozu moves to the best model still available by itself.
@@ -124,11 +132,12 @@ Full details: [Privacy policy](PRIVACY.md). Found a security problem? See [SECUR
 internet. Only Kozu AI and optional sync need a connection.
 
 **Can Kozu replace Google Password Manager or Bitwarden?** It stores logins, net-banking details,
-secret keys and recovery phrases with history, a checkup and CSV import from both. It does not fill
-passwords into other apps yet.
+secret keys and recovery phrases with history, a checkup and CSV import from both, and fills them into
+apps and browsers through Android autofill.
 
 **Where is my data stored?** On your phone, encrypted. Nothing leaves it unless you turn on sync to your
-own server, which receives only encrypted records.
+own server, which receives only encrypted money records (never cards or passwords), or save an encrypted
+backup.
 
 **What if I forget my password?** Use the recovery code shown when you set Kozu up. Without the
 password or the recovery code nobody, including the developer, can open the vault. After a reset with the

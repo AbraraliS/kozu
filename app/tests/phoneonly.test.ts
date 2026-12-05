@@ -52,3 +52,39 @@ describe("wallet and passwords stay on the phone", () => {
     expect(useVault.getState().status).toBe("open");
   });
 });
+
+describe("an untrusted sync server", () => {
+  it("cannot swap the key info or replay an old record", async () => {
+    const C = await import("../src/lib/crypto");
+    const { keyInfo, getVaultKey } = await import("../src/lib/vault");
+    const { parseLinkCode, linkCode, syncNow } = await import("../src/lib/sync");
+    setStore(memoryStore());
+    await useVault.getState().init();
+    await useVault.getState().createVault("a long test password");
+    const v = useVault.getState();
+    const info = (await keyInfo())!;
+    expect(C.keyinfoOk(getVaultKey()!, info)).toBe(true);
+
+    const txn = await v.put("txn", { kind: "expense", amount: 50, date: "2026-12-05", note: "tea" } as any);
+    const oldBlob = (await getStore().get(txn.id))!.blob;
+    await v.put("txn", { ...txn, amount: 70 } as any);
+
+    // A forged key info (another password record, a later date) and the old blob passed off as newer.
+    const fake = { ...info, password: { ...info.password, salt: "AAAAAAAAAAAAAAAAAAAAAA==" }, changedAt: Date.now() + 9e9 };
+    vi.stubGlobal("fetch", async (url: string, init: any) => {
+      const body = init?.body ? JSON.parse(init.body) : {};
+      const json = url.endsWith("/sync") ? { cursor: 0, records: [{ id: txn.id, updatedAt: Date.now() + 9e9, deleted: 0, blob: oldBlob }], keyinfo: fake } : { ok: true, body };
+      return { ok: true, json: async () => json } as any;
+    });
+    await getStore().setMeta("sync", { url: "https://sync.example", cursor: 0, enabled: true, lastSync: 0 });
+    await syncNow();
+    vi.unstubAllGlobals();
+    expect((await keyInfo())!.password.salt).toBe(info.password.salt);
+    expect((useVault.getState().data.txn[txn.id] as any).amount).toBe(70);
+
+    // The link code carries the sync token, so a vault id alone opens nothing on the server.
+    const link = parseLinkCode((await linkCode())!)!;
+    expect(link.token).toBe(await (await import("../src/lib/vault")).syncTokenB64());
+    expect(parseLinkCode("kosh:https://sync.example#" + info.vaultId)!.token).toBeUndefined();
+  });
+});

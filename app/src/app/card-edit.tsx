@@ -6,6 +6,7 @@ import { ownerOf, useWalletFolder } from "../lib/tabs";
 import { isParty } from "../lib/money";
 import { useAccounts } from "../lib/hooks";
 import { useEffect, useState } from "react";
+import { verifyUser } from "../lib/biometric";
 import { ScrollView, Switch, useWindowDimensions, View } from "react-native";
 import { SheetScroll } from "../ui/SheetScroll";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -26,7 +27,15 @@ import { toast } from "../ui/toast";
 import { radius, space, useTheme } from "../ui/theme";
 import { WalletCard } from "../ui/WalletCard";
 
-export default function CardEdit() {
+/** The edit form shows every value unmasked, so opening it (also by a kosh:// link) needs the second check. */
+export default function CardEditGate() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const [ok, setOk] = useState(!id);
+  useEffect(() => { if (id) verifyUser("Edit this item").then((y) => (y ? setOk(true) : router.back())); }, [id]);
+  return ok ? <CardEdit /> : null;
+}
+
+function CardEdit() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
