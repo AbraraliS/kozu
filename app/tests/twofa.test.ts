@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Several Argon2 runs in pure JS per test (phones use the native one).
+vi.setConfig({ testTimeout: 30_000 });
 import * as C from "../src/lib/crypto";
 import { memoryStore } from "../src/lib/store";
 import { setStore, useVault, getStore, keyInfo, setDeviceSecret, serverForm, getVaultKey, CODE_EVERY_MS } from "../src/lib/vault";
