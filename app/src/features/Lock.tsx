@@ -23,6 +23,7 @@ export default function Lock() {
     if (status === "new") setMode("welcome");
   }, [status]);
   if (status === "loading") return <View style={{ flex: 1, backgroundColor: "transparent" }}><Loader /></View>;
+  if (status === "code") return <Shell><CodeStep onRecover={() => { useVault.getState().cancelCode(); setMode("recover"); }} /></Shell>;
   return (
     <Shell>
       {mode === "welcome" && <Welcome onCreate={() => setMode("create")} onJoin={() => setMode("join")} />}
@@ -239,8 +240,43 @@ function Recover({ onBack }: { onBack: () => void }) {
   );
 }
 
+/** Two-step login: after the right password, the authenticator code (every 14 days on this phone). */
+function CodeStep({ onRecover }: { onRecover: () => void }) {
+  const [code, setCode] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const go = async (c = code) => {
+    setBusy(true);
+    setErr("");
+    try {
+      await useVault.getState().unlockCode(c);
+      haptic.success();
+    } catch (e: any) {
+      haptic.error();
+      setErr(e.message);
+      setCode("");
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ flex: 1 }}>
+      <Back onPress={() => useVault.getState().cancelCode()} />
+      <T v="largeTitle" style={{ marginTop: 16 }}>Authenticator code</T>
+      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>Two-step login is on. Enter the 6-digit code your authenticator app shows for Kozu.</T>
+      <Field testID="otp-code" placeholder="000000" keyboardType="number-pad" maxLength={6} big autoFocus value={code}
+        onChangeText={(v) => { const d = v.replace(/\D/g, "").slice(0, 6); setCode(d); if (d.length === 6 && !busy) go(d); }} />
+      {err ? <T v="footnote" c="red">{err}</T> : null}
+      <T v="footnote" c="accent" onPress={onRecover} style={{ marginTop: 12 }}>Lost your authenticator? Use the recovery key</T>
+      <View style={{ flex: 1 }} />
+      <Button testID="otp-go" title={busy ? "Checking…" : "Open vault"} onPress={() => go()} disabled={code.length < 6 || busy} />
+    </View>
+  );
+}
+
 function Join({ onBack, onJoined }: { onBack: () => void; onJoined: () => void }) {
   const [code, setCode] = useState("");
+  const [otp, setOtp] = useState("");
+  const [needOtp, setNeedOtp] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const go = async () => {
@@ -248,9 +284,10 @@ function Join({ onBack, onJoined }: { onBack: () => void; onJoined: () => void }
     if (!link) return setErr("That is not a Kozu link code. Find it in Settings › Sync on your other phone.");
     setBusy(true);
     try {
-      await joinVault(link.url, link.vaultId, link.token);
+      await joinVault(link.url, link.vaultId, link.join, needOtp ? otp : undefined);
       onJoined();
     } catch (e: any) {
+      if (e?.code === "need_code") setNeedOtp(true);
       setErr(e.message);
       setBusy(false);
     }
@@ -261,9 +298,10 @@ function Join({ onBack, onJoined }: { onBack: () => void; onJoined: () => void }
       <T v="largeTitle" style={{ marginTop: 16 }}>Link this phone</T>
       <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>On your other phone: Settings › Sync › Link a phone. Paste the code here, then unlock with your password.</T>
       <Field placeholder="kosh:https://…" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} multiline />
+      {needOtp ? <Field testID="join-otp" label="Authenticator code" placeholder="000000" keyboardType="number-pad" maxLength={6} value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, ""))} /> : null}
       {err ? <T v="footnote" c="red">{err}</T> : null}
       <View style={{ flex: 1 }} />
-      <Button title={busy ? "Linking…" : "Link"} onPress={go} disabled={!code || busy} />
+      <Button title={busy ? "Linking…" : "Link"} onPress={go} disabled={!code || busy || (needOtp && otp.length < 6)} />
     </View>
   );
 }

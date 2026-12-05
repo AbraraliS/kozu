@@ -1,7 +1,7 @@
 // End-to-end encrypted sync with your own Kozu server (Cloudflare Worker + D1, see ../../worker).
 // Only ciphertext leaves the phone. Same protocol as the first version of Kozu.
 import * as C from "./crypto";
-import { getStore, getVaultKey, keyInfo, onChange, phoneOnlyIds, syncTokenB64, useVault, KeyInfo } from "./vault";
+import { getStore, getVaultKey, keyInfo, keyInfoForServer, onChange, phoneOnlyIds, serverForm, syncTokenB64, useVault, KeyInfo } from "./vault";
 
 export const DEFAULT_SERVER = "https://kosh.crizatech.workers.dev";
 const MAX_BATCH_BYTES = 3_000_000;
@@ -9,15 +9,29 @@ let running: Promise<any> | null = null;
 
 export type SyncCfg = { url: string; cursor: number; enabled: boolean; lastSync: number; error?: string };
 
-async function call(url: string, path: string, body?: unknown, token?: string) {
+async function call(url: string, path: string, body?: unknown, token?: string, headers: Record<string, string> = {}) {
   const res = await fetch(url.replace(/\/$/, "") + path, {
     method: body ? "POST" : "GET",
-    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Server said ${res.status}`);
+  if (!res.ok) throw new C.VaultError(data.need === "code" ? "need_code" : "server", data.error || `Server said ${res.status}`);
   return data;
+}
+
+/** What the server needs to guard this vault: the join secret's hash (link codes), a reset proof only a vault-key
+ *  holder can make, and the 2FA key so it can check codes before giving key info to a new phone. */
+async function pushSecurity(url: string, token: string) {
+  const key = getVaultKey();
+  const info = await keyInfo();
+  if (!key || !info) return;
+  const totp = info.totp ? C.decryptJson<{ secret: string }>(key, "totp", info.totp).secret : null;
+  const body = { vaultId: info.vaultId, joinHash: C.sha256B64(new TextEncoder().encode(C.vaultDerived(key, "join"))), resetProof: C.vaultDerived(key, "2fa-reset"), totp };
+  const sent = C.sha256B64(new TextEncoder().encode(JSON.stringify([url, body])));
+  if ((await getStore().getMeta<string>("security-sent")) === sent) return;
+  await call(url, "/api/v1/secure", body, token);
+  await getStore().setMeta("security-sent", sent);
 }
 
 export const syncConfig = () => getStore().getMeta<SyncCfg>("sync");
@@ -25,15 +39,16 @@ export const syncConfig = () => getStore().getMeta<SyncCfg>("sync");
 export async function enableSync(url: string, invite?: string) {
   const info = (await keyInfo())!;
   const token = await syncTokenB64();
-  await call(url, "/api/v1/register", { vaultId: info.vaultId, tokenHash: C.sha256B64(C.fromB64(token)), keyinfo: info, invite: invite || undefined });
+  await call(url, "/api/v1/register", { vaultId: info.vaultId, tokenHash: C.sha256B64(C.fromB64(token)), keyinfo: await keyInfoForServer(), invite: invite || undefined });
   await getStore().setMeta("sync", { url, cursor: 0, enabled: true, lastSync: 0 });
   return syncNow();
 }
 
-/** New phone: fetch the wrapped key info; the user then unlocks with the password. */
-export async function joinVault(url: string, vaultId: string, token?: string) {
-  if (!token) throw new Error("This link code is from an older Kozu. Make a new one on the other phone (Settings › Sync).");
-  const { keyinfo } = await call(url, `/api/v1/keyinfo/${encodeURIComponent(vaultId)}`, undefined, token);
+/** New phone: fetch the wrapped key info; the user then unlocks with the password. With 2FA on, the server asks
+ *  for the authenticator code first (error code "need_code"). */
+export async function joinVault(url: string, vaultId: string, join?: string, code?: string) {
+  if (!join) throw new Error("This link code is from an older Kozu. Make a new one on the other phone (Settings › Sync).");
+  const { keyinfo } = await call(url, `/api/v1/keyinfo/${encodeURIComponent(vaultId)}`, undefined, undefined, { "x-join": join, ...(code ? { "x-otp": code.replace(/\s/g, "") } : {}) });
   if (!keyinfo?.password?.wrapped) throw new Error("No vault with that id on this server.");
   await getStore().setMeta("keyinfo", keyinfo);
   await getStore().setMeta("sync", { url, cursor: 0, enabled: true, lastSync: 0 });
@@ -58,6 +73,7 @@ async function doSync() {
   let cursor = cfg.cursor || 0;
   let pulled = 0;
   try {
+    await pushSecurity(cfg.url, token);
     // Wallet and password rows never go up (they are written clean); an old row that slipped through is not sent.
     const local = new Set(phoneOnlyIds());
     const dirty = (await store.dirty()).filter((r) => !local.has(r.id));
@@ -78,7 +94,7 @@ async function doSync() {
     for (let i = 0; ; i++) {
       const push = (batches[i] || []).map(({ id, updatedAt, deleted, blob }) => ({ id, updatedAt, deleted, blob }));
       // `forget`: the server deletes its copy of these rows, if an earlier version of Kozu sent them.
-      const res = await call(cfg.url, "/api/v1/sync", { vaultId: info.vaultId, since: cursor, push, keyinfo: info, forget: i === 0 ? [...local] : undefined }, token);
+      const res = await call(cfg.url, "/api/v1/sync", { vaultId: info.vaultId, since: cursor, push, keyinfo: await keyInfoForServer(), forget: i === 0 ? [...local] : undefined }, token);
       for (const p of push) await store.markClean(p.id, p.updatedAt);
       const incoming = [];
       for (const r of res.records || []) {
@@ -97,7 +113,10 @@ async function doSync() {
       // make one, so it cannot swap the wrapped keys to lock this vault.
       const key = getVaultKey();
       if (res.keyinfo && (res.keyinfo.changedAt || 0) > (info.changedAt || 0) && key && C.keyinfoOk(key, res.keyinfo) && res.keyinfo.vaultId === info.vaultId) {
-        info = res.keyinfo as KeyInfo;
+        const remote = res.keyinfo as KeyInfo;
+        // Same password as ours (only 2FA or the recovery key changed elsewhere): keep this phone's bound copy.
+        const ours = serverForm(key, info);
+        info = JSON.stringify(remote.password) === JSON.stringify(ours.password) ? { ...remote, password: info.password, portable: info.portable } : remote;
         await store.setMeta("keyinfo", info);
       }
       if (i + 1 >= batches.length && !res.more) break;
@@ -139,16 +158,17 @@ function sealedAt(id: string, blob: string, at?: number) {
   }
 }
 
-/** Link code for a new phone: server, vault id and the sync token. The server gives the wrapped key info only to
- *  someone holding the token, so knowing a vault id is not enough to try passwords against it. Show it only
- *  to yourself (it is shown as a QR on this phone). */
+/** Link code for a new phone: server, vault id and a join secret made from the vault key. It lets the holder
+ *  ask for the wrapped key info, nothing else (it cannot read, change or delete synced data), and with 2FA on
+ *  the server also wants the authenticator code. Show it only to yourself. */
 export async function linkCode() {
   const cfg = await syncConfig();
   const info = await keyInfo();
-  if (!cfg?.url || !info) return null;
-  return `kosh:${cfg.url}#${info.vaultId}.${C.toB64url(C.fromB64(await syncTokenB64()))}`;
+  const key = getVaultKey();
+  if (!cfg?.url || !info || !key) return null;
+  return `kosh:${cfg.url}#${info.vaultId}.${C.vaultDerived(key, "join")}`;
 }
 export function parseLinkCode(text: string) {
   const m = String(text || "").trim().match(/^kosh:(https?:\/\/[^#\s]+)#([0-9a-f-]{36})(?:\.([A-Za-z0-9_-]{43}))?$/i);
-  return m ? { url: m[1], vaultId: m[2], token: m[3] ? C.toB64(C.fromB64url(m[3])) : undefined } : null;
+  return m ? { url: m[1], vaultId: m[2], join: m[3] || undefined } : null;
 }

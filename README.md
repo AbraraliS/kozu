@@ -100,6 +100,8 @@ tampered file cannot replace the app.
 - Every record is encrypted with **AES-256-GCM** under a random vault key before it touches the
   phone's database. The vault key is wrapped by your password (**Argon2id, 64 MiB**, Bitwarden's
   default) and by a recovery code. After 5 wrong passwords each try waits longer.
+- Two-step login with any authenticator app, asked when it matters (a new phone, password changes, every 14
+  days), and the password key on the phone is bound to its security chip, so a copied database is useless.
 - Seeing, copying, editing or filling a password or card number needs a second check (fingerprint, face or
   the phone's PIN), even while Kozu is open.
 - Kozu locks after 5 minutes away and wipes the key from memory (Settings › Lock & password: at once, 1, 5 or 15 minutes). Fingerprint unlock keeps the key in

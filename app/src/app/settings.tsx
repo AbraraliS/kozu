@@ -17,7 +17,9 @@ import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric
 import { checkSms, smsPermission } from "../lib/capture";
 import { aiConfig, DEFAULT_LOCK_MIN, saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
 import { DEFAULT_SERVER, disableSync, enableSync, linkCode, syncConfig, syncNow, SyncCfg } from "../lib/sync";
-import { getStore, integrity, keyInfo, useVault } from "../lib/vault";
+import { getStore, integrity, keyInfo, twofaOn, useVault } from "../lib/vault";
+import { newTotpSecret } from "../lib/crypto";
+import { Barcode } from "../ui/Barcode";
 import { Button, Card, Chip, Field, IconButton, Press, Row, Section, Segmented, T, haptic, setHapticsOn } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { NavHeader } from "../ui/Screen";
@@ -33,7 +35,7 @@ const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.19.0";
+const VERSION = "1.20.0";
 type Sec = "security" | "ai" | "autofill" | "sync" | "data" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data", updates: "Updates" };
 
@@ -135,6 +137,9 @@ function Security() {
   const t = useTheme();
   const s = useSettings();
   const [pw, setPw] = useState<{ open: boolean; old: string; new: string; busy: boolean }>({ open: false, old: "", new: "", busy: false });
+  const [otpOn, setOtpOn] = useState(false);
+  const [otp, setOtp] = useState("");
+  useEffect(() => { twofaOn().then(setOtpOn); }, []);
   const lockMins: [number, string][] = [[0, "At once"], [1, "1 min"], [5, "5 min"], [15, "15 min"]];
   return (
     <>
@@ -150,26 +155,79 @@ function Security() {
             <View style={{ padding: space.l, paddingTop: 0 }}>
               <Field label="Current password" secureTextEntry value={pw.old} onChangeText={(v) => setPw((p) => ({ ...p, old: v }))} />
               <Field label="New password" secureTextEntry value={pw.new} onChangeText={(v) => setPw((p) => ({ ...p, new: v }))} />
+              {otpOn ? <Field testID="pw-otp" label="Authenticator code" placeholder="000000" keyboardType="number-pad" maxLength={6} value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, ""))} /> : null}
               <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
                 <Button title="Change password" small loading={pw.busy} disabled={pw.new.length < 8} onPress={async () => {
                   setPw((p) => ({ ...p, busy: true }));
                   try {
-                    await useVault.getState().changePassword(pw.old, pw.new);
+                    await useVault.getState().changePassword(pw.old, pw.new, otp);
                     toast("Password changed");
                     setPw({ open: false, old: "", new: "", busy: false });
-                  } catch { toast("Current password is wrong", { error: true }); setPw((p) => ({ ...p, busy: false })); }
+                    setOtp("");
+                  } catch (e: any) { toast(e?.code === "bad_code" ? e.message : "Current password is wrong", { error: true }); setPw((p) => ({ ...p, busy: false })); }
                 }} />
                 <Button title="New recovery code" kind="secondary" small disabled={!pw.old} onPress={async () => {
-                  try { await useVault.getState().newRecoveryKey(pw.old); setPw({ open: false, old: "", new: "", busy: false }); }
-                  catch { toast("Password is wrong", { error: true }); }
+                  try { await useVault.getState().newRecoveryKey(pw.old, otp); setPw({ open: false, old: "", new: "", busy: false }); setOtp(""); }
+                  catch (e: any) { toast(e?.code === "bad_code" ? e.message : "Password is wrong", { error: true }); }
                 }} />
               </View>
-              <T v="footnote" c="label3" style={{ marginTop: 8 }}>A new recovery code needs only the current password. It opens on screen to save; the old code stops working. Kozu cannot show an old code again: only a locked form of it is kept.</T>
+              <T v="footnote" c="label3" style={{ marginTop: 8 }}>A new recovery code needs the current password{otpOn ? " and the authenticator code" : ""}. It opens on screen to save; the old code stops working. Kozu cannot show an old code again: only a locked form of it is kept.</T>
             </View>
           ) : null}
         </Card>
       </Section>
+      <TwoStep on={otpOn} onChange={setOtpOn} />
     </>
+  );
+}
+
+/** Two-step login (2FA) with any authenticator app (Google Authenticator, Authy, Aegis, 2FAS...). Kozu asks for
+ *  the code when it matters: a new phone, a password change, a new recovery key, turning it off, and a password
+ *  unlock every 14 days. The recovery key resets it. */
+function TwoStep({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  const t = useTheme();
+  const [secret, setSecret] = useState<string | null>(null);
+  const [off, setOff] = useState(false);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const uri = secret ? `otpauth://totp/Kozu?secret=${secret}&issuer=Kozu` : "";
+  const done = () => { setSecret(null); setOff(false); setCode(""); setBusy(false); };
+  const turnOn = async () => {
+    setBusy(true);
+    try { await useVault.getState().enable2fa(secret!, code); haptic.success(); toast("Two-step login is on"); onChange(true); done(); }
+    catch (e: any) { haptic.error(); toast(e.message, { error: true }); setBusy(false); }
+  };
+  const turnOff = async () => {
+    setBusy(true);
+    try { await useVault.getState().disable2fa(code); toast("Two-step login is off"); onChange(false); done(); }
+    catch (e: any) { haptic.error(); toast(e.message, { error: true }); setBusy(false); }
+  };
+  return (
+    <Section title="Two-step login">
+      <Card pad={false}>
+        <Row testID="twofa" icon="shield" tint={on ? t.green : t.label2} title="Authenticator code" sub={on ? "On" : "Off"} chevron last={!secret && !off}
+          onPress={async () => { haptic.tap(); if (on) setOff((x) => !x); else if (secret) setSecret(null); else if (await verifyUser("Set up two-step login")) setSecret(newTotpSecret()); }} />
+        {secret ? (
+          <View style={{ padding: space.l, paddingTop: 0, gap: space.m }}>
+            <T v="footnote" c="label2">Add Kozu to your authenticator app: scan this, or tap Open, or type the key. Then enter the 6-digit code it shows.</T>
+            <View style={{ alignSelf: "center", padding: 10, borderRadius: 16, backgroundColor: "#fff" }}><Barcode value={uri} format="qr" width={190} /></View>
+            <T v="callout" selectable center style={{ fontFamily: "monospace", letterSpacing: 1 }}>{secret.match(/.{1,4}/g)!.join(" ")}</T>
+            <Button title="Open authenticator app" icon="share" kind="secondary" small onPress={() => away(() => Linking.openURL(uri)).catch(() => toast("No authenticator app found. Scan or type the key.", { error: true }))} />
+            <Field testID="twofa-code" label="Code from the app" placeholder="000000" keyboardType="number-pad" maxLength={6} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ""))} />
+            <Button testID="twofa-on" title="Turn on" loading={busy} disabled={code.length < 6} onPress={turnOn} />
+          </View>
+        ) : null}
+        {off ? (
+          <View style={{ padding: space.l, paddingTop: 0, gap: space.m }}>
+            <Field testID="twofa-off-code" label="Code from the app" placeholder="000000" keyboardType="number-pad" maxLength={6} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ""))} />
+            <Button testID="twofa-off" title="Turn off" kind="secondary" loading={busy} disabled={code.length < 6} onPress={turnOff} />
+          </View>
+        ) : null}
+      </Card>
+      <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>
+        Kozu asks for the code when it matters: linking a new phone, changing the password, a new recovery key, and a password unlock every 14 days. Fingerprint unlock does not ask. Lost the app? Your recovery key turns it off.
+      </T>
+    </Section>
   );
 }
 

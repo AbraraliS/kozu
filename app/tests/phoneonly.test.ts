@@ -82,9 +82,11 @@ describe("an untrusted sync server", () => {
     expect((await keyInfo())!.password.salt).toBe(info.password.salt);
     expect((useVault.getState().data.txn[txn.id] as any).amount).toBe(70);
 
-    // The link code carries the sync token, so a vault id alone opens nothing on the server.
+    // The link code carries a join secret made from the vault key (not the sync token), so a vault id alone
+    // opens nothing on the server and a link code cannot sync or delete.
     const link = parseLinkCode((await linkCode())!)!;
-    expect(link.token).toBe(await (await import("../src/lib/vault")).syncTokenB64());
-    expect(parseLinkCode("kosh:https://sync.example#" + info.vaultId)!.token).toBeUndefined();
+    expect(link.join).toBe(C.vaultDerived(getVaultKey()!, "join"));
+    expect(link.join).not.toBe(C.toB64url(C.fromB64(await (await import("../src/lib/vault")).syncTokenB64())));
+    expect(parseLinkCode("kosh:https://sync.example#" + info.vaultId)!.join).toBeUndefined();
   });
 });

@@ -33,12 +33,18 @@ export type KeyInfo = {
   syncToken: string;
   createdAt: number;
   changedAt?: number;
+  /** The password-only wrapping (for the sync server and a new phone), encrypted with the vault key while
+   *  `password` is the phone-bound one. Absent until the phone binds it. */
+  portable?: string;
+  /** 2FA: the authenticator key, encrypted with the vault key. */
+  totp?: string;
   /** Seal over the key info (crypto.keyinfoMac); remote key info without a valid one is not taken. */
   mac?: string;
 };
 
 type State = {
-  status: "loading" | "new" | "locked" | "open";
+  /** "code": the password was right, the authenticator code is still asked (2FA). */
+  status: "loading" | "new" | "locked" | "code" | "open";
   data: Data;
   version: number;
   recoveryToShow: string | null;
@@ -47,8 +53,13 @@ type State = {
   unlockPassword(password: string, onProgress?: (p: number) => void): Promise<void>;
   unlockRecovery(code: string, newPassword: string): Promise<void>;
   unlockKey(key: C.VaultKey): Promise<void>;
-  changePassword(oldPassword: string, newPassword: string): Promise<void>;
-  newRecoveryKey(password: string): Promise<string>;
+  changePassword(oldPassword: string, newPassword: string, code?: string): Promise<void>;
+  newRecoveryKey(password: string, code?: string): Promise<string>;
+  unlockCode(code: string): Promise<void>;
+  cancelCode(): void;
+  /** Turn 2FA on with a key the person added to their authenticator, proven by its current code. */
+  enable2fa(secret: string, code: string): Promise<void>;
+  disable2fa(code: string): Promise<void>;
   lock(): void;
   put<T extends Partial<Rec>>(type: RecType, value: T): Promise<Rec & T>;
   putMany(type: RecType, values: Partial<Rec>[]): Promise<Rec[]>;
@@ -97,10 +108,60 @@ export function phoneOnlyIds(data: Data = useVault.getState().data) {
   return ids.filter(Boolean);
 }
 
-/** Seal and store key info. */
+// ---------- Phone-bound key and 2FA ----------
+// The phone's chip secret (Android Keystore through expo-secure-store; set by lib/native). With it, the password
+// wrapping kept on the phone needs this phone too: a copied database cannot be tried against passwords.
+type DeviceFn = (create: boolean) => Promise<Uint8Array | null>;
+let deviceSecret: DeviceFn = async () => null;
+export const setDeviceSecret = (fn: DeviceFn) => (deviceSecret = fn);
+
+/** 2FA is asked on a password unlock when the last code on this phone is older than this. */
+export const CODE_EVERY_MS = 14 * 24 * 3600_000;
+let pendingKey: Uint8Array | null = null;
+
+/** The key info as the sync server and other phones see it: the password-only wrapping, no phone binding. */
+export function serverForm(key: Uint8Array, info: KeyInfo): KeyInfo {
+  const out: KeyInfo = { ...info };
+  if (info.password.bound && info.portable) out.password = C.decryptJson<C.PasswordRecord>(key, "portable", info.portable);
+  delete out.portable;
+  return out;
+}
+export async function keyInfoForServer() {
+  const info = await store.getMeta<KeyInfo>("keyinfo");
+  return info && vaultKey ? serverForm(vaultKey, info) : info;
+}
+
+/** Seal and store key info. The seal covers the server form, so every phone checks the same thing. */
 async function saveKeyinfo(key: Uint8Array, info: KeyInfo) {
-  info.mac = C.keyinfoMac(key, info);
+  info.mac = C.keyinfoMac(key, serverForm(key, info));
   await store.setMeta("keyinfo", info);
+}
+
+/** New password: the portable wrapping for the server, and the phone-bound one kept here. */
+async function setPassword(key: Uint8Array, info: KeyInfo, password: string, onProgress?: (p: number) => void) {
+  const device = await deviceSecret(true).catch(() => null);
+  const { portable, bound } = await C.wrapPasswordPair(key, password, device, C.defaultKdf(), onProgress);
+  device?.fill(0);
+  info.password = bound || portable;
+  if (bound) info.portable = C.encryptJson(key, "portable", portable);
+  else delete info.portable;
+}
+
+const totpSecret = (key: Uint8Array, info: KeyInfo) => (info.totp ? C.decryptJson<{ secret: string }>(key, "totp", info.totp).secret : null);
+/** Checks a 2FA code (wrong codes count toward the wrong-try wait). No 2FA: always fine. */
+async function checkCode(key: Uint8Array, info: KeyInfo, code?: string) {
+  const secret = totpSecret(key, info);
+  if (!secret) return;
+  await notLockedOut();
+  if (!C.totpOk(secret, code || "")) {
+    await failedTry();
+    throw new C.VaultError("bad_code", code ? "That code is not right. Use the one your authenticator shows now." : "Enter the code from your authenticator.");
+  }
+  await store.delMeta("tries");
+  await store.setMeta("code-at", Date.now());
+}
+export async function twofaOn() {
+  return !!(await store.getMeta<KeyInfo>("keyinfo"))?.totp;
 }
 
 export const useVault = create<State>((set, get) => ({
@@ -116,16 +177,15 @@ export const useVault = create<State>((set, get) => ({
 
   async createVault(password, onProgress) {
     const key = C.generateVaultKey();
-    const pw = await C.wrapForPassword(key, password, C.defaultKdf(), onProgress);
     const { code, record: recovery } = C.createRecovery(key);
-    const info: KeyInfo = {
+    const info = {
       v: 1,
       vaultId: C.newId(),
-      password: pw,
       recovery,
       syncToken: C.encryptJson(key, "sync-token", C.toB64(C.randomBytes(32))),
       createdAt: Date.now(),
-    };
+    } as KeyInfo;
+    await setPassword(key, info, password, onProgress);
     await saveKeyinfo(key, info);
     await openWith(key, set);
     await seedDefaults();
@@ -139,26 +199,56 @@ export const useVault = create<State>((set, get) => ({
     await notLockedOut();
     const t0 = Date.now();
     let key: Uint8Array;
+    const device = info.password.bound ? await deviceSecret(false).catch(() => null) : null;
     try {
-      key = await C.unwrapWithPassword(info.password, password, onProgress);
-    } catch (e) {
-      await failedTry();
+      key = await C.unwrapWithPassword(info.password, password, onProgress, device);
+    } catch (e: any) {
+      if (e?.code !== "device") await failedTry();
       throw e;
+    } finally {
+      device?.fill(0);
     }
     await store.delMeta("tries");
     const t1 = Date.now();
-    // An older, lighter key setting moves up to today's (Bitwarden's default) with the password just typed.
-    if (C.weakerKdf(info.password.kdf)) {
-      info.password = await C.wrapForPassword(key, password);
-      info.changedAt = Date.now();
+    // Move up to today's setting (Argon2id 64 MiB) and bind to this phone's chip, with the password just typed.
+    const portable = info.password.bound && info.portable ? C.decryptJson<C.PasswordRecord>(key, "portable", info.portable) : info.password;
+    const weaker = C.weakerKdf(portable.kdf);
+    if (weaker || !info.password.bound) {
+      if (weaker) info.changedAt = Date.now(); // the server's copy changes too
+      await setPassword(key, info, password);
+      if (!weaker && info.password.bound) {
+        // Bound now; the portable copy keeps the old salt so the server's sealed copy stays the same.
+        info.portable = C.encryptJson(key, "portable", portable);
+      }
       await saveKeyinfo(key, info);
-    } else if (!C.keyinfoOk(key, info)) {
+    } else if (!C.keyinfoOk(key, serverForm(key, info))) {
       // Key info from before seals: seal it now (a new date, so the sync server takes the sealed copy).
       info.changedAt = Date.now();
       await saveKeyinfo(key, info);
     }
+    // 2FA: a code now and then (every 14 days on this phone), not on every unlock. Fingerprint unlock skips it.
+    if (info.totp && Date.now() - ((await store.getMeta<number>("code-at")) || 0) > CODE_EVERY_MS) {
+      pendingKey = key;
+      set({ status: "code" });
+      return;
+    }
     await openWith(key, set);
     if (__DEV__) console.log(`[kosh] unlock: key ${t1 - t0} ms, open ${Date.now() - t1} ms`);
+  },
+
+  async unlockCode(code) {
+    const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
+    if (!pendingKey) throw new C.VaultError("no_key", "Unlock with your password first.");
+    await checkCode(pendingKey, info, code);
+    const key = pendingKey;
+    pendingKey = null;
+    await openWith(key, set);
+  },
+
+  cancelCode() {
+    pendingKey?.fill(0);
+    pendingKey = null;
+    set({ status: "locked" });
   },
 
   async unlockRecovery(code, newPassword) {
@@ -172,10 +262,15 @@ export const useVault = create<State>((set, get) => ({
       throw e;
     }
     await store.delMeta("tries");
-    info.password = await C.wrapForPassword(key, newPassword);
+    await setPassword(key, info, newPassword);
     // The used code was typed out and may have been seen: replace it and show the new one to save.
     const fresh = C.createRecovery(key);
     info.recovery = fresh.record;
+    // The recovery key also resets 2FA (a lost authenticator). Turn it on again in Settings.
+    if (info.totp) {
+      delete info.totp;
+      await store.setMeta("twofa-reset", true);
+    }
     info.changedAt = Date.now();
     await saveKeyinfo(key, info);
     await openWith(key, set);
@@ -189,19 +284,23 @@ export const useVault = create<State>((set, get) => ({
     await openWith(key, set);
   },
 
-  async changePassword(oldPassword, newPassword) {
+  async changePassword(oldPassword, newPassword, code) {
     const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
-    const key = await C.unwrapWithPassword(info.password, oldPassword);
-    info.password = await C.wrapForPassword(key, newPassword);
+    const device = info.password.bound ? await deviceSecret(false).catch(() => null) : null;
+    const key = await C.unwrapWithPassword(info.password, oldPassword, undefined, device);
+    await checkCode(key, info, code);
+    await setPassword(key, info, newPassword);
     info.changedAt = Date.now();
     await saveKeyinfo(key, info);
     key.fill(0);
     changed();
   },
 
-  async newRecoveryKey(password) {
+  async newRecoveryKey(password, code2fa) {
     const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
-    const key = await C.unwrapWithPassword(info.password, password);
+    const device = info.password.bound ? await deviceSecret(false).catch(() => null) : null;
+    const key = await C.unwrapWithPassword(info.password, password, undefined, device);
+    await checkCode(key, info, code2fa);
     const { code, record } = C.createRecovery(key);
     info.recovery = record;
     info.changedAt = Date.now();
@@ -212,7 +311,31 @@ export const useVault = create<State>((set, get) => ({
     return code;
   },
 
+  async enable2fa(secret, code) {
+    if (!vaultKey) throw new Error("Vault is locked");
+    if (!C.totpOk(secret, code)) throw new C.VaultError("bad_code", "That code does not match. Check the time on this phone and try the newest code.");
+    const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
+    info.totp = C.encryptJson(vaultKey, "totp", { secret });
+    info.changedAt = Date.now();
+    await saveKeyinfo(vaultKey, info);
+    await store.setMeta("code-at", Date.now());
+    await store.delMeta("twofa-reset");
+    changed();
+  },
+
+  async disable2fa(code) {
+    if (!vaultKey) throw new Error("Vault is locked");
+    const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
+    await checkCode(vaultKey, info, code);
+    delete info.totp;
+    info.changedAt = Date.now();
+    await saveKeyinfo(vaultKey, info);
+    changed();
+  },
+
   lock() {
+    pendingKey?.fill(0);
+    pendingKey = null;
     flushWriting(); // unsent writing is encrypted with the key before it is wiped
     vaultKey?.fill(0);
     vaultKey = null;

@@ -85,12 +85,85 @@ app.post("/api/v1/register", async (c) => {
   return json(c, 200, { ok: true });
 });
 
-// The wrapped key info, so a new phone can unlock with the password. Only for a holder of the sync token (it is
-// in the link code): a vault id alone gives nothing to guess passwords against.
+// ---------- 2FA (TOTP, RFC 6238: SHA-1, 30 s, 6 digits) ----------
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function fromBase32(text) {
+  let bits = 0, value = 0;
+  const out = [];
+  for (const ch of String(text).toUpperCase().replace(/[\s=]/g, "")) {
+    const i = B32.indexOf(ch);
+    if (i < 0) return null;
+    value = (value << 5) | i;
+    bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return new Uint8Array(out);
+}
+async function totpAt(secret, step) {
+  const key = await crypto.subtle.importKey("raw", fromBase32(secret), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  const msg = new Uint8Array(8);
+  let c = step;
+  for (let i = 7; i >= 0; i--) { msg[i] = c & 255; c = Math.floor(c / 256); }
+  const h = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg));
+  const o = h[h.length - 1] & 15;
+  const bin = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(bin % 1e6).padStart(6, "0");
+}
+/** The step a code matches (one step of drift either way), or -1. A step already used is refused. */
+async function codeStep(secret, code, lastStep) {
+  if (!/^\d{6}$/.test(String(code || ""))) return -1;
+  const now = Math.floor(Date.now() / 30000);
+  for (const s of [now - 1, now, now + 1]) if (s > (lastStep || 0) && sameText(await totpAt(secret, s), code)) return s;
+  return -1;
+}
+
+const textHash = async (t) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))));
+
+// What guards a vault, set by a phone that holds the vault key: the join secret's hash (link codes), a reset proof
+// only a vault-key holder can make (first one sticks; later changes must match it), and the 2FA key.
+app.post("/api/v1/secure", async (c) => {
+  const body = await readBody(c);
+  const vault = await auth(c, body.vaultId);
+  if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
+  if (typeof body.joinHash !== "string" || body.joinHash.length !== 44 || typeof body.resetProof !== "string" || body.resetProof.length < 40) return json(c, 400, { error: "Bad request" });
+  const proof = await textHash(body.resetProof);
+  if (vault.reset_hash && !sameText(proof, vault.reset_hash)) return json(c, 403, { error: "Not allowed." });
+  const secret = body.totp == null ? null : String(body.totp);
+  if (secret !== null && (!/^[A-Z2-7]{16,64}$/.test(secret))) return json(c, 400, { error: "Bad 2FA key" });
+  const old = vault.totp ? JSON.parse(vault.totp) : null;
+  const totp = secret ? JSON.stringify(old?.s === secret ? old : { s: secret, last: 0, fails: 0, until: 0 }) : null;
+  await c.env.DB.prepare("UPDATE vaults SET join_hash = ?, reset_hash = ?, totp = ? WHERE id = ?").bind(body.joinHash, proof, totp, vault.id).run();
+  return json(c, 200, { ok: true });
+});
+
+// The wrapped key info, for a new phone to unlock with the password. Only with the join secret from a link code
+// (or the sync token), and with 2FA on, only with the current authenticator code: 5 wrong codes lock it 15 min.
 app.get("/api/v1/keyinfo/:id", async (c) => {
   const id = c.req.param("id");
-  const vault = await auth(c, id);
+  if (!ID_RE.test(id)) return json(c, 404, { error: "Not found" });
+  let vault = await auth(c, id);
+  if (!vault) {
+    const join = c.req.header("x-join") || "";
+    const row = join ? await c.env.DB.prepare("SELECT * FROM vaults WHERE id = ?").bind(id).first() : null;
+    if (row?.join_hash && sameText(await textHash(join), row.join_hash)) vault = row;
+  }
   if (!vault) return json(c, 404, { error: "Not found" });
+  if (vault.totp) {
+    const t = JSON.parse(vault.totp);
+    if (t.until > Date.now()) return json(c, 429, { error: "Too many wrong codes. Try again in 15 minutes." });
+    const code = c.req.header("x-otp");
+    if (!code) return json(c, 401, { error: "Two-step login is on. Enter the code from your authenticator.", need: "code" });
+    const step = await codeStep(t.s, code, t.last);
+    if (step < 0) {
+      t.fails = (t.fails || 0) + 1;
+      if (t.fails >= 5) { t.fails = 0; t.until = Date.now() + 15 * 60_000; }
+      await c.env.DB.prepare("UPDATE vaults SET totp = ? WHERE id = ?").bind(JSON.stringify(t), vault.id).run();
+      return json(c, 401, { error: "That code is not right.", need: "code" });
+    }
+    t.last = step;
+    t.fails = 0;
+    await c.env.DB.prepare("UPDATE vaults SET totp = ? WHERE id = ?").bind(JSON.stringify(t), vault.id).run();
+  }
   return json(c, 200, { keyinfo: JSON.parse(vault.keyinfo) });
 });
 

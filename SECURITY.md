@@ -12,6 +12,10 @@ server or a backup file does not give anyone those secrets. This page says how, 
   - by the master password through **Argon2id, 64 MiB, 3 passes, 4 lanes** (Bitwarden's default). Vaults made
     with the older 32 MiB setting move up on the next password unlock;
   - by a 200-bit printable recovery key through HKDF-SHA256, shown once;
+  - on the phone, the password wrapping is also **bound to the phone's security chip**: the key from the
+    password is mixed with a secret kept by the Android Keystore, which never leaves the chip. A copy of the
+    database cannot be tried against passwords on any other machine. The password-only wrapping exists only
+    on the sync server (behind the link code and 2FA) and, encrypted, for this phone to send there;
   - for fingerprint unlock, in the Android Keystore (`requireAuthentication`, strong biometrics; a new
     fingerprint on the phone invalidates it).
 - Libraries: @noble ciphers and hashes (audited, MIT), native Argon2id from BouncyCastle for speed, the
@@ -22,6 +26,11 @@ server or a backup file does not give anyone those secrets. This page says how, 
 - Leaving Kozu locks it and wipes the key from memory. Screenshots and the recent-apps preview are blocked.
 - A **second check** (fingerprint, face, or the phone's PIN) is needed before a password, card number or
   secret is shown, copied, edited, shared or filled, even while Kozu is open. One check covers 30 seconds.
+- **Two-step login (2FA)** with any authenticator app (Google Authenticator, Authy, Aegis, 2FAS). Kozu asks for
+  the code when it matters, not every time: a password unlock every 14 days on a phone, linking a new phone
+  (checked by the sync server, which refuses a used code and locks for 15 minutes after 5 wrong ones),
+  changing the master password, making a new recovery key, and turning 2FA off. Fingerprint unlock does not
+  ask. The recovery key turns 2FA off if the authenticator is lost.
 - After 5 wrong master passwords each next try waits longer (30 s, doubling, up to 15 minutes).
 - Copied secrets are marked sensitive (hidden from keyboard clipboard previews) and cleared after 45 s.
 - Android backups of the app's data are off (`allowBackup=false`).
@@ -34,8 +43,9 @@ server or a backup file does not give anyone those secrets. This page says how, 
   sees a key.
 - **The server is not trusted.** Even someone who takes it over cannot:
   - read anything: it holds ciphertext only;
-  - get the password-wrapped key to guess passwords offline without the sync token (in the link code a phone
-    shows only to its owner); a vault id alone gives nothing;
+  - get the password-wrapped key without the join secret from a link code, and with 2FA on, without the
+    current authenticator code; a vault id alone gives nothing, and a link code cannot read, change or delete
+    synced data;
   - swap the wrapped keys to lock the owner out: the key info carries a seal made with the vault key, and the
     app refuses key info without a valid one;
   - forge or replay records: every record opens only with the vault key under its own id, and an old copy
@@ -55,8 +65,8 @@ server or a backup file does not give anyone those secrets. This page says how, 
 
 - A rooted or infected phone can read what is on screen or in memory while Kozu is open. Keep the phone
   updated and locked, and do not install apps from unknown sources.
-- Kozu is only as strong as the master password: use a long one. Argon2id makes guessing slow, not
-  impossible.
+- Use a long master password. A copy of the phone's database cannot be guessed at without the phone; the
+  sync server's copy can be, by someone who has the link code and, with 2FA on, the authenticator.
 - If the phone has no screen lock, Kozu cannot do the second check and refuses to show secrets.
 
 ## Reporting a problem

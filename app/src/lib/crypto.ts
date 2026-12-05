@@ -37,7 +37,9 @@ export const ARGON2_PHONE = Object.freeze({ alg: "argon2id", m: 32768, t: 3, p: 
 export const ARGON2_STRONG = Object.freeze({ alg: "argon2id", m: 65536, t: 3, p: 4 }) as Kdf;
 
 export type Kdf = { alg: "argon2id"; m: number; t: number; p: number } | { alg: "pbkdf2-sha256"; i: number };
-export type PasswordRecord = { salt: string; kdf: Kdf; wrapped: string };
+/** `bound`: the key from the password is mixed with a secret held by this phone's security chip (Android
+ *  Keystore), so a copy of the database cannot be tried against passwords anywhere else. */
+export type PasswordRecord = { salt: string; kdf: Kdf; wrapped: string; bound?: boolean };
 export type SaltedRecord = { salt: string; wrapped: string };
 export type VaultKey = Uint8Array;
 
@@ -151,8 +153,35 @@ export async function wrapForPassword(vaultKey: VaultKey, password: string, kdf:
   }
 }
 
-export async function unwrapWithPassword(record: PasswordRecord, password: string, onProgress?: (p: number) => void) {
+/** The password key mixed with the phone's chip secret: both are needed. */
+function bindKek(kek: Uint8Array, device: Uint8Array) {
+  const out = hkdf(sha256, kek, device, enc.encode(`kosh/${FORMAT}/bound`), 32);
+  kek.fill(0);
+  return out;
+}
+
+/** One Argon2id run gives two wrappings of the vault key with the same salt: `portable` (password only, for
+ *  the sync server and a new phone) and `bound` (password + this phone's chip secret, the only one kept on the
+ *  phone in the clear). */
+export async function wrapPasswordPair(vaultKey: VaultKey, password: string, device: Uint8Array | null, kdf: Kdf = defaultKdf(), onProgress?: (p: number) => void) {
+  const salt = randomBytes(16);
+  const kek = await passwordKek(password, salt, kdf, onProgress);
+  try {
+    const portable: PasswordRecord = { salt: toB64(salt), kdf, wrapped: seal(kek, vaultKey, aadOf(["password"])) };
+    if (!device) return { portable, bound: null };
+    const bk = bindKek(kek.slice(), device);
+    const bound: PasswordRecord = { salt: toB64(salt), kdf, wrapped: seal(bk, vaultKey, aadOf(["password", "bound"])), bound: true };
+    bk.fill(0);
+    return { portable, bound };
+  } finally {
+    kek.fill(0);
+  }
+}
+
+export async function unwrapWithPassword(record: PasswordRecord, password: string, onProgress?: (p: number) => void, device?: Uint8Array | null) {
+  if (record.bound && !device) throw new VaultError("device", "This phone's security key is missing. Open with your recovery key.");
   const kek = await passwordKek(password, fromB64(record.salt), record.kdf, onProgress);
+  if (record.bound) return unwrap(record.wrapped, bindKek(kek, device!), aadOf(["password", "bound"]), "wrong_password", "Wrong master password.");
   return unwrap(record.wrapped, kek, aadOf(["password"]), "wrong_password", "Wrong master password.");
 }
 
@@ -247,10 +276,10 @@ export const sha256B64 = (bytes: Uint8Array) => toB64(sha256(bytes));
 /** A seal over the key info (wrapped keys, sync token, date), made with a key only the vault key gives. A sync
  *  server, or anyone who takes it over, cannot make one, so it cannot swap in other wrapped keys to lock the
  *  owner out or roll a password change back. */
-export function keyinfoMac(vaultKey: VaultKey, info: { vaultId?: string; password?: unknown; recovery?: unknown; syncToken?: string; changedAt?: number }) {
+export function keyinfoMac(vaultKey: VaultKey, info: { vaultId?: string; password?: unknown; recovery?: unknown; syncToken?: string; changedAt?: number; totp?: string }) {
   const k = hkdfKek(vaultKey, new Uint8Array(0), "keyinfo-mac");
   try {
-    return toB64(hmac(sha256, k, enc.encode(JSON.stringify([info.vaultId, info.password, info.recovery, info.syncToken, info.changedAt || 0]))));
+    return toB64(hmac(sha256, k, enc.encode(JSON.stringify([info.vaultId, info.password, info.recovery, info.syncToken, info.changedAt || 0, info.totp || null]))));
   } finally {
     k.fill(0);
   }
@@ -313,6 +342,28 @@ export function totp(secret: string, now = Date.now(), digits = 6, period = 30) 
   const bin = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
   return { code: String(bin % 10 ** digits).padStart(digits, "0"), left: period - (Math.floor(now / 1000) % period) };
 }
+
+/** A new authenticator (TOTP) key: 160 random bits in base32, as authenticator apps expect. */
+export function newTotpSecret() {
+  const b = randomBytes(20);
+  let bits = 0, value = 0, out = "";
+  for (const x of b) {
+    value = (value << 8) | x;
+    bits += 8;
+    while (bits >= 5) { out += B32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+  }
+  b.fill(0);
+  return out;
+}
+/** Is this the code the authenticator shows now (one step of clock drift either way)? */
+export function totpOk(secret: string, code: string, now = Date.now()) {
+  const c = String(code || "").replace(/\s/g, "");
+  if (!/^\d{6}$/.test(c)) return false;
+  return [-1, 0, 1].some((d) => totp(secret, now + d * 30_000).code === c);
+}
+
+/** A value only a holder of the vault key can make (for the sync server: joining a phone, resetting 2FA). */
+export const vaultDerived = (vaultKey: VaultKey, purpose: string) => toB64url(hkdfKek(vaultKey, new Uint8Array(0), purpose));
 
 /** A strong random password from the phone's secure random source (no modulo bias). */
 export function makePassword(length = 18, opts: { digits?: boolean; symbols?: boolean } = { digits: true, symbols: true }) {

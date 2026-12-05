@@ -5,8 +5,12 @@ CREATE TABLE IF NOT EXISTS vaults (
   keyinfo TEXT NOT NULL,
   keyinfo_changed INTEGER NOT NULL DEFAULT 0,
   seq INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  join_hash TEXT,   -- hash of the join secret in link codes
+  reset_hash TEXT,  -- hash of a proof only a vault-key holder can make
+  totp TEXT         -- 2FA: {"s": key, "last": step, "fails": n, "until": ms}
 );
+-- Existing servers: ALTER TABLE vaults ADD COLUMN join_hash TEXT; ... reset_hash TEXT; ... totp TEXT;
 
 CREATE TABLE IF NOT EXISTS records (
   vault_id TEXT NOT NULL,
