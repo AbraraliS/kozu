@@ -101,11 +101,11 @@ function Playground() {
               <GlassButton size="lg" className="kozu-button" onClick={loadSample}>Load sample</GlassButton>
             </div>
             <form className="scene-stack" onSubmit={(event) => event.preventDefault()}>
-              <Field name="diary">
+              <Field name="diary" className="diary-field">
                 <FieldLabel>Diary line</FieldLabel>
                 <GlassInput
                   size="lg"
-                  className="kozu-input"
+                  className="kozu-input w-full"
                   value={draft}
                   onValueChange={(next) => {
                     setDraft(next)
@@ -158,7 +158,7 @@ function Playground() {
             <RangeSlider label="Sample budget" min={500} max={10000} step={500} value={budget} onChange={setBudget} theme="dark" color={gold} showValue startIcon="none" endIcon="none" />
           </div>
           <div className="scene-stack">
-            <GlassSearch className="kozu-search" label="Search sample entries and accounts" placeholder="Search the sample khata" layers={searchLayers} onAction={(item) => { setSelection(String(item.label)) }} />
+            <GlassSearch className="kozu-search" label="Search sample entries and accounts" placeholder="Search khata" layers={searchLayers} onAction={(item) => { setSelection(String(item.label)) }} />
             <p className="demo-label" role="status">{selection ? `Selected: ${selection}` : 'Try searching for “petrol” or “bank”.'}</p>
             <div className="scene-row">
               <GlassButtonGroup size="lg" aria-label="Change activity period">
@@ -219,18 +219,18 @@ function Playground() {
             {walletItem && <p className="demo-label" role="status">Selected: {walletItem}</p>}
             <GlassAccordion variant="tiles" className="w-full">
               <GlassAccordionItem value="wallet">
-                <GlassAccordionTrigger>What stays on the phone?</GlassAccordionTrigger>
+                <GlassAccordionTrigger className="kozu-accordion-trigger">What stays on the phone?</GlassAccordionTrigger>
                 <GlassAccordionContent><p>Saved cards and logins stay out of sync. Kozu stores them in the phone’s encrypted vault.</p></GlassAccordionContent>
               </GlassAccordionItem>
               <GlassAccordionItem value="offline">
-                <GlassAccordionTrigger>What works offline?</GlassAccordionTrigger>
+                <GlassAccordionTrigger className="kozu-accordion-trigger">What works offline?</GlassAccordionTrigger>
                 <GlassAccordionContent><p>The quick reader, khata, wallet and notes. Connected AI and optional sync need a network.</p></GlassAccordionContent>
               </GlassAccordionItem>
             </GlassAccordion>
           </div>
           <div className="scene-stack">
             <GlassCard className="demo-card rounded-3xl p-5" tint={0.86}>
-              <div><GlassBadge dotColor={gold}>Sample</GlassBadge></div>
+              <div><GlassBadge className="kozu-badge" dotColor="#6f4d1b">Demo</GlassBadge></div>
               <h3>{report ? 'Report ready' : 'Build a khata summary'}</h3>
               <p>{report || 'Create a summary of the currently selected period.'}</p>
             </GlassCard>
