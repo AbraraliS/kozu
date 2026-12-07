@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" class="dark" data-type="software" data-radius="round" data-buttons="pill" data-motion>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121116">
+  <title>Kozu privacy — Offline diary and encrypted Android vault</title>
+  <meta name="description" content="See what Kozu keeps on your phone, how saved secrets are protected, and when optional sync and AI send data.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Kozu privacy — Offline diary and encrypted Android vault">
+  <meta property="og:description" content="See what Kozu keeps on your phone, how saved secrets are protected, and when optional sync and AI send data.">
+  <meta property="og:image" content="../assets/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/favicon.png" type="image/png">
+  <link rel="stylesheet" href="../src/site.css">
+  <script type="module" src="../src/main.tsx"></script>
+
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header band">
+    <div class="frame header-row">
+      <a class="brand" href="../" aria-label="Kozu home"><img src="../assets/favicon.png" alt="" width="36" height="36">Kozu</a>
+      <nav class="dock" aria-label="Main navigation"><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span><a href="../guide/">Guide</a><a href="../privacy/" aria-current="page">Privacy</a><a href="../playground/">Playground</a></nav>
+      <a class="pill pill-gold header-source" href="../download/"><span class="glass-fx" data-glass="gold" data-glass-host aria-hidden="true"></span>Download <span aria-hidden="true">↓</span></a>
+    </div>
+  </header>
+  <main id="main" class="band">
+    <div class="frame article-page">
+      <div class="page-intro" data-enter><h1>Your records, on your phone.</h1><p>Kozu encrypts its records before saving them on your device. The diary, quick reader, wallet and notes work offline. Sync and Kozu AI are optional.</p></div>
+
+    <section class="article-section" id="stored">
+      <h2>What does Kozu store?</h2>
+      <p>Kozu stores diary entries, khata pages, passwords, cards, IDs, notes and photos in an encrypted database. Records are encrypted with AES-256-GCM. Your vault password and recovery code are used to protect access to the vault.</p>
+    </section>
+    <section class="article-section" id="sync">
+      <h2>What leaves the phone?</h2>
+      <dl class="fact-list">
+        <div><dt>Optional sync</dt><dd>The server receives encrypted records. Saved cards and credentials stay out of sync.</dd></div>
+        <div><dt>Optional Kozu AI</dt><dd>The provider you choose receives the text or supported input relevant to your request. Saved passwords, card numbers and ID numbers stay out of these requests.</dd></div>
+        <div><dt>Bank SMS</dt><dd>When you grant permission, Kozu reads supported bank messages on the phone.</dd></div>
+        <div><dt>Release checks</dt><dd>When checking for updates, Kozu requests the latest app release from GitHub.</dd></div>
+      </dl>
+    </section>
+    <section class="article-section" id="recovery">
+      <h2>How do you recover access?</h2>
+      <p>Save the recovery code shown when you set up Kozu. You can use it to reset a forgotten vault password. A recovery code is separate from an encrypted backup, which protects a copy of your records.</p>
+      <p>When you reveal, copy or fill a saved secret, Kozu asks for another biometric or device PIN check.</p>
+    </section>
+    <section class="article-section">
+      <h2>Read the policy and implementation.</h2>
+      <p>The privacy policy lists optional network features, permissions and deletion steps. The security document explains the vault and sync design.</p>
+      <div class="article-actions"><a class="pill pill-quiet" href="https://github.com/AbraraliS/kozu/blob/main/PRIVACY.md"><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Privacy policy <span aria-hidden="true">↗</span></a><a class="pill pill-quiet" href="https://github.com/AbraraliS/kozu/blob/main/SECURITY.md"><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Security notes <span aria-hidden="true">↗</span></a></div>
+    </section>
+    </div>
+  </main>
+  <footer class="band">
+    <div class="frame footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="../"><img src="../assets/favicon.png" alt="" width="32" height="32">Kozu</a>
+        <p>Private money diary, khata book and encrypted vault for Android.</p>
+      </div>
+      <nav class="footer-group" aria-labelledby="footer-product">
+        <h2 id="footer-product">Product</h2>
+        <ul>
+          <li><a href="../download/">Download for Android</a></li>
+          <li><a href="../guide/">App guide</a></li>
+          <li><a href="../playground/">Playground</a></li>
+        </ul>
+      </nav>
+      <nav class="footer-group" aria-labelledby="footer-resources">
+        <h2 id="footer-resources">Resources</h2>
+        <ul>
+          <li><a href="../privacy/">Privacy</a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/TERMS.md">Terms</a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/issues">Report an issue <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu">Source on GitHub <span aria-hidden="true">↗</span></a></li>
+        </ul>
+      </nav>
+      <p class="footer-meta">© AbrarAli S.</p>
+    </div>
+  </footer>
+</body>
+</html>

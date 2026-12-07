@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" class="dark" data-type="software" data-radius="round" data-buttons="pill" data-motion>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121116">
+  <title>Kozu Playground — Interactive money diary and Liquid Glass UI</title>
+  <meta name="description" content="Try a sample diary, khata, wallet and report in Kozu’s interactive playground, built with the upstream Liquid Glass component catalog.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Kozu Playground — Interactive money diary and Liquid Glass UI">
+  <meta property="og:description" content="Try a sample diary, khata, wallet and report in Kozu’s interactive playground, built with the upstream Liquid Glass component catalog.">
+  <meta property="og:image" content="../assets/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/favicon.png" type="image/png">
+  <link rel="stylesheet" href="../src/site.css">
+  <script type="module" src="../src/main.tsx"></script>
+  <script type="module" src="../src/playground.tsx"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header band">
+    <div class="frame header-row">
+      <a class="brand" href="../" aria-label="Kozu home"><img src="../assets/favicon.png" alt="" width="36" height="36">Kozu</a>
+      <nav class="dock" aria-label="Main navigation"><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span><a href="../guide/">Guide</a><a href="../privacy/">Privacy</a><a href="../playground/" aria-current="page">Playground</a></nav>
+      <a class="pill pill-gold header-source" href="../download/"><span class="glass-fx" data-glass="gold" data-glass-host aria-hidden="true"></span>Download <span aria-hidden="true">↓</span></a>
+    </div>
+  </header>
+  <main id="main" class="band">
+    <div class="frame article-page">
+      <div class="page-intro" data-enter><h1>Try a day in Kozu.</h1><p>Start with a fictional diary line, explore a khata and open the sample vault. Everything you enter stays in this preview session.</p></div>
+
+    <nav class="article-jumps" aria-label="Playground sections"><a href="#diary">Diary</a><a href="#khata">Khata</a><a href="#vault">Vault and reports</a></nav>
+    <div id="playground-root">
+      <div class="workshop-fallback">
+        <section id="diary"><h2>Write a diary entry.</h2><p>Load a sample, review it and slide to confirm.</p></section>
+        <section id="khata"><h2>Explore the khata.</h2><p>Compare activity periods, set a sample budget and look up an entry.</p></section>
+        <section id="vault"><h2>See how the vault works.</h2><p>Open sample items and build a report with the Action Button.</p></section>
+      </div>
+    </div>
+    <noscript><p>Enable JavaScript to use the interactive preview. The <a href="../guide/">app guide</a> is available without it.</p></noscript>
+    </div>
+  </main>
+  <footer class="band">
+    <div class="frame footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="../"><img src="../assets/favicon.png" alt="" width="32" height="32">Kozu</a>
+        <p>Private money diary, khata book and encrypted vault for Android.</p>
+      </div>
+      <nav class="footer-group" aria-labelledby="footer-product">
+        <h2 id="footer-product">Product</h2>
+        <ul>
+          <li><a href="../download/">Download for Android</a></li>
+          <li><a href="../guide/">App guide</a></li>
+          <li><a href="../playground/">Playground</a></li>
+        </ul>
+      </nav>
+      <nav class="footer-group" aria-labelledby="footer-resources">
+        <h2 id="footer-resources">Resources</h2>
+        <ul>
+          <li><a href="../privacy/">Privacy</a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/TERMS.md">Terms</a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/issues">Report an issue <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu">Source on GitHub <span aria-hidden="true">↗</span></a></li>
+        </ul>
+      </nav>
+      <p class="footer-meta">© AbrarAli S.</p>
+    </div>
+  </footer>
+</body>
+</html>

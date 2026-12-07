@@ -1,0 +1,64 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./playground.tsx";
+@source "./liquid-glass";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  .workshop h2, .workshop h3, .workshop p { margin: 0; }
+}
+
+.workshop-section + .workshop-section { margin-top: clamp(3rem, 8vw, 7rem); }
+.workshop-heading { margin-bottom: 1.25rem; }
+.workshop-heading h2 { font-size: clamp(2rem, 4vw, 3.25rem); }
+.workshop-heading p { margin-top: .6rem; color: var(--muted); }
+.workshop-stage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: clamp(1.25rem, 4vw, 3rem);
+  padding: clamp(.875rem, 4vw, 2.25rem);
+  background: var(--stage) radial-gradient(ellipse at 88% 70%, #553f2c, transparent 65%);
+  border: 1px solid var(--line);
+  border-radius: 1.5rem;
+}
+.scene-stack { display: grid; gap: .875rem; min-width: 0; }
+.scene-row { display: flex; align-items: center; gap: .625rem; flex-wrap: wrap; }
+.scene-stack [data-field] { display: grid; gap: .5rem; }
+.demo-card { display: grid; gap: .5rem; min-width: 0; }
+.demo-label { font-size: .8125rem; color: #e4d8ca; }
+.demo-amount { font-size: clamp(1.75rem, 5vw, 2.75rem); letter-spacing: -.05em; font-weight: 750; font-variant-numeric: tabular-nums; }
+.draft-text { overflow-wrap: anywhere; }
+
+.kozu-button, .kozu-select button {
+  font-size: .9375rem;
+  line-height: 1.25;
+  font-weight: 750;
+  color: var(--ink);
+}
+.kozu-button[data-glass-tone="light"], .kozu-select button[data-glass-tone="light"] { color: #21170d; }
+.kozu-button > span:not([data-glass-fallback]), .kozu-select button > span:not([data-glass-fallback]) { z-index: 1; }
+.kozu-button:focus-visible, .kozu-select button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+  border-radius: 999px;
+  box-shadow: none;
+}
+.kozu-input input, .kozu-search input { font-size: 1rem; line-height: 1.4; }
+.kozu-input input::placeholder { color: currentColor; opacity: .65; }
+.kozu-input input:focus, .kozu-search input:focus { outline: none; box-shadow: none; }
+.kozu-input, .kozu-search [data-glass-host]:has(input) {
+  border-radius: 1.5rem;
+  transition: filter 200ms var(--ease);
+}
+.kozu-input:has(input:focus), .kozu-search [data-glass-host]:has(input:focus) { filter: brightness(1.15); }
+.kozu-search [data-glass-host]:has(input) { isolation: isolate; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kozu-input, .kozu-search [data-glass-host]:has(input) { transition: none; }
+}
+
+@media (max-width: 42rem) {
+  .workshop-stage { grid-template-columns: minmax(0, 1fr); }
+}

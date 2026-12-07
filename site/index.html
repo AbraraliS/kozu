@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="round" data-buttons="pill" data-motion>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121116">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <title>Kozu — Private money diary for Android</title>
+  <meta name="description" content="Kozu is a free Android money diary and khata book with an encrypted wallet, password manager and notes. Try the sample diary or download the signed APK.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Kozu — Private money diary for Android">
+  <meta property="og:description" content="A money diary, khata book and encrypted vault in one open source Android app.">
+  <meta property="og:image" content="./assets/share.png">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="./assets/favicon.png" type="image/png">
+  <link rel="stylesheet" href="./src/site.css">
+  <script type="module" src="./src/main.tsx"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header band">
+    <div class="frame header-row">
+      <a class="brand" href="#top" aria-label="Kozu home"><img src="./assets/favicon.png" alt="" width="36" height="36">Kozu</a>
+      <nav class="dock" aria-label="Main navigation">
+        <span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>
+        <a href="./guide/">Guide</a><a href="./privacy/">Privacy</a><a href="./playground/">Playground</a>
+      </nav>
+      <a class="pill pill-quiet header-source" href="https://github.com/AbraraliS/kozu">
+        <span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>
+        GitHub <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+  </header>
+  <main id="main">
+    <section class="band hero" aria-labelledby="hero-title">
+      <div class="frame">
+        <div class="hero-copy" data-enter>
+          <p class="kicker">Kozu for Android</p>
+          <h1 id="hero-title">Write the day.<br>See where it went.</h1>
+          <p class="lead">A private money diary that turns your words into khata entries, with an encrypted vault for passwords, cards and notes.</p>
+          <a class="pill pill-gold" href="https://github.com/AbraraliS/kozu/releases/latest" data-release-download>
+            <span class="glass-fx" data-glass="gold" data-glass-host aria-hidden="true"></span>
+            Download for Android <span aria-hidden="true">↓</span>
+          </a>
+          <p class="fine">Free and open source · Signed APK on GitHub</p>
+        </div>
+        <div class="stage" id="preview" aria-labelledby="preview-heading">
+          <div class="stage-column">
+            <p class="kicker">Interactive preview</p>
+            <h2 id="preview-heading">A day in Kozu.</h2>
+            <p class="stage-note">Switch tabs to explore the diary, khata, wallet and notes with sample data.</p>
+            <div id="demo-tabs"></div>
+            <a class="stage-link" href="./playground/">Open the full playground <span aria-hidden="true">↗</span></a>
+          </div>
+          <div class="device">
+            <div class="device-top"><img src="./assets/favicon.png" width="25" height="25" alt=""><span>Kozu</span><span class="device-sample">Sample data</span></div>
+            <div id="panel-today" class="device-panel" role="tabpanel" aria-labelledby="tab-today" tabindex="0">
+              <p class="device-title">Today</p>
+              <div class="week" aria-label="Monday 7 selected"><span>F<strong>4</strong></span><span>S<strong>5</strong></span><span>S<strong>6</strong></span><span class="selected">M<strong>7</strong></span><span>T<strong>8</strong></span><span>W<strong>9</strong></span><span>T<strong>10</strong></span></div>
+              <div class="device-balance">
+                <span>In hand now</span><strong>₹12,460</strong>
+                <dl><div><dt>In</dt><dd class="positive">₹0</dd></div><div><dt>Out</dt><dd>₹540</dd></div><div><dt>Moved</dt><dd>₹0</dd></div></dl>
+              </div>
+              <div class="device-entry"><small>Diary</small><p>Petrol 500 cash, chai 40 UPI.</p></div>
+            </div>
+            <div id="panel-khata" class="device-panel" role="tabpanel" aria-labelledby="tab-khata" tabindex="0" hidden>
+              <p class="device-title">Khata</p>
+              <div class="device-balance"><span>Mine, after dues and others’ money</span><strong>₹14,460</strong></div>
+              <p class="device-subtitle">Places</p>
+              <ul class="device-list">
+                <li><span><strong>Cash</strong><small>Cash in hand</small></span><b>₹1,500</b></li>
+                <li><span><strong>Everyday bank</strong><small>Bank account · UPI</small></span><b>₹10,960</b></li>
+                <li><span><strong>Rahul</strong><small>Owes you</small></span><b class="positive">₹2,000</b></li>
+              </ul>
+            </div>
+            <div id="panel-wallet" class="device-panel" role="tabpanel" aria-labelledby="tab-wallet" tabindex="0" hidden>
+              <p class="device-title">Wallet</p>
+              <p class="device-subtitle">My cards</p>
+              <div class="sample-card"><span>Debit card</span><strong>Everyday bank</strong><span>•••• 0428</span></div>
+              <ul class="device-list">
+                <li><span><strong>Driving licence</strong><small>ID</small></span></li>
+                <li><span><strong>Passwords</strong><small>3 saved</small></span></li>
+              </ul>
+            </div>
+            <div id="panel-notes" class="device-panel" role="tabpanel" aria-labelledby="tab-notes" tabindex="0" hidden>
+              <p class="device-title">Notes</p>
+              <p class="device-subtitle">Pinned</p>
+              <div class="device-entry note"><strong>Weekend errands</strong><p>✓ Pick up the parcel<br>○ Refill the scooter<br>○ Bring the receipt</p><small>1/3 done</small></div>
+              <div class="device-entry"><strong>Monthly check</strong><p>Review the bank statement and settle last week’s dinner.</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="band" id="how" aria-labelledby="how-title">
+      <div class="frame content-section">
+        <div class="section-heading">
+          <h2 id="how-title">From your words to your khata.</h2>
+          <p>Keep a running balance for each account and person, even when you’re offline.</p>
+        </div>
+        <ol class="flow">
+          <li><h3>Write or speak</h3><p>“Petrol 500 cash, chai 40 UPI.” Use English, Hindi, Gujarati or Hinglish.</p></li>
+          <li><h3>Review both entries</h3><p>Check the amounts and accounts before saving.</p></li>
+          <li><h3>See the balances</h3><p>Cash drops by ₹500 and bank by ₹40. Each entry lands in its khata.</p></li>
+        </ol>
+        <div class="report-strip">
+          <div><h3>A sample day’s summary</h3><p>See the total for petrol and chai.</p></div>
+          <div id="sample-report">
+            <a class="pill pill-gold" href="./playground/#vault">
+              <span class="glass-fx" data-glass="gold-fallback" aria-hidden="true"></span>
+              Try the sample report <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+        <a class="pill pill-quiet section-link" href="./guide/">
+          <span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>
+          Read the app guide <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </section>
+    <section class="band" id="privacy" aria-labelledby="privacy-title">
+      <div class="frame content-section">
+        <div class="section-heading">
+          <h2 id="privacy-title" data-word-reveal>An encrypted vault<br>on your Android phone.</h2>
+          <p>The diary and vault work offline. You choose whether to enable sync or connect Kozu AI.</p>
+        </div>
+        <div class="privacy-stage">
+          <article class="privacy-card">
+            <div class="card-fx" data-glass-card aria-hidden="true"></div>
+            <span class="privacy-label">On your device</span>
+            <h3>Encrypted storage</h3><p>Kozu encrypts your records with AES-256-GCM before saving them.</p>
+          </article>
+          <article class="privacy-card">
+            <div class="card-fx" data-glass-card aria-hidden="true"></div>
+            <span class="privacy-label">Wallet and logins</span>
+            <h3>A second check</h3><p>Use your fingerprint, face or device PIN to reveal or fill a saved secret.</p>
+          </article>
+          <article class="privacy-card">
+            <div class="card-fx" data-glass-card aria-hidden="true"></div>
+            <span class="privacy-label">Optional Kozu AI</span>
+            <h3>You pick the provider</h3><p>Use your own server or a supported provider. Saved passwords and card numbers stay out of AI requests.</p>
+          </article>
+        </div>
+        <a class="pill pill-quiet section-link" href="./privacy/">
+          <span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>
+          See how Kozu protects data <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </section>
+    <section class="band" id="faq" aria-labelledby="faq-title">
+      <div class="frame content-section faq-layout">
+        <div class="section-heading"><h2 id="faq-title">Common questions.</h2></div>
+        <div class="questions">
+          <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>How do I install Kozu?</summary><p>Get the signed APK from GitHub Releases and open it on your Android phone. Kozu can check for future updates from Settings.</p></details>
+          <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Is Kozu free?</summary><p>Yes. Kozu is open source under the GNU AGPL 3.0 and has no ads or subscription. Optional AI providers set their own terms.</p></details>
+          <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Does it work offline?</summary><p>Yes. You can write entries, use the quick reader, scan and open the vault offline. Optional sync and connected AI need a network.</p></details>
+          <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>What’s a khata?</summary><p>A khata is a ledger. In Kozu, banks, cash, cards and people can each have a page with a running balance.</p></details>
+          <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Can it fill passwords?</summary><p>Yes. Enable Kozu as your Android autofill service to use saved logins in supported apps and browsers.</p></details>
+          <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>What if I forget my vault password?</summary><p>Use the recovery code Kozu gave you during setup to reset it. Keep the code somewhere safe.</p></details>
+        </div>
+      </div>
+    </section>
+    <section class="band close" aria-labelledby="download-title">
+      <div class="frame content-section">
+        <img src="./assets/favicon.png" alt="" width="64" height="64">
+        <h2 id="download-title">Start your money diary.</h2>
+        <a class="pill pill-gold" href="https://github.com/AbraraliS/kozu/releases/latest" data-release-download>
+          <span class="glass-fx" data-glass="gold" data-glass-host aria-hidden="true"></span>
+          Download for Android <span aria-hidden="true">↓</span>
+        </a>
+        <a class="stage-link" href="./download/">Installation and updates</a>
+      </div>
+    </section>
+  </main>
+  <footer class="band">
+    <div class="frame footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top"><img src="./assets/favicon.png" alt="" width="32" height="32">Kozu</a>
+        <p>Private money diary, khata book and encrypted vault for Android.</p>
+      </div>
+      <nav class="footer-group" aria-labelledby="footer-product">
+        <h2 id="footer-product">Product</h2>
+        <ul>
+          <li><a href="./download/">Download for Android</a></li>
+          <li><a href="./guide/">App guide</a></li>
+          <li><a href="./playground/">Playground</a></li>
+        </ul>
+      </nav>
+      <nav class="footer-group" aria-labelledby="footer-resources">
+        <h2 id="footer-resources">Resources</h2>
+        <ul>
+          <li><a href="./privacy/">Privacy</a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/TERMS.md">Terms</a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/issues">Report an issue <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu">Source on GitHub <span aria-hidden="true">↗</span></a></li>
+        </ul>
+      </nav>
+      <p class="footer-meta">© AbrarAli S.</p>
+    </div>
+  </footer>
+</body>
+</html>
