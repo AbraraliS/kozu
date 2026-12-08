@@ -15,7 +15,7 @@
     "hono": "^4.13.23"
   },
   "devDependencies": {
-    "wrangler": "^4.170.0"
+    "wrangler": "^4.171.0"
   },
   "repository": {
     "type": "git",
