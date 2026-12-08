@@ -101,12 +101,14 @@ function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => 
   const fab: Btn[] = [
     { testID: "fab", icon: "add", label: "Add", onPress: () => router.push("/capture"), quick: [
       { icon: "mic", label: "Speak it", run: () => router.push({ pathname: "/capture", params: { voice: "1" } }) },
+      { icon: "notes", label: "Write it", run: () => router.push({ pathname: "/capture", params: { write: "1" } }) },
       { icon: "qr", label: "Scan a QR code", run: () => router.push({ pathname: "/qr", params: { mode: "view" } }) },
       { icon: "count", label: "Count cash", run: () => router.push("/count") },
       { icon: "edit", label: "Type it in", run: () => router.push({ pathname: "/entry", params: { kind: "expense" } }) },
     ] },
     { testID: "khata-fab", icon: "add", label: "Add entry", onPress: () => router.push("/capture"), quick: [
       { icon: "mic", label: "Speak it", run: () => router.push({ pathname: "/capture", params: { voice: "1" } }) },
+      { icon: "notes", label: "Write it", run: () => router.push({ pathname: "/capture", params: { write: "1" } }) },
       { icon: "move", label: "Give or take", run: () => router.push({ pathname: "/entry", params: { kind: "transfer" } }) },
       { icon: "people", label: "New page", run: () => router.push("/page-edit") },
     ] },

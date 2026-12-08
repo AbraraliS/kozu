@@ -20,7 +20,7 @@ import { savePhoto, useVault } from "../lib/vault";
 import { today, nowTime, categoriesFor, type Account } from "../lib/money";
 import { cardFromUris, useCardDraft } from "./card-new";
 import { Icon, IconName } from "../ui/Icon";
-import { Chip, Press, T, haptic } from "../ui/kit";
+import { Button, Field, Chip, Press, T, haptic } from "../ui/kit";
 import { Logo } from "../ui/Logo";
 import { toast } from "../ui/toast";
 import { radius, space, useTheme } from "../ui/theme";
@@ -43,10 +43,12 @@ function toProposal(m: Money, kind: "bill" | "shot", accounts: Account[], day: s
 
 export default function Capture() {
   const t = useTheme();
-  const params = useLocalSearchParams<{ voice?: string }>();
+  const params = useLocalSearchParams<{ voice?: string; write?: string }>();
   const accounts = useAccounts();
   const settings = useSettings();
   const [listening, setListening] = useState(false);
+  const [writing, setWriting] = useState(!!params.write);
+  const [diary, setDiary] = useState("");
   const [heard, setHeard] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const finalText = useRef("");
@@ -89,12 +91,28 @@ export default function Capture() {
     return () => ExpoSpeechRecognitionModule.abort();
   }, []);
 
-  const finish = async (text: string) => {
-    setBusy("Reading what you said");
-    const r = await readWords(text, accounts, day, settings);
-    useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, proposals: r.entries, words: r.words, text, source: "voice", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
-    setBusy(null);
-    router.replace("/review");
+  const reading = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const finish = async (text: string, source: "diary" | "voice" = "voice") => {
+    if (reading.current || !mounted.current) return;
+    reading.current = true;
+    try {
+      setBusy(source === "diary" ? "Reading your entry" : "Reading what you said");
+      const r = await readWords(text, accounts, day, settings);
+      if (!mounted.current) return;
+      useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, proposals: r.entries, words: r.words, text, source, photo: undefined, pendingIds: [], refining: !!(r as any).refining });
+      router.replace("/review");
+    } catch {
+      if (mounted.current) toast("Could not read the entry. Try again.", { error: true });
+    } finally {
+      reading.current = false;
+      if (mounted.current) setBusy(null);
+    }
   };
 
   /** One bill or payment screenshot: offline readers first, then your AI if no amount was found. */
@@ -193,6 +211,18 @@ export default function Capture() {
     );
   }
 
+  if (writing) {
+    return (
+      <View style={{ padding: space.l, paddingBottom: insets.bottom + space.l }}>
+        <Field testID="capture-diary" label="Write a diary entry" value={diary} onChangeText={setDiary} multiline autoFocus style={{ maxHeight: 140 }} />
+        <View style={{ flexDirection: "row", gap: space.s, marginTop: space.s }}>
+          <Button title="Back" kind="secondary" style={{ flex: 1 }} disabled={!!busy} onPress={() => (params.write ? router.back() : setWriting(false))} />
+          <Button testID="capture-diary-review" title="Review entry" style={{ flex: 2 }} loading={!!busy} disabled={!diary.trim() || !!busy} onPress={() => finish(diary.trim(), "diary")} />
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={{ padding: space.l, paddingTop: 28, paddingBottom: insets.bottom + space.l }}>
       <View style={{ alignItems: "center", gap: 14 }}>
@@ -206,6 +236,7 @@ export default function Capture() {
         </View>
       </View>
 
+      <Button testID="write-diary" title="Write a diary entry" icon="notes" kind="secondary" style={{ marginTop: space.l }} disabled={listening} onPress={() => setWriting(true)} />
       <Animated.View entering={FadeInDown.duration(220).delay(40)}>
         <Press testID="scan-any" onPress={scanAnything} scaleTo={0.98}
           style={{ marginTop: space.xxl, borderRadius: radius.xl, backgroundColor: t.accent, padding: 18, flexDirection: "row", alignItems: "center", gap: 14 }}>

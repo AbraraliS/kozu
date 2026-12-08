@@ -11,6 +11,7 @@ describe("wallet and passwords stay on the phone", () => {
     const v = useVault.getState();
     const photo = await savePhoto("AAAA", true);
     const card = await v.put("card", { cardType: "credit", bank: "Test Bank", number: "4111111111111111", photos: [photo] } as any);
+    const pending = await v.put("pending", { source: "sms", raw: "synthetic message" });
     const login = await v.put("card", { cardType: "login", site: "Example", password: "secret" } as any);
     const txn = await v.put("txn", { kind: "expense", amount: 50, date: "2026-12-05", note: "tea" } as any);
     await v.remove("card", login.id);
@@ -28,11 +29,11 @@ describe("wallet and passwords stay on the phone", () => {
     const sync = sent.find((s) => s.url.endsWith("/sync"))!.body;
     const pushed = sync.push.map((r: any) => r.id);
     expect(pushed).toContain(txn.id);
-    for (const id of [card.id, login.id, photo]) expect(pushed).not.toContain(id);
+    for (const id of [card.id, login.id, pending.id, photo]) expect(pushed).not.toContain(id);
     // The bin copy of the deleted login stays on the phone too.
     const bins = Object.values(useVault.getState().data.bin) as any[];
     for (const b of bins) expect(pushed).not.toContain(b.id);
-    expect(sync.forget).toEqual(expect.arrayContaining([card.id, photo]));
+    expect(sync.forget).toEqual(expect.arrayContaining([card.id, pending.id, photo]));
     // A card row coming back from an old server copy is ignored, not written over the phone's.
     expect((await getStore().get(card.id))!.blob).not.toBe("x");
     // Nothing secret in what was sent: only ciphertext.

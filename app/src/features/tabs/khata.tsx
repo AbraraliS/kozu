@@ -3,11 +3,12 @@ import { usePullRefresh } from "../../lib/refresh";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
-import { useBalances, useHoldings } from "../../lib/hooks";
+import { saveSettings, useSettings, useBalances, useHoldings } from "../../lib/hooks";
 import { summary } from "../../lib/invest";
-import { Account, catOf, flows, isParty, kindOf, monthKey, periodSummary, today, totals } from "../../lib/money";
+import { Account, categoriesFor, catOf, flows, isParty, kindOf, monthKey, periodSummary, today, totals } from "../../lib/money";
 import { catIcon, Icon, KIND_ICON } from "../../ui/Icon";
-import { Amount, Card, IconButton, Press, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
+import { Button, Chip, Field, Amount, Card, IconButton, Press, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
+import { toast } from "../../ui/toast";
 import { Fab, Screen } from "../../ui/Screen";
 import { DatePicker } from "../../ui/DatePicker";
 import { font, radius, space, useTheme } from "../../ui/theme";
@@ -45,20 +46,22 @@ export default function Khata() {
         </View>
         </LinearGradient>
       </Card>
-      <Press testID="open-invest" onPress={() => { haptic.tap(); router.push("/invest"); }} scaleTo={0.98}
-        style={{ marginTop: space.m, flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 20, backgroundColor: t.surface }}>
-        <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: t.green + "22", alignItems: "center", justifyContent: "center" }}>
-          <Icon name="chart" size={19} color={t.green} weight="duotone" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <T v="callout">Investments</T>
-          <T v="caption" c="label2">{inv.count ? `${inv.count} holdings · ${hide ? "••" : rupees(inv.current)}` : "Shares, funds, FDs, crypto, gold"}</T>
-        </View>
-        <Icon name="right" size={16} color={t.label3} />
-      </Press>
       <View style={{ marginTop: space.l }}>
         <Segmented value={tab} options={[["places", "Places"], ["people", "People"], ["ledger", "Ledger"], ["month", "Month"]]} onChange={(v) => { haptic.tap(); setTab(v); }} />
       </View>
+      {tab === "places" ? (
+        <Press testID="open-invest" onPress={() => { haptic.tap(); router.push("/invest"); }} scaleTo={0.98}
+          style={{ marginTop: space.m, flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 20, backgroundColor: t.surface }}>
+          <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: t.green + "22", alignItems: "center", justifyContent: "center" }}>
+            <Icon name="chart" size={19} color={t.green} weight="duotone" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <T v="callout">Investments</T>
+            <T v="caption" c="label2">{inv.count ? `${inv.count} holdings · ${hide ? "••" : rupees(inv.current)}` : "Shares, funds, FDs, crypto, gold"}</T>
+          </View>
+          <Icon name="right" size={16} color={t.label3} />
+        </Press>
+      ) : null}
       {tab === "places" ? (
         <Card pad={false} style={{ marginTop: space.m }}>
           {places.map((a, i) => (
@@ -194,6 +197,7 @@ function Month({ accounts, txns }: { accounts: Account[]; txns: any[] }) {
           </Card>
         ))}
       </View>
+      <SpendingPlan key={m} month={m} spent={sum.byCat} />
       <Section title="Where it went">
         {sum.byCat.length ? (
           <Card style={{ gap: 14 }}>
@@ -235,5 +239,63 @@ function Month({ accounts, txns }: { accounts: Account[]; txns: any[] }) {
         </Section>
       ) : null}
     </View>
+  );
+}
+
+function SpendingPlan({ month, spent }: { month: string; spent: [string, number][] }) {
+  const plans = useSettings().spendingPlans || {};
+  // A month without its own targets starts from the latest earlier month's; saving copies them into this month.
+  const earlier = plans[month] ? undefined : Object.keys(plans).filter((k) => k < month && Object.keys(plans[k] || {}).length).sort().pop();
+  const plan = plans[month] || (earlier ? plans[earlier] : {});
+  const [editing, setEditing] = useState(false);
+  const [category, setCategory] = useState("Other");
+  const [input, setInput] = useState("");
+  const [saving, setSaving] = useState(false);
+  const spentByCategory = new Map(spent);
+  const select = (name: string) => {
+    setCategory(name);
+    setInput(plan[name] == null ? "" : String(plan[name]));
+    setEditing(true);
+  };
+  const save = async () => {
+    if (saving) return;
+    const clean = input.trim();
+    if (clean && !/^\d+(?:\.\d{1,2})?$/.test(clean)) return toast("Enter an amount with up to two decimal places.", { error: true });
+    const amount = Number(clean);
+    if (!Number.isSafeInteger(Math.round(amount * 100))) return toast("Amount is too large.", { error: true });
+    const next = { ...plan };
+    if (clean) next[category] = amount;
+    else delete next[category];
+    setSaving(true);
+    try {
+      await saveSettings({ spendingPlans: { ...plans, [month]: next } });
+      setEditing(false);
+    } catch {
+      toast("Could not save the budget. Try again.", { error: true });
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Section title="Monthly budget" action={editing ? "Cancel" : "Set target"} onAction={() => editing ? setEditing(false) : select(category)}>
+      <Card>
+        {Object.entries(plan).map(([name, target]) => {
+          const left = Math.round((target - (spentByCategory.get(name) || 0)) * 100) / 100;
+          return <Press key={name} onPress={() => select(name)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <T v="callout" style={{ flex: 1 }}>{name}</T>
+            <Amount value={Math.abs(left)} c={left < 0 ? "red" : "green"} />
+            <T v="caption">{left < 0 ? "over" : "left"}</T>
+          </Press>;
+        })}
+        {!Object.keys(plan).length && !editing ? <T v="footnote" c="label2">Set a category target to track what is left this month.</T> : null}
+        {editing ? <View style={{ gap: space.s }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {Array.from(new Set([...categoriesFor("expense").map(([name]) => name), ...Object.keys(plan)])).map((name) => <Chip key={name} label={name} active={category === name} onPress={() => select(name)} />)}
+          </View>
+          <Field label="Monthly target (clear to remove)" keyboardType="decimal-pad" value={input} onChangeText={setInput} />
+          <Button title="Save target" onPress={save} disabled={saving} />
+        </View> : null}
+      </Card>
+    </Section>
   );
 }

@@ -99,12 +99,14 @@ async function failedTry() {
 // The sync server holds only the money side (pages, entries, notes, settings). Wallet cards, IDs, passwords,
 // net banking, keys, their old values in the bin and their photos stay on this phone; the encrypted backup file
 // is the one place that holds everything. Such rows are written "clean", so sync never sends them.
-export const staysOnPhone = (type: string, rec?: any) => type === "card" || (type === "bin" && rec?.of === "card");
+export const staysOnPhone = (type: string, rec?: any) => type === "card" || (type === "pending" && rec?.source === "sms") ||
+  (type === "bin" && (rec?.of === "card" || (rec?.of === "pending" && rec.rec?.source === "sms")));
 /** Ids of every row that must not be on the server (sent so the server deletes any copy an older version made). */
 export function phoneOnlyIds(data: Data = useVault.getState().data) {
   const ids: string[] = [];
   for (const c of Object.values(data.card) as any[]) ids.push(c.id, ...((c.photos as string[]) || []));
-  for (const b of Object.values(data.bin) as any[]) if (b.of === "card") ids.push(b.id, ...((b.rec?.photos as string[]) || []));
+  for (const p of Object.values(data.pending)) if (staysOnPhone("pending", p)) ids.push(p.id);
+  for (const b of Object.values(data.bin) as any[]) if (staysOnPhone("bin", b)) ids.push(b.id, ...((b.rec?.photos as string[]) || []));
   return ids.filter(Boolean);
 }
 

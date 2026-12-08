@@ -16,7 +16,7 @@ import { aiConfig, saveProposals, saveSettings, useBalances, useDiary, usePendin
 import { describe, dueRecurring } from "../../lib/recurring";
 import { flushWriting, loadWriting, noteWriting, saveWriting, useVault } from "../../lib/vault";
 import { Button } from "../../ui/kit";
-import { addDays, dayPage, flowOf, isLiquid, today, totals } from "../../lib/money";
+import { type Account, addDays, dayPage, flowOf, isLiquid, today, totals } from "../../lib/money";
 import { readWords, recentTxns } from "../../lib/read";
 import { parseDiary } from "../../lib/parse";
 import { useDraft } from "../../lib/draft";
@@ -61,8 +61,9 @@ export default function TodayScreen() {
   const [only, setOnly] = useState<null | "income" | "expense" | "transfer">(null);
   useEffect(() => setOnly(null), [day]);
   const shown = only ? page.entries.filter((e) => flowOf(e, accounts) === only) : page.entries;
-  const tot = useMemo(() => totals(accounts, page.closing), [accounts, page]);
-  const places = accounts.filter((a) => !a.archived && isLiquid(a));
+  const summaryAccounts = useMemo(() => accounts.filter((a) => !isLiquid(a) || !a.excludeFromTodayBalance), [accounts]);
+  const tot = useMemo(() => totals(summaryAccounts, page.closing), [summaryAccounts, page]);
+  const places = accounts.filter((a) => !a.archived && !a.hideOnToday && isLiquid(a));
   const pull = usePullRefresh();
 
   const refreshSms = async () => {
@@ -105,7 +106,7 @@ export default function TodayScreen() {
         <Press onPress={() => { haptic.tap(); useTabs.getState().go("khata"); }} scaleTo={0.98} accessibilityLabel="Open Khata">
           <Amount testID="inhand-amount" value={tot.inHand} v="hero" roll style={{ marginTop: 2 }} />
         </Press>
-        <WhoseBar accounts={accounts} bal={page.closing} />
+        <WhoseBar accounts={summaryAccounts} bal={page.closing} />
         <View style={{ flexDirection: "row", marginTop: space.l, gap: space.l }}>
           <Stat label="In" value={page.income} c="green" on={only === "income"} onPress={() => setOnly(only === "income" ? null : "income")} />
           <Stat label="Out" value={page.expense} c="label" on={only === "expense"} onPress={() => setOnly(only === "expense" ? null : "expense")} />
@@ -443,14 +444,31 @@ function DayCircle({ n, on, isToday }: { n: number; on: boolean; isToday: boolea
 }
 
 /** Cash, bank, UPI... as an even 3-column grid; the last cell adds a place. */
-function Places({ places, closing }: { places: any[]; closing: Record<string, number> }) {
+function Places({ places: visible, closing }: { places: Account[]; closing: Record<string, number> }) {
   const t = useTheme();
   const { width } = useWindowDimensions();
+  const order = useSettings().placeOrder || [];
+  const positions = new Map(order.map((id, index) => [id, index]));
+  const places = [...visible].sort((a, b) => (positions.get(a.id) ?? Infinity) - (positions.get(b.id) ?? Infinity));
+  const move = async (index: number, dx: number, dy: number) => {
+    const col = Math.max(0, Math.min(2, index % 3 + Math.round(dx / (w + gap))));
+    const row = Math.max(0, Math.floor(index / 3) + Math.round(dy / (86 + gap)));
+    const target = Math.min(places.length - 1, row * 3 + col);
+    if (target === index) return;
+    const ids = places.map((a) => a.id);
+    ids.splice(target, 0, ...ids.splice(index, 1));
+    const visibleIds = new Set(ids);
+    try {
+      await saveSettings({ placeOrder: [...ids, ...order.filter((id) => !visibleIds.has(id))] });
+    } catch {
+      toast("Could not save the place order.", { error: true });
+    }
+  };
   const gap = 10;
   const w = Math.floor((width - space.l * 2 - gap * 2) / 3);
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap, marginTop: space.m }}>
-      {places.map((a) => <PlaceTile key={a.id} a={a} value={closing[a.id] || 0} width={w} />)}
+      {places.map((a, index) => <MovablePlace key={a.id} account={a} width={w} value={closing[a.id] || 0} onDrop={(dx, dy) => move(index, dx, dy)} />)}
       <Press testID="add-place" onPress={() => router.push("/page-edit")} accessibilityLabel="Add a place" scaleTo={0.96}
         style={{ width: places.length % 3 === 0 ? width - space.l * 2 : w, height: places.length % 3 === 0 ? 48 : 86, borderRadius: radius.l, borderWidth: 1.5, borderStyle: "dashed", borderColor: t.sep, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6 }}>
         <Icon name="add" size={18} color={t.label2} />
@@ -460,19 +478,48 @@ function Places({ places, closing }: { places: any[]; closing: Record<string, nu
   );
 }
 
+function MovablePlace({ account, width, value, onDrop }: { account: Account; width: number; value: number; onDrop(dx: number, dy: number): void }) {
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const dragging = useSharedValue(false);
+  const pan = Gesture.Pan().activateAfterLongPress(400)
+    .onStart(() => { dragging.set(true); })
+    .onUpdate((e) => { x.set(e.translationX); y.set(e.translationY); })
+    .onEnd((e) => { scheduleOnRN(onDrop, e.translationX, e.translationY); })
+    .onFinalize(() => { dragging.set(false); x.set(0); y.set(0); });
+  const style = useAnimatedStyle(() => ({
+    zIndex: dragging.get() ? 2 : 0,
+    transform: [{ translateX: x.get() }, { translateY: y.get() }, { scale: dragging.get() ? 1.04 : 1 }],
+  }));
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View style={style}><PlaceTile a={account} width={width} value={value} /></Animated.View>
+    </GestureDetector>
+  );
+}
+
 /** What Kozu noticed (offline). One full-width line opens Kozu AI: no sideways row, which fought the tab swipe. */
 function ForYou({ txns, day, hide }: { txns: any[]; day: string; hide: boolean }) {
   const t = useTheme();
   const list = useMemo(() => insights(txns, day, (n) => (hide ? "₹••••" : rupees(n))), [txns, day, hide]);
+  const [expanded, setExpanded] = useState(true);
+  const active = useTabs((state) => state.index === 0);
+  useEffect(() => {
+    if (!active || !expanded || !list.length) return;
+    const timer = setTimeout(() => setExpanded(false), 15000);
+    return () => clearTimeout(timer);
+  }, [active, expanded, day, list]);
   if (!txns.length || !list.length) return null;
   return (
     <Animated.View entering={FadeInDown.duration(240)} style={{ marginTop: space.m, borderRadius: radius.l, backgroundColor: t.surface, paddingVertical: 14, gap: 10 }}>
-      {list.map((i, k) => (
+      {expanded ? list.map((i, k) => (
         <View key={k} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingHorizontal: 16 }}>
           <Icon name={i.icon === "tag" ? "tag" : i.icon === "calm" ? "checkCircle" : "chart"} size={18} color={t.accent} style={{ marginTop: 2 }} />
           <T v="footnote" c="label" style={{ flex: 1, lineHeight: 20 }}>{i.text}</T>
         </View>
-      ))}
+      )) : <Press accessibilityRole="button" onPress={() => setExpanded(true)} style={{ paddingHorizontal: 16, minHeight: 44, justifyContent: "center" }}>
+        <T v="callout">Show suggestions</T>
+      </Press>}
       <Press testID="foryou-ask" onPress={() => { haptic.tap(); router.push("/ask"); }} scaleTo={0.98}
         style={{ flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 10, paddingHorizontal: 6, minHeight: 44, borderTopWidth: 0.5, borderColor: t.sep }}>
         <Icon name="ask" size={18} color={t.accent} />

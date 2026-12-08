@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { Modal, Pressable, TextInput, View } from "react-native";
 import { useBackClose } from "../lib/back";
-import { addCategories, removeCategory, useCategories } from "../lib/hooks";
-import { cleanCatName, isCustomCat, knownCat, type TxnKind } from "../lib/money";
+import { addCategories, removeCategory, saveSettings, useSettings, useCategories } from "../lib/hooks";
+import { cleanCatName, isCustomCat, knownCat, type CustomCat, type TxnKind } from "../lib/money";
 import { CAT_ICON_CHOICES, catIcon, Icon, type IconName } from "../ui/Icon";
 import { Button, Chip, Press, T, haptic } from "../ui/kit";
 import { openMenu } from "../ui/menu";
@@ -13,6 +13,8 @@ import { font, radius, space, useTheme } from "../ui/theme";
 
 export function CategoryPicker({ kind, value, onChange }: { kind: TxnKind; value?: string; onChange: (name: string) => void }) {
   const cats = useCategories(kind);
+  const custom = useSettings().categories || [];
+  const [editing, setEditing] = useState<CustomCat>();
   const [making, setMaking] = useState(false);
   // A category not in the list (an old entry, or one AI just named) still shows, marked new.
   const extra = value && !cats.some(([n]) => n === value) ? value : null;
@@ -21,26 +23,38 @@ export function CategoryPicker({ kind, value, onChange }: { kind: TxnKind; value
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {cats.map(([name]) => (
           <Chip key={name} testID={`cat-${name}`} label={name} icon={catIcon(kind, name)} active={value === name} onPress={() => onChange(name)}
-            {...(isCustomCat(kind, name) ? { onLongPress: () => openMenu({ title: name, sub: "Your category. Entries keep it.", items: [{ label: "Remove category", icon: "trash", danger: true, onPress: () => removeCategory(kind, name) }] }) } : {})} />
+            {...(isCustomCat(kind, name) ? { onLongPress: () => openMenu({ title: name, sub: "Your category. Entries keep it.", items: [{ label: "Edit category", icon: "edit", onPress: () => { setEditing(custom.find((c) => c.kind === kind && c.name === name)); setMaking(true); } }, { label: "Remove category", icon: "trash", danger: true, onPress: () => removeCategory(kind, name) }] }) } : {})} />
         ))}
         {extra ? <Chip label={`${extra} (new)`} icon="tag" active onPress={() => {}} /> : null}
         <Chip testID="cat-new" label="New" icon="add" active={false} onPress={() => { haptic.tap(); setMaking(true); }} />
       </View>
-      <NewCategory visible={making} kind={kind} onClose={() => setMaking(false)} onMade={(n) => { onChange(n); setMaking(false); }} />
+      {making ? <NewCategory editing={editing} kind={kind} onClose={() => { setEditing(undefined); setMaking(false); }} onMade={(n) => { onChange(n); setEditing(undefined); setMaking(false); }} /> : null}
     </>
   );
 }
 
-function NewCategory({ visible, kind, onClose, onMade }: { visible: boolean; kind: TxnKind; onClose: () => void; onMade: (name: string) => void }) {
+function NewCategory({ editing, kind, onClose, onMade }: { editing?: CustomCat; kind: TxnKind; onClose: () => void; onMade: (name: string) => void }) {
   const t = useTheme();
-  const [name, setName] = useState("");
-  const [words, setWords] = useState("");
-  const [icon, setIcon] = useState<IconName>("tag");
-  useBackClose(visible, onClose);
+  const custom = useSettings().categories || [];
+  const [name, setName] = useState(editing?.name || "");
+  const [words, setWords] = useState(editing?.words?.join(", ") || "");
+  const [icon, setIcon] = useState<IconName>((editing?.icon || "tag") as IconName);
+  useBackClose(true, onClose);
   const clean = cleanCatName(name);
   const save = async () => {
     if (!clean) return;
     const known = knownCat(kind, clean);
+    if (editing) {
+      if (known && known !== editing.name) return toast("That category name is already used.", { error: true });
+      try {
+        await saveSettings({ categories: custom.map((c) => c.kind === editing.kind && c.name === editing.name
+          ? { ...c, name: clean, icon, words: words.split(/[,\n]/).map((w) => w.trim()).filter(Boolean) } : c) });
+        onMade(clean);
+      } catch {
+        toast("Could not save the category. Try again.", { error: true });
+      }
+      return;
+    }
     if (!known) await addCategories([{ name: clean, kind: kind === "income" ? "income" : "expense", icon, words: words.split(/[,\n]/).map((w) => w.trim()).filter(Boolean) }]);
     haptic.success();
     if (known) toast(`${known} is already there`);
@@ -48,10 +62,10 @@ function NewCategory({ visible, kind, onClose, onMade }: { visible: boolean; kin
     setName(""); setWords(""); setIcon("tag");
   };
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-start", padding: space.l, paddingTop: "14%" }}>
         <Pressable testID="cat-sheet" onPress={() => {}} style={{ backgroundColor: t.elevated, borderRadius: 28, padding: space.l, gap: space.m }}>
-          <T v="headline">{kind === "income" ? "New income category" : "New spending category"}</T>
+          <T v="headline">{editing ? "Edit category" : kind === "income" ? "New income category" : "New spending category"}</T>
           <TextInput testID="cat-name" autoFocus value={name} onChangeText={setName} placeholder="Name, like Pet care" placeholderTextColor={t.label3} maxLength={24}
             style={{ height: 48, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 14, color: t.label, fontFamily: font.semibold, fontSize: 17 }} />
           <TextInput testID="cat-words" value={words} onChangeText={setWords} placeholder="Words that mean it (optional): vet, dog food" placeholderTextColor={t.label3}
@@ -64,7 +78,7 @@ function NewCategory({ visible, kind, onClose, onMade }: { visible: boolean; kin
               </Press>
             ))}
           </View>
-          <Button testID="cat-save" title={clean ? `Add "${clean}"` : "Add"} onPress={save} disabled={!clean} />
+          <Button testID="cat-save" title={editing ? "Save changes" : clean ? `Add "${clean}"` : "Add"} onPress={save} disabled={!clean} />
         </Pressable>
       </Pressable>
     </Modal>

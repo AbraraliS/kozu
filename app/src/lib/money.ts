@@ -18,6 +18,8 @@ export type Account = {
   last4?: string;
   aliases?: string;
   holder?: string;
+  hideOnToday?: boolean;
+  excludeFromTodayBalance?: boolean;
   archived?: boolean;
   limit?: number;
   phone?: string;

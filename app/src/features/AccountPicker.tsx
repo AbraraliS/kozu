@@ -1,6 +1,6 @@
-// Horizontal chips to pick a page (place or person), with "+ New person".
+// Keep common choices visible and expand the remaining pages in place.
 import { useState } from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 import type { Account } from "../lib/money";
 import { Chip, T } from "../ui/kit";
 import { KIND_ICON } from "../ui/Icon";
@@ -11,15 +11,18 @@ export function AccountPicker({ label, value, accounts, onChange, allowNew = tru
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const live = accounts.filter((a) => !a.archived);
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? live : live.filter((a, i) => i < 3 || a.id === value);
   const isNew = value?.startsWith("new:");
   return (
     <View testID={testID} style={{ marginTop: space.m }}>
       <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 2 }}>{label}</T>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {isNew ? <Chip label={`${value!.slice(4)} (new)`} active icon="person" /> : null}
-        {live.map((a) => <Chip key={a.id} label={a.name} icon={KIND_ICON[a.kind]} active={value === a.id} onPress={() => onChange(a.id)} />)}
+        {shown.map((a) => <Chip key={a.id} label={a.name} icon={KIND_ICON[a.kind]} active={value === a.id} onPress={() => onChange(a.id)} />)}
+        {(expanded || shown.length < live.length) ? <Chip label={expanded ? "Show fewer" : "More pages"} onPress={() => setExpanded(!expanded)} /> : null}
         {allowNew ? <Chip label="New person" icon="add" onPress={() => setAdding(true)} /> : null}
-      </ScrollView>
+      </View>
       {adding ? (
         <TextInput
           autoFocus

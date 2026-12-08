@@ -118,6 +118,8 @@ describe("bank SMS", () => {
   ])("%s", (body, want) => expect(readBankSms(body)).toMatchObject(want));
   it("skips OTP and offers and failures", () => {
     expect(readBankSms("123456 is your OTP for txn of Rs 500 at Amazon")).toBeNull();
+    expect(readBankSms("One-time passcode for purchase of Rs 900: 123456")).toBeNull();
+    expect(readBankSms("Available balance: Rs 8,000. A/c XX1234 debited by Rs 25")).toMatchObject({ amount: 25, direction: "out" });
     expect(readBankSms("Get a pre-approved loan of Rs 5,00,000 now!")).toBeNull();
     expect(readBankSms("Txn of Rs 500 on card x1111 declined")).toBeNull();
   });

@@ -2,7 +2,9 @@
 // found by name (their code fills itself); FD/RD values are computed from rate and dates.
 import { SheetScroll } from "../ui/SheetScroll";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollView, View } from "react-native";
 import { useHoldings } from "../lib/hooks";
 import { TYPE_INFO, holdingValue, type Compound, type Holding, type HoldingType } from "../lib/invest";
@@ -30,6 +32,7 @@ const num = (s: string) => { const v = parseFloat(s.replace(/,/g, "")); return N
 
 export default function HoldingEdit() {
   const t = useTheme();
+  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const all = useHoldings();
   const existing = id ? all.find((h) => h.id === id) : undefined;
@@ -45,16 +48,39 @@ export default function HoldingEdit() {
   const isDeposit = type === "fd" || type === "rd" || type === "bond";
   const searchable = type === "mf" || type === "crypto";
 
+  const saving = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+
   useEffect(() => {
-    if (!searchable || q.trim().length < 2) { setFound([]); return; }
-    const id = setTimeout(() => (type === "mf" ? searchFunds(q) : searchCoins(q)).then(setFound).catch(() => setFound([])), 400);
-    return () => clearTimeout(id);
-  }, [q, type]);
+    setFound([]);
+    const query = q.trim();
+    if (!searchable || query.length < 2) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        const results = await (type === "mf" ? searchFunds(query) : searchCoins(query));
+        if (current) setFound(results);
+      } catch {
+        if (current) setFound([]);
+      }
+    }, 400);
+    return () => { current = false; clearTimeout(timer); };
+  }, [q, type, searchable]);
 
   const save = async () => {
+    if (saving.current) return;
     if (!h.name?.trim()) return toast("Give it a name", { error: true });
     if (!(Number(h.invested) > 0) && h.value == null) return toast(type === "rd" ? "Add the monthly amount" : "Add how much you put in", { error: true });
-    await useVault.getState().put("holding", { ...h, name: h.name.trim(), invested: Number(h.invested) || 0 } as any);
+    saving.current = true;
+    setIsSaving(true);
+    try {
+      await useVault.getState().put("holding", { ...h, name: h.name.trim(), invested: Number(h.invested) || 0 } as any);
+    } catch {
+      saving.current = false;
+      setIsSaving(false);
+      toast("Could not save the investment. Try again.", { error: true });
+      return;
+    }
     haptic.success();
     router.back();
   };
@@ -62,10 +88,10 @@ export default function HoldingEdit() {
   const preview = h.invested ? holdingValue({ id: "x", name: "", asset: type, invested: Number(h.invested), ...h } as Holding, today()) : 0;
 
   return (
-    <SheetScroll showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: 24, paddingBottom: 60 }}>
+    <View style={{ flex: 1 }}>
+    <SheetScroll style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: 24, paddingBottom: space.l }}>
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: space.l }}>
         <T v="title3" style={{ flex: 1 }}>{existing ? "Edit investment" : "New investment"}</T>
-        <Button testID="holding-save" title="Save" small onPress={save} />
       </View>
       {!existing ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginBottom: space.l }}>
@@ -132,5 +158,11 @@ export default function HoldingEdit() {
         </View>
       ) : null}
     </SheetScroll>
+    <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+      <View style={{ paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: insets.bottom + space.s, backgroundColor: t.bg }}>
+        <Button testID="holding-save" disabled={isSaving} title={isSaving ? "Saving..." : "Save"} onPress={save} />
+      </View>
+    </KeyboardStickyView>
+    </View>
   );
 }

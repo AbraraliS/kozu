@@ -2,10 +2,10 @@
 import { SheetScroll } from "../ui/SheetScroll";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAccounts, saveProposals } from "../lib/hooks";
+import { useAccounts, useTxns, saveProposals } from "../lib/hooks";
 import { addDays, nowTime, today, Txn, TxnKind } from "../lib/money";
 import { parseAmount } from "../lib/parse";
 import { loadPhoto, useVault } from "../lib/vault";
@@ -28,6 +28,18 @@ export default function EntrySheet() {
   const existing = useVault((s) => (id ? (s.data.txn[id] as unknown as Txn) : null));
   const amountRef = useRef<any>(null);
   const accounts = useAccounts();
+  const txns = useTxns();
+  const rankedAccounts = useMemo(() => {
+    const rank = (side: "from" | "to") => {
+      const counts = new Map<string, number>();
+      for (const txn of txns) {
+        const id = txn[side];
+        if (id) counts.set(id, (counts.get(id) || 0) + 1);
+      }
+      return [...accounts].sort((a, b) => (counts.get(b.id) || 0) - (counts.get(a.id) || 0));
+    };
+    return { from: rank("from"), to: rank("to") };
+  }, [accounts, txns]);
   const day = useDraft((s) => s.day);
   const cash = accounts.find((a) => a.kind === "cash")?.id;
   const [d, setD] = useState<Partial<Txn>>(
@@ -88,8 +100,8 @@ export default function EntrySheet() {
             style={{ minWidth: 80, fontFamily: font.bold, fontSize: 52, color: t.label, padding: 0, fontVariant: ["tabular-nums"], letterSpacing: -1.5 }}
           />
         </View>
-        {d.kind !== "income" ? <AccountPicker testID="entry-from" label={d.kind === "transfer" ? "From" : "Paid from"} value={d.from} accounts={accounts} onChange={(x) => set({ from: x })} /> : null}
-        {d.kind !== "expense" ? <AccountPicker testID="entry-to" label={d.kind === "transfer" ? "To" : "Into"} value={d.to} accounts={accounts} onChange={(x) => set({ to: x })} /> : null}
+        {d.kind !== "income" ? <AccountPicker testID="entry-from" label={d.kind === "transfer" ? "From" : "Paid from"} value={d.from} accounts={rankedAccounts.from} onChange={(x) => set({ from: x })} /> : null}
+        {d.kind !== "expense" ? <AccountPicker testID="entry-to" label={d.kind === "transfer" ? "To" : "Into"} value={d.to} accounts={rankedAccounts.to} onChange={(x) => set({ to: x })} /> : null}
         {d.kind !== "transfer" ? (
           <View style={{ marginTop: space.l }}>
             <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 2 }}>Category</T>

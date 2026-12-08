@@ -68,7 +68,6 @@ function Home() {
     setSync((await syncConfig()) || null);
   };
   useEffect(() => { refresh(); }, []);
-  const binCount = useVault((v) => Object.keys(v.data.bin).length);
   const lock = s.autoLockMin ?? DEFAULT_LOCK_MIN;
   const look = useLook((x) => x.look);
   const setLook = useLook((x) => x.set);
@@ -91,7 +90,6 @@ function Home() {
               }} />} />
           ) : null}
           <Row tile testID="set-security" icon="shield" tint={t.green} title="Lock & password" right={lock === 0 ? "At once" : `${lock} min`} rightColor="label3" chevron onPress={() => open("security")} />
-          <Row tile testID="set-passwords" icon="lock" tint="#3E6AE1" title="Passwords" chevron onPress={() => router.push("/passwords")} />
           <Row tile testID="lock-now" icon="lock" tint="#8E8E93" title="Lock now" last onPress={() => { haptic.light(); useVault.getState().lock(); }} />
         </Card>
       </Section>
@@ -101,8 +99,7 @@ function Home() {
           <Row tile testID="set-ai" icon="star" tint={t.purple} title="Kozu AI" right={s.aiProvider || s.aiUrl ? providerOf(s.aiProvider || "ollama").name.replace(/ \(.*\)/, "") : "Off"} rightColor={s.aiProvider || s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
           <Row tile testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} rightColor="label3" chevron onPress={() => open("autofill")} />
           <Row tile testID="set-sync" icon="sync" tint={t.orange} title="Sync" right={sync?.enabled ? "On" : "Off"} rightColor={sync?.enabled ? "green" : "label3"} chevron onPress={() => open("sync")} />
-          <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backup, export & erase" chevron onPress={() => open("data")} />
-          <Row tile testID="set-bin" icon="trash" tint="#8E8E93" title="Recycle bin" right={binCount ? String(binCount) : undefined} rightColor="label3" chevron last onPress={() => router.push("/bin")} />
+          <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backups & recycle bin" last chevron onPress={() => open("data")} />
         </Card>
       </Section>
 
@@ -150,6 +147,7 @@ function Security() {
       </Section>
       <Section title="Password">
         <Card pad={false}>
+          <Row tile testID="set-passwords" icon="lock" tint="#3E6AE1" title="Passwords" chevron onPress={() => router.push("/passwords")} />
           <Row icon="edit" tint={t.label2} title="Change password" chevron last={!pw.open} onPress={() => setPw((p) => ({ ...p, open: !p.open }))} />
           {pw.open ? (
             <View style={{ padding: space.l, paddingTop: 0 }}>
@@ -530,10 +528,12 @@ function Sync() {
 }
 
 function Data() {
+  const binCount = useVault((v) => Object.keys(v.data.bin).length);
   const t = useTheme();
   return (
     <Section title="">
       <Card pad={false}>
+          <Row tile testID="set-bin" icon="trash" tint="#8E8E93" title="Recycle bin" right={binCount ? String(binCount) : undefined} rightColor="label3" chevron onPress={() => router.push("/bin")} />
         <Row icon="download" tint={t.blue} title="Encrypted backup" sub="Opens only with your password" chevron onPress={async () => {
           // Only ciphertext and the password-wrapped key go in; there is no plain export of anything.
           if (!(await verifyUser("Make a backup"))) return;

@@ -1,3 +1,4 @@
+import { typeOf } from "../src/lib/cards";
 import fx from "./fixtures/web-k1.json";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as C from "../src/lib/crypto";
@@ -40,6 +41,22 @@ describe("vault", () => {
     setStore(memoryStore());
     useVault.getState().lock();
     await useVault.getState().init();
+  });
+
+  it("preserves an edited bank category after decrypting the wallet again", async () => {
+    const vault = () => useVault.getState();
+    await vault().createVault("my long password");
+    const bank = typeOf("account");
+    const field = bank.fields.find((f) => f.options?.includes("Savings"))!;
+    const item = await vault().put("card", { cardType: bank.id, [field.key]: "Savings" });
+    expect(bank.face(item).tag).toBe("Savings");
+    await vault().put("card", { ...item, [field.key]: "Current" });
+    vault().lock();
+    await vault().unlockPassword("my long password");
+    const restored = vault().data.card[item.id];
+    expect(restored.type).toBe("card");
+    expect(bank.face(restored).tag).toBe("Current");
+    expect((await getStore().all()).find((r) => r.id === item.id)?.dirty).toBe(0);
   });
 
   it("a note with a photo comes back whole from the bin, also after locking", async () => {

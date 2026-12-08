@@ -15,7 +15,7 @@ import { NOTE_SYSTEM, NOTE_TOOLS, blocksToMd, mdToBlocks, parseTable, tableToMd,
 import { jpegBase64, pickImage, readText, scanDocuments } from "../../lib/capture";
 import { aiConfig, Note, useNotes, useSettings } from "../../lib/hooks";
 import { allLabels, Block, BlockKind, nextKind, progress, shortcut, toText, words } from "../../lib/notes";
-import { deletePhoto, loadPhoto, savePhoto, useVault } from "../../lib/vault";
+import { getVaultKey, deletePhoto, loadPhoto, savePhoto, useVault } from "../../lib/vault";
 import { Icon, IconName } from "../../ui/Icon";
 import { Chip, IconButton, Press, T, haptic } from "../../ui/kit";
 import { Logo } from "../../ui/Logo";
@@ -56,15 +56,36 @@ export default function NoteEditor() {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const refs = useRef<(TextInputInstance | null)[]>([]);
 
-  // Save shortly after the last change; an empty new note is never saved.
+  const pendingSave = useRef<(() => Promise<void>) | undefined>(undefined);
+  const writes = useRef(Promise.resolve());
+  const deleting = useRef(false);
+  const flush = () => {
+    clearTimeout(timer.current);
+    const write = pendingSave.current;
+    pendingSave.current = undefined;
+    if (write) writes.current = writes.current.then(write).catch(() => {
+      toast("Could not save this note.", { error: true });
+      if (!pendingSave.current && !deleting.current) pendingSave.current = write;
+    });
+    return writes.current;
+  };
+  useEffect(() => () => {
+    stop.current?.abort();
+    if (!deleting.current) void flush();
+  }, []);
+
+  // Serialize snapshots so a slow first write cannot create two records for one new note.
   useEffect(() => {
     clearTimeout(timer.current);
     const empty = !title.trim() && blocks.every((b) => !b.text.trim());
-    if (empty && !recId.current) return;
-    timer.current = setTimeout(async () => {
+    if (empty && !recId.current) { pendingSave.current = undefined; return; }
+    const session = getVaultKey();
+    pendingSave.current = async () => {
+      if (deleting.current || !session || getVaultKey() !== session) return;
       const rec = await useVault.getState().put("note", { ...(recId.current ? { id: recId.current } : {}), title, blocks, color, pinned, labels, archived } as any);
       recId.current = rec.id;
-    }, 400);
+    };
+    timer.current = setTimeout(flush, 400);
     return () => clearTimeout(timer.current);
   }, [title, blocks, color, pinned, labels, archived]);
 
@@ -85,6 +106,17 @@ export default function NoteEditor() {
     if (!b || b.k === "p") return insertAt(blocks.length, [{ k, text: "" }]);
     setBlock(focus, { k: b.k === k ? "t" : k, done: false });
     setTimeout(() => refs.current[focus]?.focus(), 40);
+  };
+
+  const moveLine = (offset: number) => {
+    const target = focus + offset;
+    if (!blocks[focus] || target < 0 || target >= blocks.length) return;
+    const next = blocks.slice();
+    next.splice(target, 0, ...next.splice(focus, 1));
+    setBlocks(next);
+    setFocus(target);
+    setPanel(null);
+    requestAnimationFrame(() => refs.current[target]?.focus());
   };
 
   const addPhoto = async (fromScan: boolean) => {
@@ -149,7 +181,10 @@ export default function NoteEditor() {
   };
 
   const del = async () => {
+    deleting.current = true;
+    pendingSave.current = undefined;
     clearTimeout(timer.current);
+    await writes.current;
     if (recId.current) {
       const copy = { id: recId.current, title, blocks, color, pinned, labels, archived };
       await useVault.getState().remove("note", recId.current);
@@ -303,6 +338,8 @@ export default function NoteEditor() {
               </View>
             ) : (
               <View style={{ gap: 2 }}>
+                {focus > 0 ? <MenuRow icon="move" label="Move line up" onPress={() => moveLine(-1)} /> : null}
+                {focus + 1 < blocks.length ? <MenuRow icon="move" label="Move line down" onPress={() => moveLine(1)} /> : null}
                 <MenuRow icon="tag" label="Labels" onPress={() => setPanel("labels")} />
                 <MenuRow icon="scan" label="Scan a page into the note" onPress={() => addPhoto(true)} />
                 <MenuRow icon="ask" label="Kozu AI" onPress={() => setPanel("ai")} />

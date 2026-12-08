@@ -15,7 +15,7 @@ export type BankSms = {
   category?: string;
 };
 
-const SKIP = /\b(otp|one time password|verification code|offer|win|cashback upto|pre-?approved|apply now|eligible|loan of|congratulations|declined|failed|unsuccessful|reversed? (?:will|shall)|will be debited|due (?:on|by)|reminder|minimum amount due|statement)\b/i;
+const SKIP = /\b(otp|one[ -]time[ -](?:password|passcode|code)|verification[ -]code|security[ -]code|do not share|never share (?:this|your) (?:code|otp)|offer|win|cashback upto|pre-?approved|apply now|eligible|loan of|congratulations|declined|failed|unsuccessful|reversed? (?:will|shall)|will be debited|due (?:on|by)|reminder|minimum amount due|statement)\b/i;
 const OUT = /\b(debited|spent|paid|withdrawn|sent|purchase|txn of|transaction of|transferred to|deducted|dr\b)/i;
 const IN = /\b(credited|received|deposited|refund(?:ed)?|cr\b|added to)/i;
 
@@ -28,9 +28,11 @@ function guess(list: Cat[], s: string) {
 export function readBankSms(body: string, sender = ""): BankSms | null {
   const s = String(body || "").replace(/\s+/g, " ");
   if (SKIP.test(s)) return null;
+  // Available balance can appear before the transaction amount.
+  const transaction = s.replace(/\b(?:avail(?:able)?|avl)\.?\s*(?:balance|bal|limit|lmt)\.?\s*(?:is|:)?\s*(?:rs\.?|inr|\u20b9)?\s*[\d,]+(?:\.\d{1,2})?/gi, " ");
   const amt =
-    s.match(/(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)/i) ||
-    s.match(/\b(?:debited|credited|deducted|withdrawn|paid|sent|received)\s+(?:by|for|with|of)?\s*([\d,]+(?:\.\d{1,2})?)\b/i);
+    transaction.match(/(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)/i) ||
+    transaction.match(/\b(?:debited|credited|deducted|withdrawn|paid|sent|received)\s+(?:by|for|with|of)?\s*([\d,]+(?:\.\d{1,2})?)\b/i);
   if (!amt) return null;
   const amount = Number(amt[1].replace(/,/g, ""));
   if (!(amount > 0)) return null;

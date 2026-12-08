@@ -26,6 +26,9 @@ export type Settings = {
   aiAuto?: boolean;
   /** Think longer before answering in Ask (slower, better). */
   aiThink?: boolean;
+  categories?: CustomCat[];
+  spendingPlans?: Record<string, Record<string, number>>;
+  placeOrder?: string[];
   smsOn?: boolean;
   /** The first-run welcome (consent, permissions, Kozu AI) was shown. */
   onboarded?: boolean;

@@ -28,16 +28,17 @@ class SmsAlertReceiver : BroadcastReceiver() {
     const val PREFS = "kozu_sms"
     const val KEY_ALERTS = "alerts"
     private const val CHANNEL = "kozu-money"
-    private val OTP = Regex("""(?i)\b(otp|one[ -]time password|verification code)\b""")
-    private val PROMO = Regex("""(?i)\b(offer|cashback upto|apply now|pre-approved|loan up ?to|win|congratulations)\b""")
+    val OTP = Regex("""(?i)\b(otp|one[ -]time[ -](?:password|passcode|code)|verification[ -]code|security[ -]code|do not share|never share (?:this|your) (?:code|otp))\b""")
+    private val PROMO = Regex("""(?i)\b(offer|cashback upto|apply now|pre-approved|loan up ?to|win|congratulations|failed|declined|unsuccessful|will be debited|statement|reminder)\b""")
     private val AMOUNT = Regex("""(?i)(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)""")
+    private val BALANCE = Regex("""(?i)\b(?:avail(?:able)?|avl)\.?\s*(?:balance|bal|limit|lmt)\.?\s*(?:is|:)?\s*(?:rs\.?|inr|\u20b9)?\s*[\d,]+(?:\.\d{1,2})?""")
     private val OUT = Regex("""(?i)\b(debited|spent|paid|sent|withdrawn|purchase)\b""")
     private val IN = Regex("""(?i)\b(credited|received|deposited|refund(ed)?)\b""")
 
     /** "₹1,250 debited" or "₹500 credited", or null when it is not a money message. */
     fun summary(body: String): String? {
       if (OTP.containsMatchIn(body) || PROMO.containsMatchIn(body)) return null
-      val amt = AMOUNT.find(body)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: return null
+      val amt = AMOUNT.find(BALANCE.replace(body, " "))?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: return null
       if (amt <= 0) return null
       val o = OUT.find(body)?.range?.first ?: Int.MAX_VALUE
       val i = IN.find(body)?.range?.first ?: Int.MAX_VALUE
@@ -74,6 +75,7 @@ class SmsAlertReceiver : BroadcastReceiver() {
         .setContentText("Tap to add it to Kozu")
         .setContentIntent(pi)
         .setAutoCancel(true)
+        .setTimeoutAfter(120_000L)
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setPublicVersion(public)
         .setOnlyAlertOnce(true)

@@ -86,15 +86,17 @@ async function checkSmsOnce(settings: Settings, accounts: Account[], txns: Txn[]
   if (!settings.smsOn || !(await smsPermission(false))) return 0;
   // Read the newest settings, not the ones from the last render.
   settings = ((useVault.getState().data.settings as any)?.[SETTINGS_ID] as Settings) || settings;
+  if (useVault.getState().status !== "open" || !settings.smsOn) return 0;
   const since = settings.smsSince || Date.now() - 3 * 86400_000;
   const list = await listSms(since, 500);
   const v = useVault.getState();
+  if (v.status !== "open" || !v.data.settings[SETTINGS_ID]?.smsOn) return 0;
   const seen = new Set([
     ...Object.values(v.data.pending).map((p: any) => String(p.smsId)),
     ...(settings.smsDone || []),
     ...Object.values(v.data.txn).map((t: any) => t.smsId).filter(Boolean).map(String),
   ]);
-  const refs = new Set(Object.values(v.data.txn).map((t: any) => t.ref).filter(Boolean));
+  const refs = new Set([...Object.values(v.data.txn), ...Object.values(v.data.pending)].map((t: any) => t.ref).filter(Boolean));
   const add: any[] = [];
   let newest = since;
   for (const m of list) {
@@ -110,17 +112,19 @@ async function checkSmsOnce(settings: Settings, accounts: Account[], txns: Txn[]
     const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
     const party = accounts.find((a) => isParty(a) && s.party && a.name.toLowerCase() === s.party.toLowerCase());
     const note = s.party ? titleCase(s.party) : s.method === "atm" ? "ATM" : "";
+    const summary = [s.direction === "out" ? "Debited" : "Credited", `INR ${s.amount}`, s.method === "other" ? "" : s.method?.toUpperCase()].filter(Boolean).join(" ");
     let proposal: Proposal;
-    if (s.method === "atm") proposal = { kind: "transfer", amount: s.amount, from: acc?.id, to: accounts.find((a) => a.kind === "cash")?.id, note: "ATM withdrawal", date, time, confidence: "high", text: m.body };
+    if (s.method === "atm") proposal = { kind: "transfer", amount: s.amount, from: acc?.id, to: accounts.find((a) => a.kind === "cash")?.id, note: "ATM withdrawal", date, time, confidence: "high", text: summary };
     else if (party) proposal = s.direction === "out"
-      ? { kind: "transfer", amount: s.amount, from: acc?.id, to: party.id, note, date, time, confidence: "high", text: m.body }
-      : { kind: "transfer", amount: s.amount, from: party.id, to: acc?.id, note, date, time, confidence: "high", text: m.body };
+      ? { kind: "transfer", amount: s.amount, from: acc?.id, to: party.id, note, date, time, confidence: "high", text: summary }
+      : { kind: "transfer", amount: s.amount, from: party.id, to: acc?.id, note, date, time, confidence: "high", text: summary };
     else proposal = s.direction === "out"
-      ? { kind: "expense", amount: s.amount, from: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: m.body }
-      : { kind: "income", amount: s.amount, to: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: m.body };
+      ? { kind: "expense", amount: s.amount, from: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: summary }
+      : { kind: "income", amount: s.amount, to: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: summary };
     Object.assign(proposal, { smsId: String(m._id), ...(s.ref ? { ref: s.ref } : {}) });
+    if (s.ref) refs.add(s.ref);
     seen.add(String(m._id));
-    add.push({ source: "sms", proposal, raw: m.body, smsId: String(m._id), at: m.date, ref: s.ref });
+    add.push({ source: "sms", proposal, raw: summary, smsId: String(m._id), at: m.date, ref: s.ref });
   }
   if (add.length) await v.putMany("pending", add);
   await saveSettings({ smsSince: newest });

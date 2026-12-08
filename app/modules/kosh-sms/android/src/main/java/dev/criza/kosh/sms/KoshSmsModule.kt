@@ -33,10 +33,13 @@ class KoshSmsModule : Module() {
         val body = it.getColumnIndexOrThrow("body")
         val date = it.getColumnIndexOrThrow("date")
         while (it.moveToNext() && out.size < max) {
+          val message = it.getString(body).orEmpty()
+          // Keep the cursor advancing without passing authentication messages to JavaScript.
+          val sensitive = SmsAlertReceiver.OTP.containsMatchIn(message)
           out.add(mapOf(
             "_id" to it.getLong(id).toString(),
-            "address" to (it.getString(addr) ?: ""),
-            "body" to (it.getString(body) ?: ""),
+            "address" to if (sensitive) "" else it.getString(addr).orEmpty(),
+            "body" to if (sensitive) "" else message,
             "date" to it.getLong(date).toDouble()
           ))
         }

@@ -2,7 +2,7 @@
 import { SheetScroll } from "../ui/SheetScroll";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccounts, useTxns } from "../lib/hooks";
 import { Account, KINDS, Kind, today } from "../lib/money";
@@ -51,6 +51,16 @@ export default function PageEdit() {
           value={openTxt ?? (d.opening ? String(d.opening) : "")} onChangeText={(s) => { const c = s.replace(/[^\d.-]/g, ""); setOpenTxt(c); set({ opening: Number(c) || 0 }); }} />
         {!party ? <Field label="Card or account ending (matches bank messages)" placeholder="4521" keyboardType="number-pad" maxLength={4} value={d.last4 || ""} onChangeText={(s) => set({ last4: s.replace(/\D/g, "") })} /> : null}
         <Field label="Other names (comma separated, for speaking and typing)" placeholder={party ? "rahul bhai, rahulbhai" : "state bank, sbi"} value={d.aliases || ""} onChangeText={(s) => set({ aliases: s })} autoCapitalize="none" />
+        {(d.kind === "cash" || d.kind === "bank" || d.kind === "wallet") ? (
+          <View style={{ gap: space.s, marginBottom: space.m }}>
+            {([["hideOnToday", "Hide place on Today"], ["excludeFromTodayBalance", "Exclude from Today's in-hand balance"]] as const).map(([key, label]) => (
+              <View key={key} style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}>
+                <T v="callout" style={{ flex: 1 }}>{label}</T>
+                <Switch accessibilityLabel={label} value={!!d[key]} onValueChange={(enabled) => set({ [key]: enabled })} />
+              </View>
+            ))}
+          </View>
+        ) : null}
         {!party ? <Field label="Held by (optional)" placeholder="Me, Ammi, shop counter" value={d.holder || ""} onChangeText={(s) => set({ holder: s })} /> : <Field label="Phone (optional)" keyboardType="phone-pad" value={d.phone || ""} onChangeText={(s) => set({ phone: s })} />}
         {existing ? (
           <View style={{ flexDirection: "row", gap: 10, marginTop: space.m }}>
