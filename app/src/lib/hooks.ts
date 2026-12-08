@@ -28,6 +28,8 @@ export type Settings = {
   aiThink?: boolean;
   categories?: CustomCat[];
   spendingPlans?: Record<string, Record<string, number>>;
+  /** Money left in a budget category moves into the next month. */
+  budgetRollover?: boolean;
   placeOrder?: string[];
   smsOn?: boolean;
   /** The first-run welcome (consent, permissions, Kozu AI) was shown. */

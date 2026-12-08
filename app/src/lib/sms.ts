@@ -1,6 +1,7 @@
 // Bank, card and UPI SMS -> diary entries waiting for one tap. Read on the phone only; the SMS text
 // never leaves it. OTPs, offers, failed and declined payments are skipped.
-import { Account, categoriesFor, Cat } from "./money";
+import { Account, categoriesFor, Cat, isParty } from "./money";
+import type { Proposal } from "./parse";
 
 export type BankSms = {
   amount: number;
@@ -77,4 +78,71 @@ export function matchAccount(sms: BankSms, accounts: Account[], sender = "") {
   if (byName) return byName;
   if (sms.method === "upi") return live.find((a) => a.kind === "wallet") || live.find((a) => a.kind === "bank");
   return live.find((a) => a.kind === (sms.method === "card" ? "card" : "bank"));
+}
+
+type InboxSms = { _id: string; address: string; body: string; date: number };
+const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+
+/** Turns inbox messages into review items (pure, so it is tested): skips seen ones, keeps one item per bank
+ * reference, and joins the two messages of a move between your own banks into one transfer. */
+export function planSms(list: InboxSms[], since: number, data: { pending: Record<string, any>; txn: Record<string, any> }, smsDone: string[], accounts: Account[]) {
+  const seen = new Set([
+    ...Object.values(data.pending).map((p: any) => String(p.smsId)),
+    ...smsDone,
+    ...Object.values(data.txn).map((t: any) => t.smsId).filter(Boolean).map(String),
+  ]);
+  const refs = new Set([...Object.values(data.txn), ...Object.values(data.pending)].map((t: any) => t.ref).filter(Boolean));
+  // A move between two of your own banks sends two messages with one reference: join them into one transfer.
+  const pendingByRef = new Map<string, any>();
+  for (const p of Object.values(data.pending) as any[]) if (p.ref && p.source === "sms") pendingByRef.set(p.ref, { ...p }); // a copy: never edit the stored record
+  const joined: any[] = [];
+  const add: any[] = [];
+  let newest = since;
+  for (const m of list) {
+    newest = Math.max(newest, m.date + 1);
+    if (seen.has(String(m._id))) continue;
+    const s = readBankSms(m.body, m.address);
+    if (!s) continue;
+    if (s.ref && refs.has(s.ref)) {
+      const other = pendingByRef.get(s.ref) || add.find((x) => x.ref === s.ref);
+      const own = matchAccount(s, accounts, m.address);
+      const op = other?.proposal;
+      if (op && own && !isParty(own) && Number(op.amount) === s.amount) {
+        const otherAcc = op.kind === "expense" ? op.from : op.kind === "income" ? op.to : undefined;
+        const otherOut = op.kind === "expense";
+        if (otherAcc && otherAcc !== own.id && otherOut !== (s.direction === "out")) {
+          const from = otherOut ? otherAcc : own.id;
+          const to = otherOut ? own.id : otherAcc;
+          const { category: _c, ...rest } = op;
+          other.proposal = { ...rest, kind: "transfer", from, to, note: rest.note || "Own transfer" };
+          other.raw = `Moved INR ${s.amount}`;
+          if (!add.includes(other) && !joined.includes(other)) joined.push(other);
+        }
+      }
+      seen.add(String(m._id));
+      continue;
+    }
+    // No card or account number matched: with only one bank (or UPI) page, that is where it went.
+    const banks = accounts.filter((a) => !a.archived && (a.kind === "bank" || (s.method === "upi" && a.kind === "wallet")));
+    const acc = matchAccount(s, accounts, m.address) || (banks.length === 1 ? banks[0] : undefined);
+    const d = new Date(m.date);
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    const party = accounts.find((a) => isParty(a) && s.party && a.name.toLowerCase() === s.party.toLowerCase());
+    const note = s.party ? titleCase(s.party) : s.method === "atm" ? "ATM" : "";
+    const summary = [s.direction === "out" ? "Debited" : "Credited", `INR ${s.amount}`, s.method === "other" ? "" : s.method?.toUpperCase()].filter(Boolean).join(" ");
+    let proposal: Proposal;
+    if (s.method === "atm") proposal = { kind: "transfer", amount: s.amount, from: acc?.id, to: accounts.find((a) => a.kind === "cash")?.id, note: "ATM withdrawal", date, time, confidence: "high", text: summary };
+    else if (party) proposal = s.direction === "out"
+      ? { kind: "transfer", amount: s.amount, from: acc?.id, to: party.id, note, date, time, confidence: "high", text: summary }
+      : { kind: "transfer", amount: s.amount, from: party.id, to: acc?.id, note, date, time, confidence: "high", text: summary };
+    else proposal = s.direction === "out"
+      ? { kind: "expense", amount: s.amount, from: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: summary }
+      : { kind: "income", amount: s.amount, to: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: summary };
+    Object.assign(proposal, { smsId: String(m._id), ...(s.ref ? { ref: s.ref } : {}) });
+    if (s.ref) refs.add(s.ref);
+    seen.add(String(m._id));
+    add.push({ source: "sms", proposal, raw: summary, smsId: String(m._id), at: m.date, ref: s.ref });
+  }
+  return { add, joined, newest };
 }

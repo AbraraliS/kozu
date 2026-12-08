@@ -2,10 +2,10 @@
 import { usePullRefresh } from "../../lib/refresh";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { View, useWindowDimensions } from "react-native";
+import { Switch, View, useWindowDimensions } from "react-native";
 import { saveSettings, useSettings, useBalances, useHoldings } from "../../lib/hooks";
 import { summary } from "../../lib/invest";
-import { Account, categoriesFor, catOf, flows, isParty, kindOf, monthKey, periodSummary, today, totals } from "../../lib/money";
+import { Account, budgetLeft, planFor, categoriesFor, catOf, flows, isParty, kindOf, monthKey, periodSummary, today, totals } from "../../lib/money";
 import { catIcon, Icon, KIND_ICON } from "../../ui/Icon";
 import { Button, Chip, Field, Amount, Card, IconButton, Press, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
 import { toast } from "../../ui/toast";
@@ -29,7 +29,13 @@ export default function Khata() {
   const hide = usePrivacy((s) => s.hide);
   const inv = useMemo(() => ({ count: holdings.filter((h) => !h.closed).length, current: summary(holdings, today()).current }), [holdings]);
   const live = accounts.filter((a) => !a.archived);
-  const places = live.filter((a) => !isParty(a));
+  // Same order as the place tiles on Today (hold and move there); pages not ordered yet keep their place.
+  const order = useSettings().placeOrder || [];
+  const places = useMemo(() => {
+    const pos = new Map(order.map((id, i) => [id, i]));
+    return live.filter((a) => !isParty(a)).map((a, i) => [a, i] as const)
+      .sort(([x, i], [y, j]) => (pos.get(x.id) ?? 1e6 + i) - (pos.get(y.id) ?? 1e6 + j)).map(([a]) => a);
+  }, [live, order]);
   const people = live.filter(isParty).sort((a, b) => Math.abs(bal[b.id] || 0) - Math.abs(bal[a.id] || 0));
   return (
     <Screen testID="khata" title="Khata" {...pull}>
@@ -197,7 +203,7 @@ function Month({ accounts, txns }: { accounts: Account[]; txns: any[] }) {
           </Card>
         ))}
       </View>
-      <SpendingPlan key={m} month={m} spent={sum.byCat} />
+      <SpendingPlan key={m} month={m} txns={txns} />
       <Section title="Where it went">
         {sum.byCat.length ? (
           <Card style={{ gap: 14 }}>
@@ -242,16 +248,18 @@ function Month({ accounts, txns }: { accounts: Account[]; txns: any[] }) {
   );
 }
 
-function SpendingPlan({ month, spent }: { month: string; spent: [string, number][] }) {
-  const plans = useSettings().spendingPlans || {};
+function SpendingPlan({ month, txns }: { month: string; txns: any[] }) {
+  const t = useTheme();
+  const settings = useSettings();
+  const plans = settings.spendingPlans || {};
+  const rollover = !!settings.budgetRollover;
   // A month without its own targets starts from the latest earlier month's; saving copies them into this month.
-  const earlier = plans[month] ? undefined : Object.keys(plans).filter((k) => k < month && Object.keys(plans[k] || {}).length).sort().pop();
-  const plan = plans[month] || (earlier ? plans[earlier] : {});
+  const plan = planFor(plans, month);
+  const rows = useMemo(() => budgetLeft(txns, plans, month, rollover), [txns, plans, month, rollover]);
   const [editing, setEditing] = useState(false);
   const [category, setCategory] = useState("Other");
   const [input, setInput] = useState("");
   const [saving, setSaving] = useState(false);
-  const spentByCategory = new Map(spent);
   const select = (name: string) => {
     setCategory(name);
     setInput(plan[name] == null ? "" : String(plan[name]));
@@ -279,14 +287,22 @@ function SpendingPlan({ month, spent }: { month: string; spent: [string, number]
   return (
     <Section title="Monthly budget" action={editing ? "Cancel" : "Set target"} onAction={() => editing ? setEditing(false) : select(category)}>
       <Card>
-        {Object.entries(plan).map(([name, target]) => {
-          const left = Math.round((target - (spentByCategory.get(name) || 0)) * 100) / 100;
-          return <Press key={name} onPress={() => select(name)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <T v="callout" style={{ flex: 1 }}>{name}</T>
+        {rows.map(({ name, left, carried }) => (
+          <Press key={name} onPress={() => select(name)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <T v="callout">{name}</T>
+              {carried > 0 ? <T v="caption" c="label2">Includes {rupees(carried)} from last month</T> : null}
+            </View>
             <Amount value={Math.abs(left)} c={left < 0 ? "red" : "green"} />
             <T v="caption">{left < 0 ? "over" : "left"}</T>
-          </Press>;
-        })}
+          </Press>
+        ))}
+        {Object.keys(plan).length ? (
+          <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, borderTopWidth: 0.5, borderColor: t.sep, marginTop: space.s }}>
+            <T v="footnote" c="label2" style={{ flex: 1 }}>Carry unspent to next month</T>
+            <Switch accessibilityLabel="Carry unspent to next month" value={rollover} onValueChange={(on) => { void saveSettings({ budgetRollover: on }); }} />
+          </View>
+        ) : null}
         {!Object.keys(plan).length && !editing ? <T v="footnote" c="label2">Set a category target to track what is left this month.</T> : null}
         {editing ? <View style={{ gap: space.s }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>

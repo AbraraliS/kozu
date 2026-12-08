@@ -25,7 +25,8 @@ class KoshSmsModule : Module() {
         arrayOf("_id", "address", "body", "date"),
         "date >= ?",
         arrayOf(since.toLong().toString()),
-        "date DESC"
+        // Oldest first, so a backlog larger than one page is read in order over several pages.
+        "date ASC"
       )
       cursor?.use {
         val id = it.getColumnIndexOrThrow("_id")

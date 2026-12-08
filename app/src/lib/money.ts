@@ -329,3 +329,35 @@ export function toCsv(accounts: Account[], txns: Txn[]) {
   for (const t of [...txns].sort(byTime)) rows.push([t.date, t.time || "", t.kind, t.amount, name[t.from!] || "", name[t.to!] || "", t.category || "", t.note || "", t.source || ""]);
   return rows.map((r) => r.map(esc).join(",")).join("\n");
 }
+
+/** The spending targets in force for a month: its own, else the latest earlier month's. */
+export function planFor(plans: Record<string, Record<string, number>>, month: string) {
+  if (plans[month]) return plans[month];
+  const earlier = Object.keys(plans).filter((k) => k < month && Object.keys(plans[k] || {}).length).sort().pop();
+  return earlier ? plans[earlier] : {};
+}
+
+const nextMonthKey = (m: string) => {
+  const [y, mo] = m.split("-").map(Number);
+  return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
+};
+
+/** Per category: target, what is spent and what is left this month. With rollover, money left unspent in a
+ * category moves into the same category next month (overspending does not carry). */
+export function budgetLeft(txns: Txn[], plans: Record<string, Record<string, number>>, month: string, rollover = false) {
+  const first = Object.keys(plans).sort()[0];
+  let m = rollover && first && first < month ? first : month;
+  let carry: Record<string, number> = {};
+  for (let i = 0; i < 240; i++) {
+    const spent = Object.fromEntries(periodSummary(txns, m).byCat);
+    const rows = Object.entries(planFor(plans, m)).map(([name, target]) => {
+      const carried = rollover ? carry[name] || 0 : 0;
+      const used = spent[name] || 0;
+      return { name, target, carried, spent: used, left: Math.round((target + carried - used) * 100) / 100 };
+    });
+    if (m >= month) return rows;
+    carry = Object.fromEntries(rows.map((r) => [r.name, Math.max(0, r.left)]));
+    m = nextMonthKey(m);
+  }
+  return [];
+}
