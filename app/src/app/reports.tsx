@@ -1,5 +1,6 @@
 // Reports: profit & loss, balance sheet and trial balance for a period, from the same postings as every page.
 // Share any of them as a PDF.
+import { friendlyError } from "../lib/errors";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useMemo, useState } from "react";
@@ -13,6 +14,7 @@ import { trialBalance } from "../lib/postings";
 import { balanceSheet, profitLoss, type Line } from "../lib/reports";
 import { away } from "../lib/vault";
 import { Button, Card, Chip, IconButton, Press, Segmented, T, haptic, rupees, usePrivacy } from "../ui/kit";
+import { formatMoney, hiddenMoney } from "../lib/currency";
 import { toast } from "../ui/toast";
 import { font, space, useTheme } from "../ui/theme";
 
@@ -34,7 +36,7 @@ export default function Reports() {
   const invLines = useMemo(() => holdings.filter((h) => !h.closed && (!h.start || h.start <= until)).map((h) => ({ id: `h:${h.id}`, name: h.where ? `${h.name} · ${h.where}` : h.name, amount: holdingValue(h, until) })), [holdings, until]);
   const bs = useMemo(() => balanceSheet(accounts, txns as any, until, invLines), [accounts, txns, until, invLines]);
   const tb = useMemo(() => trialBalance(accounts, txns as any, until), [accounts, txns, until]);
-  const m = (n: number) => (hide ? "₹ ••••" : rupees(n));
+  const m = (n: number) => (hide ? hiddenMoney() : rupees(n));
   const asOn = new Date(until + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
   const share = async () => {
@@ -42,7 +44,7 @@ export default function Reports() {
       const Print = await import("expo-print");
       const { uri } = await Print.printToFileAsync({ html: reportHtml(tab, p.label, asOn, pl, bs, tb) });
       await away(() => Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: "Kozu report", UTI: "com.adobe.pdf" }));
-    } catch (e: any) { toast(e?.message || "Could not make the PDF", { error: true }); }
+    } catch (e: any) { toast(friendlyError(e, "Could not make the PDF"), { error: true }); }
   };
 
   return (
@@ -160,7 +162,7 @@ function Pair({ a, b }: { a: string; b: string }) {
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const inr = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const inr = (n: number) => formatMoney(n);
 
 /** The current report as a printable page. */
 function reportHtml(tab: Tab, period: string, asOn: string, pl: ReturnType<typeof profitLoss>, bs: ReturnType<typeof balanceSheet>, tb: ReturnType<typeof trialBalance>) {

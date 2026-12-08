@@ -8,7 +8,10 @@ import { summary } from "../../lib/invest";
 import { Account, budgetLeft, planFor, categoriesFor, catOf, flows, isParty, kindOf, monthKey, periodSummary, today, totals } from "../../lib/money";
 import { catIcon, Icon, KIND_ICON } from "../../ui/Icon";
 import { Button, Chip, Field, Amount, Card, IconButton, Press, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
+import { formatMoney } from "../../lib/currency";
 import { toast } from "../../ui/toast";
+import { MovableRows } from "../../ui/MovableRows";
+import { reorder } from "../../lib/order";
 import { Fab, Screen } from "../../ui/Screen";
 import { DatePicker } from "../../ui/DatePicker";
 import { font, radius, space, useTheme } from "../../ui/theme";
@@ -36,6 +39,10 @@ export default function Khata() {
     return live.filter((a) => !isParty(a)).map((a, i) => [a, i] as const)
       .sort(([x, i], [y, j]) => (pos.get(x.id) ?? 1e6 + i) - (pos.get(y.id) ?? 1e6 + j)).map(([a]) => a);
   }, [live, order]);
+  // Hold and move a place: the same order as the tiles on Today, places hidden there included.
+  const movePlace = (from: string, to: string) => {
+    saveSettings({ placeOrder: reorder(places.map((a) => a.id), order, from, to) }).catch(() => toast("Could not save the order. Try again.", { error: true }));
+  };
   const people = live.filter(isParty).sort((a, b) => Math.abs(bal[b.id] || 0) - Math.abs(bal[a.id] || 0));
   return (
     <Screen testID="khata" title="Khata" {...pull}>
@@ -43,6 +50,7 @@ export default function Khata() {
         <LinearGradient colors={[t.accentSoft, t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ padding: space.l }}>
         <T v="footnote" c="label2">Mine, after dues and others' money</T>
         <Amount testID="mine" value={tot.mine + inv.current} v="hero" />
+        {tot.missing.length ? <T testID="no-rate" v="footnote" c="label3">Not counted (no rate): {tot.missing.map((a) => a.name).join(", ")}</T> : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: space.l, rowGap: 14 }}>
           <Mini label="In hand" value={tot.inHand} onPress={() => setTab("places")} />
           <Mini label="Savings & gold" value={tot.other + inv.current} onPress={() => router.push("/invest")} />
@@ -70,13 +78,14 @@ export default function Khata() {
       ) : null}
       {tab === "places" ? (
         <Card pad={false} style={{ marginTop: space.m }}>
-          {places.map((a, i) => (
-            <Row key={a.id} testID={`page-${a.name}`} icon={KIND_ICON[a.kind]} tint={a.color || kindOf(a.kind).tint} title={a.name} sub={[sameWord(kindOf(a.kind).label, a.name) ? "" : kindOf(a.kind).label, a.holder ? `with ${a.holder}` : ""].filter(Boolean).join(" · ") || undefined}
-              right={<Amount value={bal[a.id] || 0} c={(bal[a.id] || 0) < 0 ? "red" : "label"} style={{ fontFamily: font.semibold }} />} last={i === places.length - 1} chevron
+          <MovableRows items={places} onMove={movePlace} render={(a, i) => (
+            <Row key={a.id} testID={`page-${a.name}`} icon={KIND_ICON[a.kind]} tint={a.color || kindOf(a.kind).tint} title={a.name} sub={[sameWord(kindOf(a.kind).label, a.name) ? "" : kindOf(a.kind).label, a.holder ? `with ${a.holder}` : "", a.hideOnToday ? "Hidden on Today" : ""].filter(Boolean).join(" · ") || undefined}
+              right={<Amount currency={a.currency} value={bal[a.id] || 0} c={(bal[a.id] || 0) < 0 ? "red" : "label"} style={{ fontFamily: font.semibold }} />} last={i === places.length - 1} chevron
               onPress={() => router.push({ pathname: "/page/[id]", params: { id: a.id } })} />
-          ))}
+          )} />
         </Card>
       ) : null}
+      {tab === "places" && places.length > 1 ? <T v="footnote" c="label3" style={{ marginTop: space.s, marginHorizontal: 4 }}>Hold a place to move it.</T> : null}
       {tab === "people" ? (
         people.length ? (
           <Card pad={false} style={{ marginTop: space.m }}>
@@ -111,7 +120,7 @@ function TrialBalance({ pages, bal }: { pages: Account[]; bal: Record<string, nu
   const cr = rows.reduce((s, a) => s + Math.max(0, -bal[a.id]), 0);
   const { width } = useWindowDimensions();
   const cw = width < 380 ? 76 : 92;
-  const n = (v: number) => (hide ? "••" : v ? rupees(v).replace("₹", "") : "");
+  const n = (v: number) => (hide ? "••" : v ? formatMoney(v, undefined, { bare: true }) : "");
   const cell = { fontSize: width < 380 ? 13 : 14, fontVariant: ["tabular-nums" as const] };
   return (
     <View style={{ marginTop: space.m }}>
@@ -158,7 +167,7 @@ function PersonRow({ a, v, last }: { a: Account; v: number; last: boolean }) {
   const sub = v > 0 ? "owes you" : v < 0 ? (a.kind === "business" ? "you hold" : "you owe") : "settled";
   return (
     <Row testID={`person-${a.name}`} icon={KIND_ICON[a.kind]} tint={a.color || k.tint} title={a.name} sub={sub}
-      right={<Amount value={Math.abs(v)} c={v > 0 ? "green" : v < 0 ? "red" : "label2"} style={{ fontFamily: font.semibold }} />} last={last} chevron
+      right={<Amount currency={a.currency} value={Math.abs(v)} c={v > 0 ? "green" : v < 0 ? "red" : "label2"} style={{ fontFamily: font.semibold }} />} last={last} chevron
       onPress={() => router.push({ pathname: "/page/[id]", params: { id: a.id } })} />
   );
 }

@@ -21,6 +21,7 @@ import { useTabs } from "../lib/tabs";
 import { Icon, type IconName } from "../ui/Icon";
 import { Press, T, haptic, usePrivacy } from "../ui/kit";
 import { InTabs } from "../ui/Screen";
+import { Boundary, ErrorScreen } from "../ui/ErrorScreen";
 import { font, useTheme } from "../ui/theme";
 
 type R = { key: string; title: string; icon: IconName; color: string };
@@ -35,6 +36,8 @@ const ROUTES: R[] = [
 const SCENES: Record<string, React.ComponentType> = { today: memo(Today), khata: memo(Khata), wallet: memo(Wallet), notes: memo(Notes) };
 
 export const TAB_BAR_H = 64;
+/** A broken home page shows "Try again" instead of closing the app. */
+export { ErrorScreen as ErrorBoundary };
 
 export default function Home() {
   const t = useTheme();
@@ -69,7 +72,7 @@ export default function Home() {
         onIndexChange={go}
         renderScene={({ route }) => {
           const S = SCENES[route.key];
-          return <S />;
+          return <Boundary><S /></Boundary>;
         }}
         renderTabBar={(p) => <Chrome {...p} index={index} onPick={go} />}
         tabBarPosition="bottom"

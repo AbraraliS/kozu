@@ -1,4 +1,5 @@
 // Add to wallet: one big "Scan" that works out what the card is and fills it in, or pick a type.
+import { friendlyError } from "../lib/errors";
 import { SheetScroll } from "../ui/SheetScroll";
 import { fromChipLabel } from "../lib/scan";
 import { router } from "expo-router";
@@ -78,7 +79,7 @@ export default function CardNew() {
       useCardDraft.getState().set({ cardType: "payment", fields, photos: [], found: Object.keys(fields) });
       router.replace("/card-edit");
     } catch (e: any) {
-      if (e?.code !== "cancelled" && !/stopped|new read/i.test(e?.message || "")) toast(e?.message || "Could not read the card", { error: true });
+      if (e?.code !== "cancelled" && !/stopped|new read/i.test(e?.message || "")) toast(friendlyError(e, "Could not read the card"), { error: true });
     } finally {
       setTapping(false);
     }

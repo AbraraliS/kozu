@@ -6,8 +6,9 @@ General Public License as published by the Free Software Foundation, version 3 (
 NO WARRANTY. Anyone who distributes a modified version, or runs one for other people over a network (such as
 the sync server), must publish its complete source under the same licence.
 
-Versions up to and including 1.20.0 were also released under the Apache License, Version 2.0; copies
-received under those terms keep them. Later versions are AGPL-3.0 only.
+Every version of Kozu, past, present and future, is offered under AGPL-3.0 only, and the author offers no
+version under any other licence. (Rights that a licence already granted for a copy someone received cannot be
+withdrawn, and are not affected.)
 
 Additional terms under section 7 of the AGPL: "Kozu", the Kozu logo and the Kozu app icon are names and
 marks of AbrarAli S., and no rights to use them are granted (section 7(e)). A modified version must use a

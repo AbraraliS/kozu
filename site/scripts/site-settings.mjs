@@ -1,4 +1,4 @@
-export const pages = ['', 'guide', 'privacy', 'download', 'playground']
+export const pages = ['', 'guide', 'privacy', 'download', 'playground', 'credits']
 
 const configured = process.env.KOZU_SITE_URL
 export const siteUrl = configured ? new URL(configured) : null

@@ -8,6 +8,7 @@ import { toast } from "./toast";
 import { Account, Txn, catOf, kindOf, today, whoseMoney } from "../lib/money";
 import { catIcon, Icon, KIND_ICON } from "./Icon";
 import { Amount, Press, T, haptic, usePrivacy, rupees } from "./kit";
+import { formatMoney, txnCurrency } from "../lib/currency";
 import { radius, space, useTheme } from "./theme";
 import { openMenu } from "./menu";
 
@@ -86,7 +87,7 @@ function EntryRowBody({ t, accounts, last, onPress, showDate, testID }: { t: Txn
   const color = t.kind === "income" ? "green" : t.kind === "expense" ? "label" : "label2";
   return (
     <Press testID={testID} onPress={onPress ?? (() => router.push({ pathname: "/entry", params: { id: t.id } }))} scaleTo={0.99}
-      onLongPress={() => openMenu({ title: look.title, sub: rupees(t.amount), items: [
+      onLongPress={() => openMenu({ title: look.title, sub: formatMoney(t.amount, txnCurrency(t, accounts)), items: [
         { label: "Edit", icon: "edit", onPress: () => router.push({ pathname: "/entry", params: { id: t.id } }) },
         { label: "Book again today", icon: "repeat", onPress: async () => { const { id, createdAt, ...rest } = t as any; await useVault.getState().put("txn", { ...rest, date: today(), time: undefined } as any); toast("Added for today"); } },
         { label: "Ask AI about this", icon: "ask", onPress: () => router.push({ pathname: "/ask", params: { q: `Tell me about my ${look.title} spending: how often and how much.` } }) },
@@ -101,7 +102,7 @@ function EntryRowBody({ t, accounts, last, onPress, showDate, testID }: { t: Txn
             <T v="callout" lines={1}>{look.title}</T>
             <T v="footnote" c="label2" lines={1}>{showDate ? `${t.date.slice(8)}/${t.date.slice(5, 7)} · ` : t.time ? `${t.time} · ` : ""}{look.sub}</T>
           </View>
-          <Amount value={t.kind === "expense" ? -t.amount : t.amount} sign={t.kind !== "transfer"} c={color} style={{ fontFamily: "Inter_600SemiBold" }} />
+          <Amount currency={txnCurrency(t, accounts)} value={t.kind === "expense" ? -t.amount : t.amount} sign={t.kind !== "transfer"} c={color} style={{ fontFamily: "Inter_600SemiBold" }} />
         </View>
       </View>
     </Press>

@@ -9,6 +9,7 @@ import { useAccounts } from "../lib/hooks";
 import { useVault } from "../lib/vault";
 import { Icon } from "../ui/Icon";
 import { Empty, IconButton, Press, T, rupees, usePrivacy } from "../ui/kit";
+import { hiddenMoney } from "../lib/currency";
 import { txnLook } from "../ui/money";
 import { space, useTheme } from "../ui/theme";
 
@@ -21,7 +22,7 @@ export default function Audit() {
   const hide = usePrivacy((s) => s.hide);
   const log = useMemo(() => auditLog(Object.values(txnMap), Object.values(binMap), (x) => txnLook(x, accounts).title).slice(0, 300), [txnMap, binMap, accounts]);
   const when = (at: number) => (at ? new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Earlier");
-  const m = (n: number) => (hide ? "₹ ••" : rupees(n));
+  const m = (n: number) => (hide ? hiddenMoney(undefined, "••") : rupees(n));
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>

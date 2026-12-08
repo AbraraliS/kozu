@@ -2,6 +2,7 @@
 // a payment screenshot, a bill, a UPI QR or a plain page) and goes to the right place. Pick many payment
 // screenshots at once to book them together. Everything is read on the phone; AI only helps when the
 // offline readers find no amount.
+import { friendlyError } from "../lib/errors";
 import { away } from "../lib/vault";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import { router, useLocalSearchParams } from "expo-router";
@@ -132,7 +133,7 @@ export default function Capture() {
 
   const run = async (label: string, job: () => Promise<void>) => {
     setBusy(label);
-    try { await job(); } catch (e: any) { setBusy(null); toast(e.message || "Something went wrong", { error: true }); }
+    try { await job(); } catch (e: any) { setBusy(null); toast(friendlyError(e, "Something went wrong"), { error: true }); }
   };
 
   const toReview = (proposals: Proposal[], photo?: string) => {

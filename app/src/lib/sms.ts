@@ -16,7 +16,8 @@ export type BankSms = {
   category?: string;
 };
 
-const SKIP = /\b(otp|one[ -]time[ -](?:password|passcode|code)|verification[ -]code|security[ -]code|do not share|never share (?:this|your) (?:code|otp)|offer|win|cashback upto|pre-?approved|apply now|eligible|loan of|congratulations|declined|failed|unsuccessful|reversed? (?:will|shall)|will be debited|due (?:on|by)|reminder|minimum amount due|statement)\b/i;
+// Codes first (kept in step with OTP in modules/kosh-sms SmsAlertReceiver.kt), then offers and failed payments.
+const SKIP = /\b(otp|one[ -]time[ -](?:password|passcode|code|pin)|verification[ -]code|security[ -]code|login[ -]code|auth(?:entication)?[ -]code|passcode|is your (?:[a-z]+ ){0,3}(?:code|pin)|do not share|never share (?:this|your) (?:code|otp)|offer|win|cashback upto|pre-?approved|apply now|eligible|loan of|congratulations|declined|failed|unsuccessful|reversed? (?:will|shall)|will be debited|due (?:on|by)|reminder|minimum amount due|statement)\b/i;
 const OUT = /\b(debited|spent|paid|withdrawn|sent|purchase|txn of|transaction of|transferred to|deducted|dr\b)/i;
 const IN = /\b(credited|received|deposited|refund(?:ed)?|cr\b|added to)/i;
 

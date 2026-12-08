@@ -2,6 +2,7 @@
 // (weak, reused, old), import from Google Password Manager / Chrome / Bitwarden and export. All on this phone,
 // inside the encrypted vault; sync sends only ciphertext.
 import { away } from "../lib/vault";
+import { friendlyError } from "../lib/errors";
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
@@ -11,6 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AppState, FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { verifyUser } from "../lib/biometric";
+import { clearClipboardLater } from "../lib/clip";
 import { checkup, groupLabel, groupOf, loginsFromCsv, sameLogin, searchLogins } from "../lib/bin";
 import { isSecretType, typeOf } from "../lib/cards";
 import { autofillOn, autofillSupported, openAutofillSettings } from "../../modules/kosh-autofill";
@@ -73,7 +75,7 @@ export default function Passwords() {
     await Clipboard.setStringAsync(v, { android: { isSensitive: true } });
     haptic.light();
     toast("Password copied. Clears from Kozu in 45 s");
-    setTimeout(async () => { if ((await Clipboard.getStringAsync()) === v) await Clipboard.setStringAsync(""); }, 45000);
+    clearClipboardLater(v);
     useVault.getState().put("card", { ...c, usedAt: Date.now() });
   };
 
@@ -89,7 +91,7 @@ export default function Passwords() {
       haptic.success();
       toast(`Imported ${fresh.length}${found.length - fresh.length ? `, ${found.length - fresh.length} already saved` : ""}. Now delete the CSV file: it is not encrypted.`);
     } catch (e: any) {
-      toast(e?.message || "Could not read the file", { error: true });
+      toast(friendlyError(e, "Could not read the file"), { error: true });
     } finally {
       try { file.delete(); } catch {}
     }

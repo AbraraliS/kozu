@@ -4,6 +4,9 @@ Kozu reads most things on the phone without AI. It asks your own [Ollama](https:
 server only for unclear diary lines, photos of bills, note tidying and questions. Nothing goes to a
 paid service.
 
+In a hurry? [deploy/ai](../deploy/ai/README.md) has a Docker Compose setup and a one-command Linux
+script that do the steps below for you.
+
 ## The machine
 
 An Oracle Cloud Always Free Ampere VM (ARM). Kozu's reference server has 2 cores and 12 GB RAM.

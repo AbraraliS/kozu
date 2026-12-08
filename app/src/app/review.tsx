@@ -12,6 +12,7 @@ import { applyProposals, accountName, useBalances, useDiary } from "../lib/hooks
 import { TxnKind, today } from "../lib/money";
 import type { Proposal } from "../lib/parse";
 import { parseAmount } from "../lib/parse";
+import { currencyOf, formatMoney, pageCurrency, txnCurrency } from "../lib/currency";
 import { savePhoto, useVault } from "../lib/vault";
 import { AccountPicker } from "../features/AccountPicker";
 import { Icon } from "../ui/Icon";
@@ -122,12 +123,13 @@ function ActionCard({ p, accounts, open, onToggle, onChange, onRemove, testID }:
   const name = accountName(accounts, p.to) || "Pick a place";
   const now = p.to && !p.to.startsWith("new:") ? bal[p.to] || 0 : 0;
   const isNew = !!p.to?.startsWith("new:");
+  const cur = p.action === "balance" ? pageCurrency(accounts.find((a) => a.id === p.to)) : txnCurrency(p, accounts);
   const look = p.action === "balance"
-    ? { icon: "bank" as const, tint: t.blue, title: `${name}${isNew ? " (new page)" : ""}`, sub: isNew ? "Starts with this balance" : `Now ₹${now.toLocaleString("en-IN")} · ${p.amount - now >= 0 ? "+" : "−"}₹${Math.abs(p.amount - now).toLocaleString("en-IN")}` }
+    ? { icon: "bank" as const, tint: t.blue, title: `${name}${isNew ? " (new page)" : ""}`, sub: isNew ? "Starts with this balance" : `Now ${formatMoney(now, cur)} · ${formatMoney(p.amount - now, cur, { sign: true })}` }
     : p.action === "repeat"
       ? { icon: "sync" as const, tint: t.purple, title: p.note || `${accountName(accounts, p.from)} → ${accountName(accounts, p.to)}`, sub: `${p.every === "week" ? "Every week" : `Every month on the ${p.repeatDay}`} · from ${p.date.slice(8)}/${p.date.slice(5, 7)}` }
     : p.action === "fix"
-      ? { icon: "edit" as const, tint: t.orange, title: p.note || "Entry", sub: `Was ₹${(p.was || 0).toLocaleString("en-IN")} · ${p.date.slice(8)}/${p.date.slice(5, 7)}` }
+      ? { icon: "edit" as const, tint: t.orange, title: p.note || "Entry", sub: `Was ${formatMoney(p.was || 0, cur)} · ${p.date.slice(8)}/${p.date.slice(5, 7)}` }
       : { icon: "trash" as const, tint: t.red, title: p.note || "Entry", sub: `Remove · ${p.date.slice(8)}/${p.date.slice(5, 7)}` };
   return (
     <Card pad={false} style={{ borderWidth: p.confidence === "low" ? 1.5 : 0, borderColor: t.orange }}>
@@ -141,7 +143,7 @@ function ActionCard({ p, accounts, open, onToggle, onChange, onRemove, testID }:
         </View>
         <View style={{ alignItems: "flex-end" }}>
           <T v="caption" c="label2">{p.action === "balance" ? "Balance" : p.action === "fix" ? "Now" : p.action === "repeat" ? "Repeats" : ""}</T>
-          <Amount value={p.amount} c={p.action === "delete" ? "label3" : "label"} style={{ fontFamily: font.semibold, textDecorationLine: p.action === "delete" ? "line-through" : "none" }} />
+          <Amount currency={cur} value={p.amount} c={p.action === "delete" ? "label3" : "label"} style={{ fontFamily: font.semibold, textDecorationLine: p.action === "delete" ? "line-through" : "none" }} />
         </View>
         <Icon name={open ? "down" : "right"} size={16} color={t.label3} />
       </Pressable>
@@ -149,7 +151,7 @@ function ActionCard({ p, accounts, open, onToggle, onChange, onRemove, testID }:
         <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
           {p.action !== "delete" ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <T v="title" c="label2">₹</T>
+              <T v="title" c="label2">{currencyOf(cur).symbol}</T>
               <TextInput testID="amount" keyboardType="numbers-and-punctuation" defaultValue={String(p.amount)}
                 onChangeText={(s) => { const neg = /^\s*-/.test(s); const v = parseAmount(s)?.value || 0; onChange({ amount: neg ? -v : v }); }}
                 style={{ flex: 1, fontFamily: font.bold, fontSize: 32, color: t.label, padding: 0, fontVariant: ["tabular-nums"] }} />
@@ -182,14 +184,14 @@ function MoveCard({ p, accounts, open, onToggle, onChange, onRemove, testID }: C
           <T v="callout" lines={1}>{look.title}</T>
           <T v="footnote" c={missing ? "orange" : "label2"} lines={1}>{missing ? "Pick where it came from or went" : `${p.date !== today() ? `${Number(p.date.slice(8))}/${Number(p.date.slice(5, 7))} · ` : ""}${look.sub}`}</T>
         </View>
-        <Amount value={p.kind === "expense" ? -p.amount : p.amount} sign={p.kind !== "transfer"} c={p.kind === "income" ? "green" : "label"} style={{ fontFamily: font.semibold }} />
+        <Amount currency={txnCurrency(p, accounts)} value={p.kind === "expense" ? -p.amount : p.amount} sign={p.kind !== "transfer"} c={p.kind === "income" ? "green" : "label"} style={{ fontFamily: font.semibold }} />
         <Icon name={open ? "down" : "right"} size={16} color={t.label3} />
       </Pressable>
       {open ? (
         <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
           <Segmented<TxnKind> value={p.kind} options={[["expense", "Spent"], ["income", "Got"], ["transfer", "Moved"]]} onChange={(k) => onChange({ kind: k, category: k === "transfer" ? undefined : (k === "income" ? "Other" : p.category || "Other") })} />
           <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14, gap: 4 }}>
-            <T v="title" c="label2">₹</T>
+            <T v="title" c="label2">{currencyOf(txnCurrency(p, accounts)).symbol}</T>
             <TextInput
               testID="amount"
               keyboardType="decimal-pad"

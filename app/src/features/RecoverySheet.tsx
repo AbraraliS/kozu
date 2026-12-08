@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { biometricAvailable, enableBiometric } from "../lib/biometric";
+import { clearClipboardLater } from "../lib/clip";
 import { useVault } from "../lib/vault";
 import { Icon } from "../ui/Icon";
 import { Button, Card, T, haptic } from "../ui/kit";
@@ -37,7 +38,7 @@ export default function RecoverySheet({ code }: { code: string }) {
           </T>
         </Card>
         <Button title="Copy" kind="secondary" icon="copy" small style={{ alignSelf: "center", marginTop: 14 }}
-          onPress={async () => { await Clipboard.setStringAsync(code, { android: { isSensitive: true } }); toast("Copied. Paste it somewhere safe, then clear your clipboard."); }} />
+          onPress={async () => { await Clipboard.setStringAsync(code, { android: { isSensitive: true } }); clearClipboardLater(code, 120_000); toast("Copied. Paste it somewhere safe. Clears in 2 min."); }} />
         <View style={{ flex: 1, minHeight: 32 }} />
         <Pressable testID="saved-check" onPress={() => { haptic.tap(); setSaved(!saved); }} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 }}>
           <Icon name={saved ? "checkCircle" : "circle"} size={26} color={saved ? t.accent : t.label3} />

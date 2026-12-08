@@ -9,11 +9,13 @@ import { CAT_ICON_CHOICES, catIcon, Icon, type IconName } from "../ui/Icon";
 import { Button, Chip, Press, T, haptic } from "../ui/kit";
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
+import { visibleCats } from "../lib/catlist";
 import { font, radius, space, useTheme } from "../ui/theme";
 
 export function CategoryPicker({ kind, value, onChange }: { kind: TxnKind; value?: string; onChange: (name: string) => void }) {
-  const cats = useCategories(kind);
-  const custom = useSettings().categories || [];
+  const settings = useSettings();
+  const cats = visibleCats(useCategories(kind), settings.hiddenCats, kind, value);
+  const custom = settings.categories || [];
   const [editing, setEditing] = useState<CustomCat>();
   const [making, setMaking] = useState(false);
   // A category not in the list (an old entry, or one AI just named) still shows, marked new.
@@ -23,7 +25,7 @@ export function CategoryPicker({ kind, value, onChange }: { kind: TxnKind; value
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {cats.map(([name]) => (
           <Chip key={name} testID={`cat-${name}`} label={name} icon={catIcon(kind, name)} active={value === name} onPress={() => onChange(name)}
-            {...(isCustomCat(kind, name) ? { onLongPress: () => openMenu({ title: name, sub: "Your category. Entries keep it.", items: [{ label: "Edit category", icon: "edit", onPress: () => { setEditing(custom.find((c) => c.kind === kind && c.name === name)); setMaking(true); } }, { label: "Remove category", icon: "trash", danger: true, onPress: () => removeCategory(kind, name) }] }) } : {})} />
+            {...(isCustomCat(kind, name) ? { onLongPress: () => openMenu({ title: name, sub: "Your category. Entries keep it.", items: [{ label: "Edit category", icon: "edit", onPress: () => { setEditing(custom.find((c) => c.kind === kind && c.name === name)); setMaking(true); } }, { label: "Remove category", icon: "trash", danger: true, onPress: () => { removeCategory(kind, name).catch(() => toast("Could not remove the category. Try again.", { error: true })); } }] }) } : {})} />
         ))}
         {extra ? <Chip label={`${extra} (new)`} icon="tag" active onPress={() => {}} /> : null}
         <Chip testID="cat-new" label="New" icon="add" active={false} onPress={() => { haptic.tap(); setMaking(true); }} />
@@ -33,7 +35,7 @@ export function CategoryPicker({ kind, value, onChange }: { kind: TxnKind; value
   );
 }
 
-function NewCategory({ editing, kind, onClose, onMade }: { editing?: CustomCat; kind: TxnKind; onClose: () => void; onMade: (name: string) => void }) {
+export function NewCategory({ editing, kind, onClose, onMade }: { editing?: CustomCat; kind: TxnKind; onClose: () => void; onMade: (name: string) => void }) {
   const t = useTheme();
   const custom = useSettings().categories || [];
   const [name, setName] = useState(editing?.name || "");
@@ -55,7 +57,10 @@ function NewCategory({ editing, kind, onClose, onMade }: { editing?: CustomCat; 
       }
       return;
     }
-    if (!known) await addCategories([{ name: clean, kind: kind === "income" ? "income" : "expense", icon, words: words.split(/[,\n]/).map((w) => w.trim()).filter(Boolean) }]);
+    if (!known) {
+      try { await addCategories([{ name: clean, kind: kind === "income" ? "income" : "expense", icon, words: words.split(/[,\n]/).map((w) => w.trim()).filter(Boolean) }]); }
+      catch { return toast("Could not add the category. Try again.", { error: true }); }
+    }
     haptic.success();
     if (known) toast(`${known} is already there`);
     onMade(known || clean);

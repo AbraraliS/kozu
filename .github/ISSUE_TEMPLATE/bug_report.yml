@@ -1,0 +1,73 @@
+name: Bug report
+description: Something in Kozu does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems: do not file them here, see SECURITY.md.
+        Never paste real passwords, card numbers, ID numbers, bank SMS or amounts from your own records. Use made-up ones.
+  - type: input
+    id: version
+    attributes:
+      label: Kozu version
+      description: Settings › Updates shows it.
+      placeholder: "1.21.0"
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: "Pixel 8, Android 16"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Part of the app
+      options:
+        - Diary and khata pages
+        - Reports
+        - SMS inbox
+        - Wallet (cards, IDs, scanning, NFC)
+        - Passwords and autofill
+        - Notes
+        - Kozu AI
+        - Sync server
+        - Lock, backup, recovery
+        - Updates and install
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Type "petrol 500 cash" ...
+        3. Tap ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Screenshots help, but hide any personal data first.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I am on the latest release.
+        - label: This report has no real personal data in it.
+          required: true

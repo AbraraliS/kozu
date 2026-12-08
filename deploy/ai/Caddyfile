@@ -1,0 +1,31 @@
+# Token-checking door to Ollama for Kozu AI.
+# Lets a request through only with "Authorization: Bearer <KOZU_AI_TOKEN>"; everything else gets 401.
+# TLS is left to the tunnel (or another proxy) in front, so this listens on plain HTTP.
+{
+	auto_https off
+	admin off
+}
+
+:8090 {
+	request_body {
+		max_size 20MB
+	}
+
+	@authorized header Authorization "Bearer {$KOZU_AI_TOKEN}"
+
+	handle @authorized {
+		reverse_proxy ollama:11434 {
+			# Ollama only answers requests addressed to itself.
+			header_up Host localhost:11434
+			# Stream each answer line to the phone as soon as it is written.
+			flush_interval -1
+			transport http {
+				read_timeout 900s
+			}
+		}
+	}
+
+	handle {
+		respond "Unauthorized" 401
+	}
+}

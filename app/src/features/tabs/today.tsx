@@ -13,7 +13,7 @@ import { insights, spentByDay, weekPageDays, weekPageOf } from "../../lib/insigh
 import { DatePicker } from "../../ui/DatePicker";
 import { Logo } from "../../ui/Logo";
 import { aiConfig, saveProposals, saveSettings, useBalances, useDiary, usePending, useRecurring, useSettings } from "../../lib/hooks";
-import { describe, dueRecurring } from "../../lib/recurring";
+import { describe, dueRecurring, upcomingRecurring, upcomingTotals } from "../../lib/recurring";
 import { flushWriting, loadWriting, noteWriting, saveWriting, useVault } from "../../lib/vault";
 import { Button } from "../../ui/kit";
 import { type Account, addDays, dayPage, flowOf, isLiquid, today, totals } from "../../lib/money";
@@ -23,9 +23,11 @@ import { useDraft } from "../../lib/draft";
 import { checkSms } from "../../lib/capture";
 import { Icon } from "../../ui/Icon";
 import { Amount, Card, IconButton, Press, Section, T, haptic, usePrivacy, Empty, rupees } from "../../ui/kit";
+import { formatMoney, hiddenMoney, txnCurrency } from "../../lib/currency";
 import { EntryRow, PlaceTile, WhoseBar } from "../../ui/money";
 import { Fab, Screen } from "../../ui/Screen";
 import { toast } from "../../ui/toast";
+import { moveId } from "../../lib/order";
 import { font, radius, space, useTheme } from "../../ui/theme";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -160,9 +162,9 @@ export default function TodayScreen() {
             {page.changed.map((c, i) => (
               <View key={c.account.id} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, paddingVertical: 12, borderBottomWidth: i === page.changed.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
                 <T v="callout" style={{ flex: 1 }} lines={1}>{c.account.name}</T>
-                <Amount value={c.open} v="footnote" c="label2" />
+                <Amount currency={c.account.currency} value={c.open} v="footnote" c="label2" />
                 <Icon name="right" size={14} color={t.label3} style={{ marginHorizontal: 6 }} />
-                <Amount value={c.close} v="callout" style={{ fontFamily: font.semibold, minWidth: 90, textAlign: "right" }} />
+                <Amount currency={c.account.currency} value={c.close} v="callout" style={{ fontFamily: font.semibold, minWidth: 90, textAlign: "right" }} />
               </View>
             ))}
           </Card>
@@ -220,7 +222,7 @@ function Composer({ day }: { day: string }) {
     if (!s) return;
     setBusy(true);
     try {
-      const r = await readWords(s, accounts, day, settings, (e) => toast(`Kozu AI not reached: ${e.message}. Using the quick reader.`, { error: true }), hasAi ? useAi : false);
+      const r = await readWords(s, accounts, day, settings, (e) => toast("Kozu AI not reached. Using the quick reader.", { error: true }), hasAi ? useAi : false);
       useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, proposals: r.entries, words: r.words, text: s, source: "diary", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
       setText("");
       setAiPick(null);
@@ -273,7 +275,7 @@ function Composer({ day }: { day: string }) {
             const where = e.kind === "expense" ? nameOf(e.from) : e.kind === "income" ? nameOf(e.to) : `${nameOf(e.from) || "?"} → ${nameOf(e.to) || "?"}`;
             return (
               <View key={i} testID={`live-${i}`} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: t.fill }}>
-                <T v="footnote" c={inn ? "green" : "label"} style={{ fontFamily: font.semibold }}>{inn ? "+" : e.kind === "expense" ? "−" : ""}₹{Math.round(e.amount).toLocaleString("en-IN")}</T>
+                <T v="footnote" c={inn ? "green" : "label"} style={{ fontFamily: font.semibold }}>{inn ? "+" : e.kind === "expense" ? "−" : ""}{formatMoney(Math.round(e.amount), txnCurrency(e, accounts))}</T>
                 <T v="footnote" c="label2" lines={1}>{[e.category && e.kind !== "transfer" ? e.category : "", where].filter(Boolean).join(" · ")}</T>
               </View>
             );
@@ -290,7 +292,15 @@ function DueList({ accounts }: { accounts: any[] }) {
   const t = useTheme();
   const list = useRecurring();
   const due = useMemo(() => dueRecurring(list, today()), [list]);
-  if (!due.length) return null;
+  const soon = useMemo(() => upcomingRecurring(list, today(), 7), [list]);
+  const hide = usePrivacy((s) => s.hide);
+  if (!due.length && !soon.length) return null;
+  const going = upcomingTotals(soon).out;
+  const toggleAuto = async (r: any) => {
+    haptic.tap();
+    await useVault.getState().put("recurring", { ...r, auto: !r.auto } as any);
+    toast(r.auto ? "Kozu will ask first" : "Added by itself on the day");
+  };
   const book = async (i: number, skip: boolean) => {
     const { r, date } = due[i];
     if (!skip) await saveProposals([{ kind: r.kind, amount: r.amount, from: r.from, to: r.to, category: r.category, note: r.note, date, confidence: "high", text: "" }], "manual");
@@ -299,7 +309,8 @@ function DueList({ accounts }: { accounts: any[] }) {
     toast(skip ? "Skipped" : "Added");
   };
   return (
-    <Section title="Due">
+    <>
+    {due.length ? <Section title="Due">
       <Card pad={false}>
         {due.slice(0, 5).map(({ r, date }, i) => (
           <View key={r.id + date} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: space.l, paddingRight: 10, paddingVertical: 12, borderBottomWidth: i === Math.min(due.length, 5) - 1 ? 0 : 0.5, borderColor: t.sep }}>
@@ -314,7 +325,23 @@ function DueList({ accounts }: { accounts: any[] }) {
           </View>
         ))}
       </Card>
-    </Section>
+    </Section> : null}
+    {soon.length ? <Section title={going ? `Coming up · ${hide ? hiddenMoney() : rupees(going)} out` : "Coming up"}>
+      <Card pad={false}>
+        {soon.slice(0, 4).map(({ r, date }, i) => (
+          <View key={r.id + date} testID={`soon-${i}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: space.l, paddingRight: 6, minHeight: 52, borderBottomWidth: i === Math.min(soon.length, 4) - 1 ? 0 : 0.5, borderColor: t.sep }}>
+            <Icon name="calendar" size={20} color={t.label2} />
+            <View style={{ flex: 1 }}>
+              <T v="callout" lines={1}>{r.note || r.category || "Repeat"}</T>
+              <T v="footnote" c="label2" lines={1}>{date === addDays(today(), 1) ? "Tomorrow" : date.slice(8) + "/" + date.slice(5, 7)}</T>
+            </View>
+            <Amount value={r.kind === "expense" ? -r.amount : r.amount} sign={r.kind !== "transfer"} c={r.kind === "income" ? "green" : "label"} />
+            <IconButton icon="bolt" label={r.auto ? "Added by itself. Tap to ask first" : "Add by itself on the day"} size={40} tint={r.auto ? t.accent : t.label3} onPress={() => toggleAuto(r)} />
+          </View>
+        ))}
+      </Card>
+    </Section> : null}
+    </>
   );
 }
 
@@ -455,11 +482,11 @@ function Places({ places: visible, closing }: { places: Account[]; closing: Reco
     const row = Math.max(0, Math.floor(index / 3) + Math.round(dy / (86 + gap)));
     const target = Math.min(places.length - 1, row * 3 + col);
     if (target === index) return;
+    // Move inside the full saved order, so places hidden here (shown in Khata) keep their spot.
     const ids = places.map((a) => a.id);
-    ids.splice(target, 0, ...ids.splice(index, 1));
-    const visibleIds = new Set(ids);
+    const full = [...order, ...ids.filter((id) => !order.includes(id))];
     try {
-      await saveSettings({ placeOrder: [...ids, ...order.filter((id) => !visibleIds.has(id))] });
+      await saveSettings({ placeOrder: moveId(full, ids[index], ids[target]) });
     } catch {
       toast("Could not save the place order.", { error: true });
     }
@@ -501,7 +528,8 @@ function MovablePlace({ account, width, value, onDrop }: { account: Account; wid
 /** What Kozu noticed (offline). One full-width line opens Kozu AI: no sideways row, which fought the tab swipe. */
 function ForYou({ txns, day, hide }: { txns: any[]; day: string; hide: boolean }) {
   const t = useTheme();
-  const list = useMemo(() => insights(txns, day, (n) => (hide ? "₹••••" : rupees(n))), [txns, day, hide]);
+  const st = useSettings();
+  const list = useMemo(() => insights(txns, day, (n) => (hide ? hiddenMoney() : rupees(n)), { plans: st.spendingPlans, rollover: st.budgetRollover }), [txns, day, hide, st.spendingPlans, st.budgetRollover]);
   const [expanded, setExpanded] = useState(true);
   const active = useTabs((state) => state.index === 0);
   useEffect(() => {
@@ -514,7 +542,7 @@ function ForYou({ txns, day, hide }: { txns: any[]; day: string; hide: boolean }
     <Animated.View entering={FadeInDown.duration(240)} style={{ marginTop: space.m, borderRadius: radius.l, backgroundColor: t.surface, paddingVertical: 14, gap: 10 }}>
       {expanded ? list.map((i, k) => (
         <View key={k} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingHorizontal: 16 }}>
-          <Icon name={i.icon === "tag" ? "tag" : i.icon === "calm" ? "checkCircle" : "chart"} size={18} color={t.accent} style={{ marginTop: 2 }} />
+          <Icon name={i.icon === "tag" ? "tag" : i.icon === "calm" ? "checkCircle" : i.icon === "warn" ? "warn" : "chart"} size={18} color={i.icon === "warn" ? t.orange : t.accent} style={{ marginTop: 2 }} />
           <T v="footnote" c="label" style={{ flex: 1, lineHeight: 20 }}>{i.text}</T>
         </View>
       )) : <Press accessibilityRole="button" onPress={() => setExpanded(true)} style={{ paddingHorizontal: 16, minHeight: 44, justifyContent: "center" }}>

@@ -1,4 +1,5 @@
 // Investments: everything you hold, where it sits, what you put in and what it is worth now.
+import { friendlyError } from "../lib/errors";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -11,6 +12,7 @@ import { today } from "../lib/money";
 import { useVault } from "../lib/vault";
 import { Icon } from "../ui/Icon";
 import { Amount, Button, Card, Empty, IconButton, Press, Segmented, T, haptic, rupees, usePrivacy } from "../ui/kit";
+import { hiddenMoney } from "../lib/currency";
 import { Logo } from "../ui/Logo";
 import { toast } from "../ui/toast";
 import { font, radius, space, useTheme } from "../ui/theme";
@@ -39,14 +41,14 @@ export default function Invest() {
       haptic.success();
       toast(failed.length ? `Updated ${changed.length}. Could not read: ${failed.slice(0, 3).join(", ")}` : `Prices updated (${changed.length})`, failed.length ? { error: true } : undefined);
     } catch (e: any) {
-      toast(e.message || "No internet", { error: true });
+      toast(friendlyError(e, "No internet"), { error: true });
     } finally {
       setBusy(false);
     }
   };
 
   const groups = by === "type" ? s.byType : s.byWhere;
-  const n = (v: number) => (hide ? "₹ ••••" : rupees(v));
+  const n = (v: number) => (hide ? hiddenMoney() : rupees(v));
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -143,7 +145,7 @@ function HoldingRow({ h, day, hide, last, sub }: { h: Holding; day: string; hide
         <T v="caption" c="label2" lines={1}>{[sub, h.units ? `${h.units} units` : "", h.rate ? `${h.rate}%` : ""].filter(Boolean).join(" · ")}</T>
       </View>
       <View style={{ alignItems: "flex-end" }}>
-        <T v="callout" style={{ fontFamily: font.semibold }}>{hide ? "₹ ••••" : rupees(cur)}</T>
+        <T v="callout" style={{ fontFamily: font.semibold }}>{hide ? hiddenMoney() : rupees(cur)}</T>
         <T v="caption" style={{ color: g >= 0 ? t.green : t.red }}>{hide ? "" : `${g >= 0 ? "+" : "−"}${rupees(Math.abs(g))}`}</T>
       </View>
     </Press>

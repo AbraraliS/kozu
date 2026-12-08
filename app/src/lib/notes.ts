@@ -1,24 +1,206 @@
-// Note logic, kept pure so it is tested: typing shortcuts, search, labels, sharing as text.
-export type BlockKind = "t" | "h" | "c" | "b" | "p" | "tb";
-/** t text · h heading · c checklist item · b bullet · p photo (text holds the photo id). */
-export type Block = { k: BlockKind; text: string; done?: boolean };
-export type NoteLike = { title: string; blocks: Block[]; labels?: string[]; archived?: boolean; pinned?: boolean; updatedAt?: number };
+// Note logic, kept pure so it is tested: typing shortcuts, block structure (indent, fold, move), Markdown in and
+// out, links between notes, find, undo history, templates, search, labels and sorting.
+//
+// NOTE RECORD FORMAT (synced; the web app reads it too). A note is
+//   { title: string, blocks: Block[], labels?: string[], color?: string, pinned?: boolean, archived?: boolean }
+// and each block is { k: kind, text: string, ...optional fields }. Old records use only the first six kinds;
+// every field added later is optional, so old notes read unchanged. Readers should show an unknown kind as text.
+//   k "t"   text line (one line per block; pasted text may hold "\n")
+//   k "h"   heading; lv?: 2 | 3 (missing = level 1)
+//   k "c"   checklist item; done?: boolean
+//   k "b"   bulleted item
+//   k "n"   numbered item (the number is worked out from neighbours, see numbering())
+//   k "q"   quote line
+//   k "cd"  code block; text holds every line; lang?: string
+//   k "hr"  divider; text is ""
+//   k "co"  callout (a highlighted box); text may hold "\n"
+//   k "tg"  toggle: a line that can fold away the blocks under it (those with a bigger ind); fold?: true = closed
+//   k "p"   photo; text is the encrypted photo's id
+//   k "tb"  table; text is a Markdown table ("| a | b |" rows)
+// Optional on any block: ind?: 1..4 nesting level (missing = 0). Children of a toggle or list item are the blocks
+// right after it with a bigger ind. Links to other notes are written inside text as [[Note title]].
 
-/** Markdown-style shortcuts typed at the start of a block: "# " heading, "- " or "* " bullet, "[] " todo, "[x] " done. */
+export type BlockKind = "t" | "h" | "c" | "b" | "n" | "q" | "cd" | "hr" | "co" | "tg" | "p" | "tb";
+export type Block = { k: BlockKind; text: string; done?: boolean; lv?: 2 | 3; ind?: number; fold?: boolean; lang?: string };
+export type NoteLike = { id?: string; title: string; blocks: Block[]; labels?: string[]; archived?: boolean; pinned?: boolean; updatedAt?: number; createdAt?: number };
+
+export const MAX_IND = 4;
+const ind = (b?: Block) => (b ? Math.max(0, Math.min(MAX_IND, b.ind || 0)) : 0);
+const INDENTABLE = new Set<BlockKind>(["t", "c", "b", "n", "q", "co", "tg"]);
+export const canIndent = (b?: Block) => !!b && INDENTABLE.has(b.k);
+/** Blocks that hold no editable text line. */
+export const isMedia = (b: Block) => b.k === "p" || b.k === "hr" || b.k === "tb";
+const isList = (b: Block) => b.k === "c" || b.k === "b" || b.k === "n" || b.k === "tg";
+
+// ---------- Typing ----------
+
+/**
+ * Markdown-style shortcuts typed at the start of a text line: "# " "## " "### " headings, "- " or "* " bullet,
+ * "1. " numbered, "[] " todo, "[x] " done, "> " quote, "! " callout, "+ " toggle, "```" code, "---" divider.
+ */
 export function shortcut(text: string): Partial<Block> | null {
-  const m = /^(#{1,3}|[-*•]|\[ ?\]|\[x\])\s(.*)$/is.exec(text);
-  if (!m) return null;
-  const tag = m[1].toLowerCase();
-  if (tag.startsWith("#")) return { k: "h", text: m[2] };
-  if (tag === "[x]") return { k: "c", text: m[2], done: true };
-  if (tag.startsWith("[")) return { k: "c", text: m[2], done: false };
-  return { k: "b", text: m[2] };
+  let m: RegExpExecArray | null;
+  if ((m = /^(#{1,3})\s(.*)$/s.exec(text))) return m[1].length > 1 ? { k: "h", lv: m[1].length as 2 | 3, text: m[2] } : { k: "h", text: m[2] };
+  if ((m = /^\[([ xX]?)\]\s(.*)$/s.exec(text))) return m[1].toLowerCase() === "x" ? { k: "c", text: m[2], done: true } : { k: "c", text: m[2], done: false };
+  if ((m = /^[-*•]\s(.*)$/s.exec(text))) return { k: "b", text: m[1] };
+  if ((m = /^1[.)]\s(.*)$/s.exec(text))) return { k: "n", text: m[1] };
+  if ((m = /^>\s(.*)$/s.exec(text))) return { k: "q", text: m[1] };
+  if ((m = /^!\s(.*)$/s.exec(text))) return { k: "co", text: m[1] };
+  if ((m = /^\+\s(.*)$/s.exec(text))) return { k: "tg", text: m[1] };
+  if (text === "```") return { k: "cd", text: "" };
+  if (/^(---|___|\*\*\*)$/.test(text)) return { k: "hr", text: "" };
+  return null;
 }
 
 /** Enter at the end of a list item continues the list; Enter on an empty item ends it. */
 export function nextKind(b: Block): BlockKind {
-  if ((b.k === "c" || b.k === "b") && b.text.trim()) return b.k;
+  if ((b.k === "c" || b.k === "b" || b.k === "n") && b.text.trim()) return b.k;
   return "t";
+}
+
+/** The block Enter starts after b. Lists continue at the same level; an open toggle starts its first child. */
+export function nextBlock(b: Block): Block {
+  const k = nextKind(b);
+  const level = b.k === "tg" && !b.fold && b.text.trim() ? ind(b) + 1 : b.k === "h" || b.k === "hr" ? 0 : ind(b);
+  const out: Block = { k, text: "" };
+  if (level) out.ind = Math.min(MAX_IND, level);
+  return out;
+}
+
+/** Enter on an empty list item, quote or callout: step out a level first, then back to plain text. */
+export function emptyEnter(b: Block): Partial<Block> | null {
+  if (b.text.trim() || b.k === "t" || b.k === "cd" || isMedia(b)) return null;
+  if (isList(b) && ind(b) > 0) return { ind: ind(b) - 1 };
+  return { k: "t", done: undefined };
+}
+
+/** What Backspace does on an empty line (or at the very start of a line). */
+export function backspace(b: Block): "outdent" | "plain" | "merge" {
+  if (ind(b) > 0 && canIndent(b)) return "outdent";
+  if (b.k !== "t" && !isMedia(b)) return "plain";
+  return "merge";
+}
+
+/** A single typed line break: where the line splits. Null when the change was anything else (paste, delete). */
+export function splitEnter(prev: string, next: string): { before: string; after: string } | null {
+  if (next.length !== prev.length + 1) return null;
+  let p = 0;
+  while (p < prev.length && prev[p] === next[p]) p++;
+  if (next[p] !== "\n" || next.slice(p + 1) !== prev.slice(p)) return null;
+  return { before: next.slice(0, p), after: next.slice(p + 1) };
+}
+
+// ---------- Structure ----------
+
+/** Index just after b's children (the following blocks with a bigger ind). */
+export function subtreeEnd(blocks: Block[], i: number) {
+  const base = ind(blocks[i]);
+  let j = i + 1;
+  while (j < blocks.length && ind(blocks[j]) > base) j++;
+  return j;
+}
+
+const withInd = (b: Block, n: number): Block => {
+  const out = { ...b };
+  if (n > 0) out.ind = Math.min(MAX_IND, n);
+  else delete out.ind;
+  return out;
+};
+
+/** Indent (+1) or outdent (-1) a block together with its children. One level deeper than the line above at most. */
+export function indent(blocks: Block[], i: number, delta: number): Block[] {
+  const b = blocks[i];
+  if (!canIndent(b)) return blocks;
+  const cur = ind(b);
+  const max = i === 0 ? 0 : Math.min(MAX_IND, ind(blocks[i - 1]) + (isMedia(blocks[i - 1]) ? 0 : 1));
+  const to = Math.max(0, Math.min(max, cur + delta));
+  if (to === cur) return blocks;
+  const end = subtreeEnd(blocks, i);
+  const shift = to - cur;
+  return blocks.map((x, j) => (j >= i && j < end ? withInd(x, ind(x) + shift) : x));
+}
+
+/** Move block `from` (with its children) so it lands before the block now at `to` (0..length). */
+export function moveBlock<T extends Block>(blocks: T[], from: number, to: number): { blocks: T[]; at: number } {
+  const end = subtreeEnd(blocks, from);
+  if (from < 0 || from >= blocks.length || (to >= from && to <= end)) return { blocks, at: from };
+  const chunk = blocks.slice(from, end);
+  const rest = [...blocks.slice(0, from), ...blocks.slice(end)];
+  const at = to > from ? to - chunk.length : to;
+  // Keep the nesting valid: at most one level under the new line above.
+  const max = at === 0 ? 0 : ind(rest[at - 1]) + 1;
+  const shift = Math.min(0, max - ind(chunk[0]));
+  const moved = shift ? chunk.map((x) => withInd(x, ind(x) + shift) as T) : chunk;
+  return { blocks: [...rest.slice(0, at), ...moved, ...rest.slice(at)], at };
+}
+
+/** Move a line one step up or down, jumping over a neighbour's children. */
+export function moveBy<T extends Block>(blocks: T[], i: number, dir: -1 | 1) {
+  if (dir < 0) {
+    if (i <= 0) return { blocks, at: i };
+    // land before the previous block at the same or a smaller level
+    let j = i - 1;
+    while (j > 0 && ind(blocks[j]) > ind(blocks[i])) j--;
+    return moveBlock(blocks, i, j);
+  }
+  const end = subtreeEnd(blocks, i);
+  if (end >= blocks.length) return { blocks, at: i };
+  return moveBlock(blocks, i, subtreeEnd(blocks, end));
+}
+
+/** Where a dragged row lands: rows are `heights` tall, the row at `from` was dragged by dy. */
+export function dropIndex(heights: number[], from: number, dy: number) {
+  let at = from;
+  let left = dy;
+  if (dy > 0) {
+    while (at + 1 < heights.length && left > heights[at + 1] / 2) { left -= heights[at + 1]; at++; }
+  } else {
+    while (at - 1 >= 0 && -left > heights[at - 1] / 2) { left += heights[at - 1]; at--; }
+  }
+  return at;
+}
+
+/** Indices that show: children of a closed toggle are hidden. */
+export function visibleIndices(blocks: Block[]) {
+  const out: number[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    out.push(i);
+    if (blocks[i].k === "tg" && blocks[i].fold) i = subtreeEnd(blocks, i) - 1;
+  }
+  return out;
+}
+
+/** The number each numbered item shows (0 for other blocks). Any other block at the same level restarts the count. */
+export function numbering(blocks: Block[]) {
+  const counts: number[] = [];
+  return blocks.map((b) => {
+    const d = ind(b);
+    if (b.k !== "n") { counts.length = Math.min(counts.length, d); return 0; }
+    counts.length = Math.min(counts.length, d + 1);
+    counts[d] = (counts[d] || 0) + 1;
+    return counts[d];
+  });
+}
+
+/** Stored form: no editor-only fields (names starting "_"), no default values. Unknown fields are kept. */
+export function cleanBlocks(blocks: Block[]): Block[] {
+  return blocks.map((b) => {
+    const out: any = {};
+    for (const [key, v] of Object.entries(b)) if (!key.startsWith("_") && v !== undefined) out[key] = v;
+    if (!out.ind) delete out.ind;
+    if (!out.fold) delete out.fold;
+    if (!out.lang) delete out.lang;
+    if (out.done === false) delete out.done;
+    if (out.lv !== 2 && out.lv !== 3) delete out.lv;
+    if (typeof out.text !== "string") out.text = out.text == null ? "" : String(out.text);
+    return out as Block;
+  });
+}
+
+/** Whatever came from storage or sync, as blocks the editor can show. */
+export function readBlocks(raw: unknown): Block[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((b) => b && typeof b === "object").map((b: any) => ({ ...b, k: typeof b.k === "string" ? b.k : "t", text: typeof b.text === "string" ? b.text : "" }));
 }
 
 export function progress(blocks: Block[]) {
@@ -26,13 +208,14 @@ export function progress(blocks: Block[]) {
   return { done: todo.filter((b) => b.done).length, total: todo.length };
 }
 
-export const words = (n: NoteLike) =>
-  [n.title, ...n.blocks.filter((b) => b.k !== "p").map((b) => b.text)].join(" ").split(/\s+/).filter(Boolean).length;
+const texts = (n: NoteLike) => n.blocks.filter((b) => b.k !== "p").map((b) => b.text);
+
+export const words = (n: NoteLike) => [n.title, ...texts(n)].join(" ").split(/\s+/).filter(Boolean).length;
 
 export function matches(n: NoteLike, q: string) {
   const s = q.trim().toLowerCase();
   if (!s) return true;
-  const hay = [n.title, ...(n.labels || []), ...n.blocks.filter((b) => b.k !== "p").map((b) => b.text)].join("\n").toLowerCase();
+  const hay = [n.title, ...(n.labels || []), ...texts(n)].join("\n").toLowerCase();
   return s.split(/\s+/).every((w) => hay.includes(w));
 }
 
@@ -42,16 +225,27 @@ export function allLabels(notes: NoteLike[]) {
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([l]) => l);
 }
 
-/** Readable plain text for sharing (photos are left out: they stay encrypted). */
+/** Readable plain text (photos are left out: they stay encrypted). */
 export function toText(n: NoteLike) {
-  const lines = n.blocks.filter((b) => b.k !== "p").map((b) =>
-    b.k === "h" ? `# ${b.text}` : b.k === "b" ? `• ${b.text}` : b.k === "c" ? `${b.done ? "☑" : "☐"} ${b.text}` : b.text);
+  const nums = numbering(n.blocks);
+  const lines = n.blocks.filter((b) => b.k !== "p").map((b) => {
+    const pad = "  ".repeat(ind(b));
+    const i = n.blocks.indexOf(b);
+    return pad + (b.k === "h" ? `# ${b.text}` : b.k === "b" ? `• ${b.text}` : b.k === "c" ? `${b.done ? "☑" : "☐"} ${b.text}`
+      : b.k === "n" ? `${nums[i]}. ${b.text}` : b.k === "q" ? `“${b.text}”` : b.k === "hr" ? "———" : b.k === "tg" ? `▸ ${b.text}` : b.text);
+  });
   return [n.title, ...lines].filter((l) => l.trim()).join("\n");
 }
 
-/** Pinned first, then newest; archived only when asked for. */
-export function sortNotes<T extends NoteLike>(notes: T[], archived = false) {
-  return notes.filter((n) => !!n.archived === archived).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || (b.updatedAt || 0) - (a.updatedAt || 0));
+export type NoteSort = "edited" | "created" | "title";
+
+/** Pinned first, then by the chosen order (newest edit by default); archived only when asked for. */
+export function sortNotes<T extends NoteLike>(notes: T[], archived = false, by: NoteSort = "edited") {
+  const cmp = (a: T, b: T) =>
+    by === "title" ? (!a.title.trim() ? 1 : 0) - (!b.title.trim() ? 1 : 0) || a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+      : by === "created" ? (b.createdAt || 0) - (a.createdAt || 0)
+      : (b.updatedAt || 0) - (a.updatedAt || 0);
+  return notes.filter((n) => !!n.archived === archived).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || cmp(a, b));
 }
 
 /** Two columns for a staggered grid: each note goes to the shorter column (by a rough height). */
@@ -65,4 +259,281 @@ export function masonry<T extends NoteLike>(notes: T[]) {
     h[c] += size;
   }
   return cols;
+}
+
+// ---------- Markdown ----------
+
+const isRow = (l: string) => /^\s*\|.*\|\s*$/.test(l);
+const isRule = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+const LOOKS_MD = /^(#{1,6}\s|[-*+•]\s|\d+[.)]\s|>|```|(---|\*\*\*|___)\s*$|\[[ xX]?\]\s|!\s|[▸▾☐☑]\s|\||!\[|\\)/;
+
+/** Blocks as Markdown. Photos only as a kozu-photo: reference when asked (they stay encrypted). */
+export function blocksToMarkdown(blocks: Block[], opts: { photos?: boolean } = {}) {
+  const nums = numbering(blocks);
+  const out: string[] = [];
+  blocks.forEach((b, i) => {
+    const pad = "  ".repeat(ind(b));
+    const lines = (b.text || "").split("\n");
+    switch (b.k) {
+      case "h": out.push(`${"#".repeat(b.lv || 1)} ${b.text}`); break;
+      case "b": out.push(`${pad}- ${b.text}`); break;
+      case "n": out.push(`${pad}${nums[i]}. ${b.text}`); break;
+      case "c": out.push(`${pad}- [${b.done ? "x" : " "}] ${b.text}`); break;
+      case "q": out.push(...lines.map((l) => `${pad}> ${l}`)); break;
+      case "co": out.push(`${pad}> [!NOTE] ${lines[0]}`, ...lines.slice(1).map((l) => `${pad}> ${l}`)); break;
+      case "tg": out.push(`${pad}${b.fold ? "▸" : "▾"} ${b.text}`); break;
+      case "cd": out.push(`${pad}\`\`\`${b.lang || ""}`, ...(b.text ? lines.map((l) => pad + l) : []), `${pad}\`\`\``); break;
+      case "hr": out.push(`${pad}---`); break;
+      case "tb": out.push(...lines.map((l) => pad + l)); break;
+      case "p": if (opts.photos) out.push(`![photo](kozu-photo:${b.text})`); break;
+      default: out.push(...lines.map((l) => pad + (LOOKS_MD.test(l) ? "\\" : "") + l));
+    }
+  });
+  return out.join("\n");
+}
+
+/** A whole note as Markdown, for sharing. */
+export function noteToMarkdown(n: Pick<NoteLike, "title" | "blocks">, opts: { photos?: boolean } = {}) {
+  const body = blocksToMarkdown(n.blocks, opts).replace(/^\n+|\n+$/g, "");
+  return [n.title.trim() ? `# ${n.title.trim()}` : "", body].filter(Boolean).join("\n\n");
+}
+
+/** Markdown back into blocks (the inverse of blocksToMarkdown; also reads common Markdown and old shared text). */
+export function fromMarkdown(md: string): Block[] {
+  const lines = md.replace(/\r/g, "").split("\n");
+  const out: Block[] = [];
+  const add = (b: Block, level: number) => {
+    if (level && INDENTABLE.has(b.k)) b.ind = Math.min(MAX_IND, level);
+    out.push(b);
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i].replace(/\t/g, "    ");
+    const spaces = /^ */.exec(raw)![0].length;
+    const level = Math.floor(spaces / 2);
+    const s = raw.slice(spaces);
+    let m: RegExpMatchArray | null;
+    if ((m = s.match(/^```\s*([\w+#.-]*)\s*$/))) {
+      const body: string[] = [];
+      while (i + 1 < lines.length && lines[i + 1].trim() !== "```") body.push(lines[++i].replace(/\t/g, "    "));
+      i++;
+      const b: Block = { k: "cd", text: body.map((l) => (l.slice(0, spaces).trim() ? l : l.slice(spaces))).join("\n") };
+      if (m[1]) b.lang = m[1];
+      if (level) b.ind = Math.min(MAX_IND, level);
+      out.push(b);
+      continue;
+    }
+    if (isRow(s)) {
+      const rows = [s.trim()];
+      while (i + 1 < lines.length && (isRow(lines[i + 1]) || isRule(lines[i + 1]))) rows.push(lines[++i].trim());
+      out.push({ k: "tb", text: rows.join("\n") });
+      continue;
+    }
+    if (!s.trim()) { out.push({ k: "t", text: "" }); continue; }
+    if (s.startsWith("\\")) { add({ k: "t", text: s.slice(1) }, level); continue; }
+    if ((m = s.match(/^(#{1,6})\s+(.*)$/))) { const lv = Math.min(3, m[1].length); out.push(lv > 1 ? { k: "h", lv: lv as 2 | 3, text: m[2].trim() } : { k: "h", text: m[2].trim() }); continue; }
+    if (/^(---|\*\*\*|___)\s*$/.test(s)) { out.push({ k: "hr", text: "" }); continue; }
+    if ((m = s.match(/^(?:[-*+•]\s+)?\[( |x|X)\]\s?(.*)$/))) { add(m[1] === " " ? { k: "c", text: m[2] } : { k: "c", text: m[2], done: true }, level); continue; }
+    if ((m = s.match(/^([☐☑])\s(.*)$/))) { add(m[1] === "☑" ? { k: "c", text: m[2], done: true } : { k: "c", text: m[2] }, level); continue; }
+    if ((m = s.match(/^[-*+•]\s+(.*)$/))) { add({ k: "b", text: m[1] }, level); continue; }
+    if ((m = s.match(/^\d+[.)]\s+(.*)$/))) { add({ k: "n", text: m[1] }, level); continue; }
+    if ((m = s.match(/^>\s?\[!\w+\][+-]?\s?(.*)$/))) {
+      const body = [m[1]];
+      while (i + 1 < lines.length && /^\s*>/.test(lines[i + 1]) && !/^\s*>\s?\[!/.test(lines[i + 1])) body.push(lines[++i].replace(/^\s*>\s?/, ""));
+      add({ k: "co", text: body.join("\n") }, level);
+      continue;
+    }
+    if ((m = s.match(/^>\s?(.*)$/))) { add({ k: "q", text: m[1] }, level); continue; }
+    if ((m = s.match(/^([▸▾])\s(.*)$/))) { add(m[1] === "▸" ? { k: "tg", text: m[2], fold: true } : { k: "tg", text: m[2] }, level); continue; }
+    if ((m = s.match(/^!\[[^\]]*\]\(kozu-photo:([^)\s]+)\)$/))) { out.push({ k: "p", text: m[1] }); continue; }
+    add({ k: "t", text: s }, level);
+  }
+  while (out.length && out[0].k === "t" && !out[0].text) out.shift();
+  while (out.length && out[out.length - 1].k === "t" && !out[out.length - 1].text) out.pop();
+  return out;
+}
+
+// ---------- Links between notes ----------
+
+const LINK = /\[\[([^[\]\n]+?)\]\]/g;
+const key = (s: string) => s.trim().toLowerCase();
+
+/** Titles this note links to with [[Title]], once each. */
+export function linksIn(blocks: Block[]) {
+  const seen = new Map<string, string>();
+  for (const b of blocks) {
+    if (b.k === "p" || b.k === "cd") continue;
+    for (const m of b.text.matchAll(LINK)) if (m[1].trim() && !seen.has(key(m[1]))) seen.set(key(m[1]), m[1].trim());
+  }
+  return [...seen.values()];
+}
+
+/** The note a [[title]] points to: same title (any case), not archived first, newest first. */
+export function findNote<T extends NoteLike>(notes: T[], title: string): T | undefined {
+  const k = key(title);
+  if (!k) return undefined;
+  return notes.filter((n) => key(n.title) === k).sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+}
+
+/** Notes that link to this one. */
+export function backlinks<T extends NoteLike>(notes: T[], target: Pick<NoteLike, "id" | "title">): T[] {
+  const k = key(target.title);
+  if (!k) return [];
+  return notes.filter((n) => !n.archived && (!target.id || n.id !== target.id) && linksIn(n.blocks).some((t) => key(t) === k));
+}
+
+/** While typing "[[par" at the end of a line: the part typed so far, else null. */
+export function linkQuery(text: string): string | null {
+  const m = /\[\[([^[\]\n]{0,60})$/.exec(text);
+  return m ? m[1] : null;
+}
+
+/** Finish the "[[par" at the end of a line with a note's title. */
+export function completeLink(text: string, title: string) {
+  return text.replace(/\[\[([^[\]\n]{0,60})$/, `[[${title.replace(/[[\]\n]/g, "")}]]`);
+}
+
+export type Segment = { s: string; link?: string; hit?: boolean };
+
+/** A line cut into plain text, [[links]] and (when finding) the parts that match q. */
+export function segments(text: string, q = ""): Segment[] {
+  const parts: Segment[] = [];
+  let last = 0;
+  for (const m of text.matchAll(LINK)) {
+    if (m.index! > last) parts.push({ s: text.slice(last, m.index) });
+    parts.push({ s: m[1], link: m[1].trim() });
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) parts.push({ s: text.slice(last) });
+  const needle = q.trim().toLowerCase();
+  if (!needle) return parts;
+  const out: Segment[] = [];
+  for (const p of parts) {
+    const low = p.s.toLowerCase();
+    let at = 0;
+    for (let f = low.indexOf(needle); f >= 0; f = low.indexOf(needle, f + needle.length)) {
+      if (f > at) out.push({ ...p, s: p.s.slice(at, f) });
+      out.push({ ...p, s: p.s.slice(f, f + needle.length), hit: true });
+      at = f + needle.length;
+    }
+    if (at < p.s.length) out.push({ ...p, s: p.s.slice(at) });
+  }
+  return out;
+}
+
+/** Every place q appears in the note's lines (photos left out). */
+export function findInNote(blocks: Block[], q: string) {
+  const needle = q.trim().toLowerCase();
+  const hits: { i: number; start: number }[] = [];
+  if (!needle) return hits;
+  blocks.forEach((b, i) => {
+    if (b.k === "p") return;
+    const low = b.text.toLowerCase();
+    for (let f = low.indexOf(needle); f >= 0; f = low.indexOf(needle, f + needle.length)) hits.push({ i, start: f });
+  });
+  return hits;
+}
+
+// ---------- Undo history ----------
+
+export type Snap = { title: string; blocks: Block[] };
+export type History = { past: Snap[]; future: Snap[]; at: number; tag: string };
+export const HISTORY_MAX = 100;
+export const emptyHistory = (): History => ({ past: [], future: [], at: 0, tag: "" });
+
+/** Typing in one line (or the title) is one step; anything else (new line, move, kind change) is its own step. */
+export function changeTag(prev: Snap, next: Snap) {
+  if (prev.title !== next.title && prev.blocks === next.blocks) return "type:title";
+  if (prev.blocks.length !== next.blocks.length) return "edit";
+  let changed = -1;
+  for (let i = 0; i < next.blocks.length; i++) {
+    const a = prev.blocks[i];
+    const b = next.blocks[i];
+    if (a === b) continue;
+    if (changed >= 0 || a.k !== b.k || a.done !== b.done || a.ind !== b.ind || a.fold !== b.fold || a.lv !== b.lv) return "edit";
+    changed = i;
+  }
+  return changed >= 0 ? `type:${changed}` : "edit";
+}
+
+/** Remember `prev` before a change. Quick typing in the same line joins the last step. Keeps HISTORY_MAX steps. */
+export function record(h: History, prev: Snap, now: number, tag = "edit"): History {
+  if (tag.startsWith("type") && tag === h.tag && now - h.at < 1200 && h.past.length) return { ...h, at: now, future: [] };
+  const past = [...h.past, prev];
+  if (past.length > HISTORY_MAX) past.splice(0, past.length - HISTORY_MAX);
+  return { past, future: [], at: now, tag };
+}
+
+export function undo(h: History, cur: Snap): { h: History; snap: Snap } | null {
+  if (!h.past.length) return null;
+  const snap = h.past[h.past.length - 1];
+  return { snap, h: { past: h.past.slice(0, -1), future: [cur, ...h.future].slice(0, HISTORY_MAX), at: 0, tag: "" } };
+}
+
+export function redo(h: History, cur: Snap): { h: History; snap: Snap } | null {
+  if (!h.future.length) return null;
+  const [snap, ...future] = h.future;
+  return { snap, h: { past: [...h.past, cur].slice(-HISTORY_MAX), future, at: 0, tag: "" } };
+}
+
+// ---------- Slash menu and templates ----------
+
+export type SlashItem = { id: string; label: string; glyph: string; block?: Partial<Block>; words?: string };
+export const SLASH: SlashItem[] = [
+  { id: "t", label: "Text", glyph: "T", block: { k: "t" }, words: "plain paragraph" },
+  { id: "h1", label: "Heading 1", glyph: "H1", block: { k: "h", lv: undefined }, words: "title big" },
+  { id: "h2", label: "Heading 2", glyph: "H2", block: { k: "h", lv: 2 } },
+  { id: "h3", label: "Heading 3", glyph: "H3", block: { k: "h", lv: 3 } },
+  { id: "c", label: "Checklist", glyph: "☐", block: { k: "c", done: false }, words: "todo task" },
+  { id: "b", label: "Bullets", glyph: "•", block: { k: "b" }, words: "list unordered" },
+  { id: "n", label: "Numbered", glyph: "1.", block: { k: "n" }, words: "list ordered" },
+  { id: "q", label: "Quote", glyph: "“", block: { k: "q" } },
+  { id: "co", label: "Callout", glyph: "!", block: { k: "co" }, words: "note box info" },
+  { id: "tg", label: "Toggle", glyph: "▸", block: { k: "tg" }, words: "fold collapse" },
+  { id: "cd", label: "Code", glyph: "</>", block: { k: "cd" } },
+  { id: "hr", label: "Divider", glyph: "—", block: { k: "hr" }, words: "line rule separator" },
+  { id: "tb", label: "Table", glyph: "▦", block: { k: "tb" }, words: "grid" },
+  { id: "link", label: "Link to note", glyph: "[[", words: "page mention" },
+  { id: "photo", label: "Photo", glyph: "◫", words: "image picture" },
+];
+
+/** "/hea" typed on an empty line: the search after the slash, else null. */
+export function slashQuery(text: string): string | null {
+  const m = /^\/([\p{L}\d ]{0,20})$/u.exec(text);
+  return m ? m[1].toLowerCase() : null;
+}
+
+export function slashItems(q: string) {
+  const s = q.trim().toLowerCase();
+  if (!s) return SLASH;
+  return SLASH.filter((x) => `${x.label} ${x.words || ""} ${x.id}`.toLowerCase().split(/\s+/).some((w) => w.startsWith(s)) || x.label.toLowerCase().includes(s));
+}
+
+export const TEMPLATES = [
+  { id: "blank", label: "Blank" },
+  { id: "check", label: "Checklist" },
+  { id: "meeting", label: "Meeting" },
+  { id: "journal", label: "Journal" },
+  { id: "shop", label: "Shopping" },
+] as const;
+export type TemplateId = (typeof TEMPLATES)[number]["id"];
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** A new note from a template. */
+export function fromTemplate(id: string, now = new Date()): { title: string; blocks: Block[] } {
+  const day = `${now.getDate()} ${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
+  switch (id) {
+    case "check": return { title: "", blocks: [{ k: "c", text: "" }] };
+    case "meeting": return { title: "Meeting", blocks: [
+      { k: "t", text: day }, { k: "h", lv: 2, text: "People" }, { k: "b", text: "" },
+      { k: "h", lv: 2, text: "Notes" }, { k: "b", text: "" }, { k: "h", lv: 2, text: "Next steps" }, { k: "c", text: "" },
+    ] };
+    case "journal": return { title: `${DAYS[now.getDay()]}, ${now.getDate()} ${MONTHS[now.getMonth()]}`, blocks: [
+      { k: "h", lv: 2, text: "Grateful for" }, { k: "b", text: "" }, { k: "h", lv: 2, text: "Today" }, { k: "t", text: "" },
+      { k: "h", lv: 2, text: "Tomorrow" }, { k: "c", text: "" },
+    ] };
+    case "shop": return { title: "Shopping", blocks: [{ k: "c", text: "" }] };
+    default: return { title: "", blocks: [{ k: "t", text: "" }] };
+  }
 }

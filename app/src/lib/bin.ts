@@ -1,6 +1,7 @@
 // Recycle bin and password history: pure helpers (tested). The vault keeps deleted items in a "bin" record
 // for 30 days so they can be restored; secrets keep their old values when changed.
 import type { Extra, Field } from "./cards";
+import { formatMoney } from "./currency";
 
 export const BIN_DAYS = 30;
 /** Types that go to the bin when deleted (pending bank messages and settings do not). */
@@ -14,7 +15,7 @@ export const binExpired = (b: Pick<BinItem, "deletedAt">, now = Date.now()) => n
 export function binTitle(b: BinItem) {
   const r = b.rec || {};
   const what: Record<string, string> = { account: "Page", txn: "Entry", card: "Wallet item", note: "Note", diary: "Diary", count: "Cash count", recurring: "Repeat", chat: "Chat", holding: "Investment", photo: "Photo" };
-  const name = r.title || r.name || r.site || r.bank || r.note || r.category || (r.amount ? `₹${Number(r.amount).toLocaleString("en-IN")}` : "") || r.date || "";
+  const name = r.title || r.name || r.site || r.bank || r.note || r.category || (r.amount ? formatMoney(Number(r.amount)) : "") || r.date || "";
   return { kind: what[b.of] || b.of, name: String(name).slice(0, 60) };
 }
 

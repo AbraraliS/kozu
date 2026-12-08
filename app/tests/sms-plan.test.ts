@@ -48,4 +48,19 @@ describe("planSms", () => {
     expect(s.raw).not.toContain("X4521");
     expect(s.proposal.text).not.toContain("Ref");
   });
+
+  it("never turns a login or payment code message into an item, and keeps no message text", () => {
+    const codes = [
+      "Rs 1,500 debited. 482913 is your one-time PIN, valid 5 min",
+      "Use login code 739201 to sign in. Rs 0 paid",
+      "482913 is your Shop verification code for payment of Rs 999 paid via card",
+      "Your authentication code for txn of Rs 2,500 is 551203",
+      "Passcode 118822 for transfer of Rs 4,000 sent to SELF",
+    ];
+    const r = planSms(codes.map((b, i) => msg(String(10 + i), b, 1000 + i)), 0, empty, [], A);
+    expect(r.add).toHaveLength(0);
+    const ok = planSms([msg("20", out, 2000)], 0, empty, [], A).add[0];
+    expect(JSON.stringify(ok)).not.toContain(out);
+    expect(Object.keys(ok)).not.toContain("body");
+  });
 });

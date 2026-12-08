@@ -22,3 +22,13 @@ CREATE TABLE IF NOT EXISTS records (
   PRIMARY KEY (vault_id, id)
 );
 CREATE INDEX IF NOT EXISTS records_seq ON records (vault_id, seq);
+
+-- Read-only note links made by the Kozu web app (web/). Ciphertext only: the key is in the link's #fragment.
+CREATE TABLE IF NOT EXISTS shares (
+  id TEXT PRIMARY KEY,
+  vault_id TEXT NOT NULL,
+  blob TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS shares_vault ON shares (vault_id, expires_at);

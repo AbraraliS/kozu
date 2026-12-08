@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { Account, BALANCE_FIX, Txn, balances, byTime, CashCount, categoriesFor, cleanCatName, knownCat, setCustomCategories, type CustomCat, type TxnKind } from "./money";
 import type { Proposal } from "./parse";
 import { useVault, SETTINGS_ID, Rec } from "./vault";
+import { setHomeCurrency } from "./currency";
 import { DEFAULT_MODEL, healed, type AiConfig } from "./ai";
 
 /** Lock after 5 minutes away unless the owner picks another time. */
@@ -12,6 +13,11 @@ export const DEFAULT_LOCK_MIN = 5;
 export type Settings = {
   id: string;
   voiceLang: string;
+  /** Home currency (ISO 4217); every total shows in it. Missing means INR. */
+  currency?: string;
+  /** Home units per 1 unit of a foreign currency, for pages kept in their own currency. */
+  rates?: Record<string, number>;
+  ratesAt?: number;
   aiProvider?: import("./aiproviders").ProviderId;
   aiUrl?: string;
   aiToken?: string;
@@ -24,9 +30,17 @@ export type Settings = {
   aiUrls?: Record<string, string>;
   /** Let Kozu AI tidy uncategorised entries by itself while the app is open. */
   aiAuto?: boolean;
+  /** Background Kozu AI work waiting (sorting entries), kept so it picks up again after unlock (lib/aiqueue). */
+  aiQueue?: import("./aiqueue").AiQueue;
+  /** The person's own rules: "if the note has X, set category Y" (lib/rules). */
+  rules?: import("./rules").Rule[];
   /** Think longer before answering in Ask (slower, better). */
   aiThink?: boolean;
   categories?: CustomCat[];
+  /** Built-in categories hidden from the picker ("expense:Food"); entries keep them (lib/catlist). */
+  hiddenCats?: string[];
+  /** Wallet cards in the order set by hold and move, front first (lib/order). */
+  cardOrder?: string[];
   spendingPlans?: Record<string, Record<string, number>>;
   /** Money left in a budget category moves into the next month. */
   budgetRollover?: boolean;
@@ -108,6 +122,9 @@ let lastCats: unknown;
 useVault.subscribe((st) => {
   const c = (st.data.settings[SETTINGS_ID] as any)?.categories;
   if (c !== lastCats) { lastCats = c; setCustomCategories(c || []); }
+  // Home currency and rates, read by every amount on screen (lib/currency).
+  const cs = st.data.settings[SETTINGS_ID] as any;
+  setHomeCurrency(cs?.currency, cs?.rates);
 });
 export function useCategories(kind: TxnKind) {
   // Re-render when they change; the list itself is cheap (about 20 items), so read it fresh every time.

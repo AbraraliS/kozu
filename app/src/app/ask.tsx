@@ -4,6 +4,7 @@
 //   Off: a plain assistant for anything.
 // - Replies stream with Markdown; copy, share, save as a note, or regenerate. Long-press your own
 //   message to edit and resend it. Speak instead of typing, or attach a photo to ask about it.
+import { friendlyError } from "../lib/errors";
 import { useBackClose } from "../lib/back";
 import { MODEL_TIPS, modelKind, modelTier, PROVIDERS, providerOf } from "../lib/aiproviders";
 import { away } from "../lib/vault";
@@ -17,6 +18,7 @@ import Animated, { Easing, FadeIn, FadeInDown, FadeOut, SlideInLeft, SlideOutLef
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ASK_SYSTEM, chat, FREE_SYSTEM } from "../lib/ai";
+import { moneyNote } from "../lib/currency";
 import { jpegBase64, pickImage } from "../lib/capture";
 import { buildContext } from "../lib/context";
 import { aiConfig, saveSettings, useBalances, useCards, useHoldings, useNotes, useSettings } from "../lib/hooks";
@@ -81,7 +83,7 @@ export default function Ask() {
     haptic.tap();
     try {
       const day = today();
-      const r = await readWords(msgs[i].content, accounts, day, settings, (e) => toast(`AI not reached: ${e.message}`, { error: true }));
+      const r = await readWords(msgs[i].content, accounts, day, settings, (e) => toast(`Kozu AI not reached. ${friendlyError(e, "Try again.")}`, { error: true }));
       if (!r.entries.length) return toast("No money movement found in that message.");
       useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, proposals: r.entries, words: [], text: msgs[i].content, source: "diary", photo: undefined, pendingIds: [] });
       router.push("/review");
@@ -126,7 +128,7 @@ export default function Ask() {
     abort.current = new AbortController();
     let reply = "";
     try {
-      const sys = useData ? `${DATA_SYSTEM}\n\n${buildContext(accounts, txns, notes, cards, ai.provider === "ollama" || !ai.provider, holdings)}` : FREE_SYSTEM;
+      const sys = useData ? `${DATA_SYSTEM}\n\n${buildContext(accounts, txns, notes, cards, ai.provider === "ollama" || !ai.provider, holdings)}` : `${FREE_SYSTEM}\n\n${moneyNote()}`;
       // Only the newest photo travels with the question: older ones were already answered, and resending
       // them made every reply slow.
       const recent = history.slice(-20);

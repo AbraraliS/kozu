@@ -24,12 +24,15 @@ export type Account = {
   limit?: number;
   phone?: string;
   createdAt?: number;
+  /** Kept in its own currency (ISO 4217); missing means the home currency. Its entries are in this currency. */
+  currency?: string;
 };
 export type TxnKind = "expense" | "income" | "transfer";
 /** Category of entries that only correct a balance ("SBI has 20,000"): not income or spending. */
 export const BALANCE_FIX = "Balance fix";
 const counts = (t: { category?: string }) => t.category !== BALANCE_FIX;
 import { incomeParts, postingsOf, spendParts, spentIn, type Split } from "./postings";
+import { rateOf, toHome } from "./currency";
 export type Txn = {
   id: string;
   kind: TxnKind;
@@ -46,6 +49,8 @@ export type Txn = {
   createdAt?: number;
   /** One payment in parts: my spending plus what others owe, or several categories (lib/postings). */
   splits?: Split[];
+  /** A move between pages in different currencies: what arrived on `to`, in its currency (`amount` left `from`). */
+  toAmount?: number;
   /** Earlier versions of this entry, newest last: the audit trail (kept by vault.put). */
   rev?: Revision[];
 };
@@ -149,7 +154,8 @@ export function balances(accounts: Account[], txns: Txn[], upTo?: string, before
     if (!t.splits?.length) {
       const amt = Number(t.amount) || 0;
       if ((t.kind === "expense" || t.kind === "transfer") && t.from && t.from in bal) bal[t.from] -= amt;
-      if ((t.kind === "income" || t.kind === "transfer") && t.to && t.to in bal) bal[t.to] += amt;
+      if (t.kind === "income" && t.to && t.to in bal) bal[t.to] += amt;
+      if (t.kind === "transfer" && t.to && t.to in bal) bal[t.to] += t.toAmount != null && Number(t.toAmount) > 0 ? Number(t.toAmount) : amt;
       continue;
     }
     for (const p of postingsOf(t)) if (p.key.startsWith("acc:") && p.key.slice(4) in bal) bal[p.key.slice(4)] += p.amount;
@@ -163,9 +169,12 @@ export function totals(accounts: Account[], bal: Record<string, number>) {
   let dues = 0; // credit cards and loans owed
   let owedToMe = 0;
   let iOwe = 0; // to people and businesses (including their money I hold)
+  const missing: Account[] = []; // pages in a currency with no rate: left out of the totals
   for (const a of accounts) {
     if (a.archived) continue;
-    const v = bal[a.id] || 0;
+    const hv = toHome(bal[a.id] || 0, a.currency);
+    if (hv === null) { missing.push(a); continue; }
+    const v = hv;
     const k = kindOf(a.kind);
     if (k.party) {
       if (v > 0) owedToMe += v;
@@ -177,7 +186,7 @@ export function totals(accounts: Account[], bal: Record<string, number>) {
     else other += v;
   }
   const mine = inHand + other + owedToMe - dues - iOwe;
-  return { inHand, other, dues, owedToMe, iOwe, mine };
+  return { inHand, other, dues, owedToMe, iOwe, mine, missing };
 }
 
 /** Of the money in hand, whose is it? Parties with a negative page are people whose money you hold. */
@@ -185,7 +194,8 @@ export function whoseMoney(accounts: Account[], bal: Record<string, number>) {
   const t = totals(accounts, bal);
   const others = accounts
     .filter((a) => !a.archived && isParty(a) && (bal[a.id] || 0) < 0)
-    .map((a) => ({ account: a, amount: -(bal[a.id] || 0) }))
+    .map((a) => ({ account: a, amount: -(toHome(bal[a.id] || 0, a.currency) ?? 0) }))
+    .filter((o) => o.amount > 0)
     .sort((a, b) => b.amount - a.amount);
   const held = others.reduce((s, o) => s + o.amount, 0);
   return { inHand: t.inHand, mine: t.inHand - held, others };
@@ -221,7 +231,7 @@ export function dayPage(accounts: Account[], txns: Txn[], date: string): DayPage
   let income = 0;
   let expense = 0;
   let moved = 0;
-  for (const t of entries) {
+  for (const t of inHome(entries, accounts)) {
     if (!counts(t)) continue;
     if (t.splits?.length && t.kind !== "transfer") {
       // A split: only my share is income or spending; the rest is money moved to or from people.
@@ -239,6 +249,24 @@ export function dayPage(accounts: Account[], txns: Txn[], date: string): DayPage
     .filter((a) => !a.archived && (opening[a.id] || 0) !== (closing[a.id] || 0))
     .map((a) => ({ account: a, open: opening[a.id] || 0, close: closing[a.id] || 0 }));
   return { date, entries, income, expense, moved, opening, closing, changed };
+}
+
+/** Entries with amounts in the home currency, for totals. An entry on a page kept in another currency is
+ *  converted with Settings.rates; one whose currency has no rate is left out. Same list when nothing is foreign. */
+export function inHome(txns: Txn[], accounts: Account[]): Txn[] {
+  const foreign = new Map(accounts.filter((a) => a.currency).map((a) => [a.id, a.currency!]));
+  if (!foreign.size) return txns;
+  const out: Txn[] = [];
+  for (const t of txns) {
+    const page = t.kind === "income" ? t.to : t.from;
+    const code = page ? foreign.get(page) : undefined;
+    const rate = code ? rateOf(code) : 1;
+    if (rate === null) continue;
+    if (rate === 1 && !t.toAmount) { out.push(t); continue; }
+    const r = (n: number) => Math.round(n * rate * 100) / 100;
+    out.push({ ...t, amount: r(t.amount), toAmount: undefined, splits: t.splits?.map((p) => ({ ...p, amount: r(p.amount) })) });
+  }
+  return out;
 }
 
 /** Days that have entries, newest first, for the diary timeline. */
@@ -360,4 +388,108 @@ export function budgetLeft(txns: Txn[], plans: Record<string, Record<string, num
     m = nextMonthKey(m);
   }
   return [];
+}
+
+// ---------- Budget helpers (Actual Budget-style) ----------
+const prevMonthKey = (m: string, n = 1) => {
+  const [y, mo] = m.split("-").map(Number);
+  const d = new Date(y, mo - 1 - n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+const daysIn = (m: string) => {
+  const [y, mo] = m.split("-").map(Number);
+  return new Date(y, mo, 0).getDate();
+};
+
+/** "Fill from average": per category, the average spent in the `months` months before `month` (only months that
+ *  have any entries count, so a new book is not diluted), rounded up to the next 100. */
+export function averageSpend(txns: Txn[], month: string, months = 3) {
+  const used = new Set(txns.map((t) => monthKey(t.date)));
+  const sums: Record<string, number> = {};
+  let n = 0;
+  for (let i = 1; i <= months; i++) {
+    const m = prevMonthKey(month, i);
+    if (!used.has(m)) continue;
+    n++;
+    for (const [c, v] of periodSummary(txns, m).byCat) sums[c] = (sums[c] || 0) + v;
+  }
+  const out: Record<string, number> = {};
+  if (!n) return out;
+  for (const [c, v] of Object.entries(sums)) {
+    const avg = Math.ceil(v / n / 100) * 100;
+    if (avg > 0 && c !== "Other") out[c] = avg;
+  }
+  return out;
+}
+
+/** Income against targets: what is still free to plan this month. Before any income is booked this month, the
+ *  average of the last 3 months stands in (expected = true). */
+export function leftToPlan(txns: Txn[], plan: Record<string, number>, month: string) {
+  let income = periodSummary(txns, month).income;
+  let expected = false;
+  if (!income) {
+    const past = [1, 2, 3].map((i) => periodSummary(txns, prevMonthKey(month, i)).income).filter((v) => v > 0);
+    if (past.length) { income = Math.round(past.reduce((a, b) => a + b, 0) / past.length); expected = true; }
+  }
+  const planned = Object.values(plan).reduce((s, v) => s + (Number(v) || 0), 0);
+  return { income, planned, left: Math.round((income - planned) * 100) / 100, expected };
+}
+
+export type BudgetAlert = { name: string; kind: "over" | "pace"; amount: number; pct: number };
+/** Categories over their target, or spending faster than the month allows (past 90% of the target with more than
+ *  a week to go). Biggest first. `day` is today (YYYY-MM-DD) inside `month`. */
+export function budgetAlerts(txns: Txn[], plans: Record<string, Record<string, number>>, month: string, day: string, rollover = false): BudgetAlert[] {
+  const left = daysIn(month) - Number(day.slice(8, 10));
+  const out: BudgetAlert[] = [];
+  for (const r of budgetLeft(txns, plans, month, rollover)) {
+    const cap = r.target + r.carried;
+    if (cap <= 0) continue;
+    const pct = Math.round((r.spent / cap) * 100);
+    if (r.left < 0) out.push({ name: r.name, kind: "over", amount: -r.left, pct });
+    else if (pct >= 90 && left > 7) out.push({ name: r.name, kind: "pace", amount: r.left, pct });
+  }
+  return out.sort((a, b) => Number(b.kind === "over") - Number(a.kind === "over") || b.pct - a.pct);
+}
+
+/** Share of income kept (0-100, can be negative), or undefined without income. */
+export const savingsRate = (income: number, expense: number) => (income > 0 ? Math.round(((income - expense) / income) * 100) : undefined);
+
+/** "Mine" (after dues and others' money) at the end of each of the last `months` months, oldest first. Pages only;
+ *  investments tracked on the Investments screen are not in it. */
+export function netWorthTrend(accounts: Account[], txns: Txn[], month: string, months = 6) {
+  const out: { month: string; mine: number }[] = [];
+  for (let i = months - 1; i >= 0; i--) {
+    const m = prevMonthKey(month, i);
+    const end = `${m}-${String(daysIn(m)).padStart(2, "0")}`;
+    out.push({ month: m, mine: Math.round(totals(accounts, balances(accounts, txns, end)).mine) });
+  }
+  return out;
+}
+
+// ---------- Loans ----------
+/** Monthly EMI for a loan: principal, yearly interest rate in percent, number of months. */
+export function emiFor(principal: number, ratePct: number, months: number) {
+  if (!(principal > 0) || !(months > 0)) return 0;
+  const r = ratePct / 1200;
+  if (!r) return Math.round((principal / months) * 100) / 100;
+  const f = (1 + r) ** months;
+  return Math.round(((principal * r * f) / (f - 1)) * 100) / 100;
+}
+
+/** How a loan is paid off month by month (reducing balance): interest and principal in each EMI, what is still
+ *  owed, and the total interest. With `paid` months done, `owed` is what is left now. */
+export function loanSchedule(principal: number, ratePct: number, months: number, paid = 0) {
+  const emi = emiFor(principal, ratePct, months);
+  const r = ratePct / 1200;
+  const rows: { n: number; interest: number; principal: number; balance: number }[] = [];
+  let bal = principal;
+  for (let n = 1; n <= months && bal > 0.005; n++) {
+    const interest = Math.round(bal * r * 100) / 100;
+    const part = n === months ? bal : Math.min(bal, Math.round((emi - interest) * 100) / 100);
+    bal = Math.round((bal - part) * 100) / 100;
+    rows.push({ n, interest, principal: part, balance: bal });
+  }
+  const totalInterest = Math.round(rows.reduce((s, x) => s + x.interest, 0) * 100) / 100;
+  const owed = paid <= 0 ? principal : rows[Math.min(paid, rows.length) - 1]?.balance ?? 0;
+  return { emi, rows, totalInterest, totalPaid: Math.round((principal + totalInterest) * 100) / 100, owed };
 }

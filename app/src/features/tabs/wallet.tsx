@@ -5,7 +5,9 @@ import { useMemo, useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { expiries, GROUPS, isSecretType, typeOf } from "../../lib/cards";
-import { useCards } from "../../lib/hooks";
+import { saveSettings, useCards, useSettings } from "../../lib/hooks";
+import { reorder, sortByOrder } from "../../lib/order";
+import { toast } from "../../ui/toast";
 import { ownerOf, useWalletFolder } from "../../lib/tabs";
 import { CARD_ICON, Icon } from "../../ui/Icon";
 import { Card, Chip, Empty, IconButton, Press, Row, Section, T } from "../../ui/kit";
@@ -29,7 +31,13 @@ export default function Wallet() {
     for (const c of items) { const o = ownerOf(c as any); if (o) { const k = o.toLowerCase(); m.set(k, { name: m.get(k)?.name || o, n: (m.get(k)?.n || 0) + 1 }); } }
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [items]);
-  const cards = useMemo(() => items.filter((c) => ownerOf(c as any).toLowerCase() === folder.toLowerCase()), [items, folder]);
+  // Hand-made order (hold and move a card) first; cards added since go in front.
+  const cardOrder = useSettings().cardOrder;
+  const sorted = useMemo(() => sortByOrder(items, cardOrder, true), [items, cardOrder]);
+  const cards = useMemo(() => sorted.filter((c) => ownerOf(c as any).toLowerCase() === folder.toLowerCase()), [sorted, folder]);
+  const moveCard = (from: string, to: string) => {
+    saveSettings({ cardOrder: reorder(sorted.map((c) => c.id), cardOrder, from, to) }).catch(() => toast("Could not save the order. Try again.", { error: true }));
+  };
   const { width } = useWindowDimensions();
   const [group, setGroup] = useState("all");
   const shown = useMemo(() => cards.filter((c) => group === "all" || typeOf(c.cardType).group === group), [cards, group]);
@@ -50,7 +58,7 @@ export default function Wallet() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8, marginBottom: space.l }}>
             {GROUPS.filter(([k]) => k !== "secret").map(([k, l]) => <Chip key={k} label={l} active={group === k} onPress={() => setGroup(k)} />)}
           </ScrollView>
-          <WalletStack key={group} cards={shown} width={cw} />
+          <WalletStack key={group} cards={shown} width={cw} onMove={moveCard} />
           {!folder ? <Folders list={folders} onOpen={openFolder} /> : null}
           {!folder && pwCount ? <PasswordsRow n={pwCount} /> : null}
           {soon.length ? (

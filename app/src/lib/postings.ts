@@ -15,11 +15,13 @@ export const accKey = (id: string) => `acc:${id}`;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** The postings of one entry. They always sum to zero. */
-export function postingsOf(t: Pick<Txn, "kind" | "amount" | "from" | "to" | "category"> & { splits?: Split[] }): Posting[] {
+export function postingsOf(t: Pick<Txn, "kind" | "amount" | "from" | "to" | "category"> & { splits?: Split[]; toAmount?: number }): Posting[] {
   const amt = Number(t.amount) || 0;
   const parts = (t.splits || []).filter((s) => (Number(s.amount) || 0) > 0);
   if (t.kind === "transfer") {
-    if (!parts.length) return [...(t.from ? [{ key: accKey(t.from), amount: -amt }] : []), ...(t.to ? [{ key: accKey(t.to), amount: amt }] : [])];
+    // Between pages in different currencies `toAmount` is what arrived (these two postings are then in two currencies).
+    const got = Number(t.toAmount) > 0 ? Number(t.toAmount) : amt;
+    if (!parts.length) return [...(t.from ? [{ key: accKey(t.from), amount: -amt }] : []), ...(t.to ? [{ key: accKey(t.to), amount: got }] : [])];
     // Moved from one page to several (or several to one).
     const out: Posting[] = [];
     if (t.from) out.push({ key: accKey(t.from), amount: -amt });

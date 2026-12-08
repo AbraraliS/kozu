@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetLeft, planFor, type Txn } from "../src/lib/money";
+import { averageSpend, budgetAlerts, budgetLeft, emiFor, leftToPlan, loanSchedule, netWorthTrend, planFor, savingsRate, type Account, type Txn } from "../src/lib/money";
 
 const spend = (date: string, category: string, amount: number) =>
   ({ id: date + category + amount, kind: "expense", date, category, amount, from: "cash" }) as unknown as Txn;
@@ -26,5 +26,60 @@ describe("monthly budget", () => {
     expect(dec.find((r) => r.name === "Fuel")).toMatchObject({ carried: 0, left: -500 });
     const over = budgetLeft([spend("2026-10-02", "Food", 9000)], plans, "2026-11", true);
     expect(over[0]).toMatchObject({ carried: 0, left: 5000 });
+  });
+});
+
+const got = (date: string, amount: number) => ({ id: "i" + date + amount, kind: "income", date, category: "Salary", amount, to: "cash" }) as unknown as Txn;
+
+describe("budget helpers", () => {
+  it("fills targets from the average of the months before, rounded up", () => {
+    const txns = [spend("2026-09-03", "Food", 3000), spend("2026-10-03", "Food", 4100), spend("2026-11-03", "Food", 5000), spend("2026-11-04", "Fuel", 900), spend("2026-11-05", "Other", 50), spend("2026-12-01", "Food", 99999)];
+    expect(averageSpend(txns, "2026-12")).toEqual({ Food: 4100, Fuel: 300 });
+    // Only months with entries count: one month of data is not split three ways.
+    expect(averageSpend([spend("2026-11-03", "Food", 3000)], "2026-12")).toEqual({ Food: 3000 });
+    expect(averageSpend([], "2026-12")).toEqual({});
+  });
+
+  it("shows income left to plan, using past income before this month's arrives", () => {
+    expect(leftToPlan([got("2026-12-01", 50000)], { Food: 6000, Rent: 15000 }, "2026-12")).toEqual({ income: 50000, planned: 21000, left: 29000, expected: false });
+    expect(leftToPlan([got("2026-10-01", 40000), got("2026-11-01", 50000)], { Food: 5000 }, "2026-12")).toEqual({ income: 45000, planned: 5000, left: 40000, expected: true });
+  });
+
+  it("warns when over, or spending too fast early in the month", () => {
+    const p = { "2026-12": { Food: 1000, Fuel: 1000, Rent: 1000 } };
+    const txns = [spend("2026-12-02", "Food", 1200), spend("2026-12-03", "Fuel", 950), spend("2026-12-03", "Rent", 500)];
+    expect(budgetAlerts(txns, p, "2026-12", "2026-12-05")).toEqual([
+      { name: "Food", kind: "over", amount: 200, pct: 120 },
+      { name: "Fuel", kind: "pace", amount: 50, pct: 95 },
+    ]);
+    // Late in the month 95% used is fine.
+    expect(budgetAlerts(txns, p, "2026-12", "2026-12-28").map((a) => a.name)).toEqual(["Food"]);
+  });
+
+  it("works out savings rate and net worth by month", () => {
+    expect(savingsRate(50000, 40000)).toBe(20);
+    expect(savingsRate(0, 100)).toBeUndefined();
+    const acc: Account[] = [{ id: "cash", name: "Cash", kind: "cash", opening: 1000, openingDate: "2026-01-01" }];
+    const trend = netWorthTrend(acc, [got("2026-11-10", 500), spend("2026-12-02", "Food", 200)], "2026-12", 3);
+    expect(trend).toEqual([{ month: "2026-10", mine: 1000 }, { month: "2026-11", mine: 1500 }, { month: "2026-12", mine: 1300 }]);
+  });
+});
+
+describe("loan EMI", () => {
+  it("matches the usual EMI formula", () => {
+    // 10 lakh at 10% for 20 years: about 9,650 a month.
+    expect(Math.round(emiFor(1000000, 10, 240))).toBe(9650);
+    expect(emiFor(12000, 0, 12)).toBe(1000);
+    expect(emiFor(0, 10, 12)).toBe(0);
+  });
+  it("pays the loan to zero and adds up the interest", () => {
+    const s = loanSchedule(100000, 12, 12);
+    expect(s.rows).toHaveLength(12);
+    expect(s.rows[0]).toMatchObject({ n: 1, interest: 1000 });
+    expect(s.rows[11].balance).toBe(0);
+    expect(s.totalInterest).toBeGreaterThan(6600);
+    expect(s.totalInterest).toBeLessThan(6650);
+    expect(s.owed).toBe(100000);
+    expect(loanSchedule(100000, 12, 12, 6).owed).toBeCloseTo(s.rows[5].balance);
   });
 });

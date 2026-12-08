@@ -7,6 +7,18 @@ import { enhanceDownloadLinks } from './release.mjs'
 
 void enhanceDownloadLinks()
 
+if (document.querySelector('[data-download-action]')) {
+  void import('./download-action').then(({ mountDownloadActions }) => mountDownloadActions()).catch(() => {
+    // The plain download links stay in place.
+  })
+}
+
+if (document.getElementById('release-details')) {
+  void import('./release-details').then(({ showReleaseDetails }) => showReleaseDetails()).catch(() => {
+    // The static release links stay in place.
+  })
+}
+
 const tabs = [
   { id: 'today', label: 'Today' },
   { id: 'khata', label: 'Khata' },
@@ -86,6 +98,7 @@ const clearOptics = {
 }
 
 for (const host of document.querySelectorAll<HTMLElement>('[data-glass][data-glass-host]')) {
+  if (host.closest('[data-download-action]')) continue
   const gold = host.dataset.glass === 'gold'
   const interactive = !host.parentElement?.matches('.dock')
   createRoot(host).render(

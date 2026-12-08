@@ -26,6 +26,21 @@ import { DEFAULT_LOCK_MIN, saveSettings, useCards, useSettings } from "../lib/ho
 import Lock from "../features/Lock";
 import RecoverySheet from "../features/RecoverySheet";
 import { ToastHost, toast } from "../ui/toast";
+import { safeNotificationRoute } from "../lib/deeplink";
+import { deviceRisk } from "../../modules/kosh-crypto";
+
+// Soft warning, once per app start: a rooted or debugged phone can read what Kozu shows. Hints only (easy to
+// hide), so nothing is blocked. Debug builds are always debuggable and often on an emulator: no warning there.
+let riskShown = false;
+function warnRiskyPhone() {
+  if (riskShown || __DEV__) return;
+  riskShown = true;
+  const r = deviceRisk();
+  if (r.includes("root") || r.includes("debugger")) toast("This phone looks rooted or debugged. Other apps may read what Kozu shows.", { error: true });
+}
+import { ErrorScreen } from "../ui/ErrorScreen";
+/** Any screen that breaks shows "Try again" instead of closing the app (expo-router ErrorBoundary). */
+export { ErrorScreen as ErrorBoundary };
 import { useTheme } from "../ui/theme";
 import { MenuHost, noteTouch } from "../ui/menu";
 import { loadLook } from "../lib/appearance";
@@ -99,6 +114,7 @@ function Open() {
   const settings = useSettings();
   useAutoLock(settings.autoLockMin ?? DEFAULT_LOCK_MIN);
   useEffect(() => startAutoSync(), []);
+  useEffect(() => { warnRiskyPhone(); }, []);
   const cards = useCards();
   useEffect(() => {
     planReminders(settings, cards).catch(() => {});
@@ -106,8 +122,9 @@ function Open() {
   useEffect(() => {
     // Tapping a reminder opens the right screen.
     const sub = Notifications.addNotificationResponseReceivedListener((r) => {
-      const url = r.notification.request.content.data?.url;
-      if (typeof url === "string" && url !== "/") router.push(url as any);
+      // Only routes Kozu's own reminders use (lib/deeplink): a notification cannot open any other screen.
+      const url = safeNotificationRoute(r.notification.request.content.data?.url);
+      if (url && url !== "/") router.push(url as any);
     });
     return () => sub.remove();
   }, []);

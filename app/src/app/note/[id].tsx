@@ -2,6 +2,7 @@
 // Typing "# ", "- " or "[] " at the start of a line changes its kind; Enter continues a list.
 // Done items fold under "Done". Photos are stored encrypted like card photos. Scan a page to add its text.
 // AI (your own server): tidy into a checklist, or summarise. Only this note's text is sent.
+import { friendlyError } from "../../lib/errors";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,8 +15,8 @@ import { openMenu } from "../../ui/menu";
 import { NOTE_SYSTEM, NOTE_TOOLS, blocksToMd, mdToBlocks, parseTable, tableToMd, toolPrompt } from "../../lib/noteai";
 import { jpegBase64, pickImage, readText, scanDocuments } from "../../lib/capture";
 import { aiConfig, Note, useNotes, useSettings } from "../../lib/hooks";
-import { allLabels, Block, BlockKind, nextKind, progress, shortcut, toText, words } from "../../lib/notes";
-import { getVaultKey, deletePhoto, loadPhoto, savePhoto, useVault } from "../../lib/vault";
+import { allLabels, Block, BlockKind, nextKind, noteToMarkdown, progress, shortcut, words } from "../../lib/notes";
+import { away, getVaultKey, deletePhoto, loadPhoto, savePhoto, useVault } from "../../lib/vault";
 import { Icon, IconName } from "../../ui/Icon";
 import { Chip, IconButton, Press, T, haptic } from "../../ui/kit";
 import { Logo } from "../../ui/Logo";
@@ -134,7 +135,7 @@ export default function NoteEditor() {
       }
       insertAt(focus + 1, add, false);
       haptic.success();
-    } catch (e: any) { toast(e.message || "Could not add the photo", { error: true }); }
+    } catch (e: any) { toast(friendlyError(e, "Could not add the photo"), { error: true }); }
   };
 
   const ai = aiConfig(settings);
@@ -172,7 +173,7 @@ export default function NoteEditor() {
       haptic.success();
       toast("Done", { action: { label: "Undo", run: () => { setTitle(before.title); setBlocks(before.blocks); } } });
     } catch (e: any) {
-      if (e?.name !== "AbortError") toast(e.message || "AI did not answer", { error: true });
+      if (e?.name !== "AbortError") toast(friendlyError(e, "AI did not answer"), { error: true });
     } finally {
       setBusy(false);
       setLive("");
@@ -262,7 +263,7 @@ export default function NoteEditor() {
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
         <View style={{ flex: 1 }} />
         <IconButton icon="pin" label={pinned ? "Unpin" : "Pin"} tint={pinned ? t.accent : t.label2} onPress={() => { haptic.tap(); setPinned(!pinned); }} />
-        <IconButton icon="share" label="Share as text" onPress={() => Share.share({ message: toText({ title, blocks }) })} />
+        <IconButton icon="share" label="Share as text" onPress={() => away(() => Share.share({ message: noteToMarkdown({ title, blocks }) }))} />
         <IconButton testID="note-more" icon="more" label="More" onPress={() => setPanel(panel === "more" ? null : "more")} />
       </View>
 
@@ -416,7 +417,7 @@ function TableBlock({ text, onChange, onRemove }: { text: string; onChange: (t: 
   if (!rows.length) return null;
   const n = Math.max(...rows.map((r) => r.length));
   const set = (ri: number, ci: number, v: string) => onChange(tableToMd(rows.map((r, i) => (i === ri ? Array.from({ length: n }, (_, j) => (j === ci ? v : r[j] || "")) : r))));
-  const num = (v: string) => /^[₹\s\d,.\-+%]+$/.test(v) && /\d/.test(v);
+  const num = (v: string) => /^[₹$€£¥\s\d,.\-+%]+$/.test(v) && /\d/.test(v);
   return (
     <View style={{ flex: 1, marginVertical: 6 }}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>

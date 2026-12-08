@@ -12,6 +12,21 @@ class KoshCryptoModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("KoshCrypto")
 
+    // Signs that this phone is rooted, being debugged or is an emulator. Easy to hide from, so Kozu never
+    // relies on it for safety: it only tells the owner once (soft warning).
+    Function("deviceRisk") {
+      val out = mutableListOf<String>()
+      try {
+        if (android.os.Debug.isDebuggerConnected() || android.os.Debug.waitingForDebugger()) out.add("debugger")
+        val su = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/system/su", "/su/bin/su", "/data/local/su", "/data/local/bin/su", "/data/local/xbin/su", "/system/app/Superuser.apk")
+        if (android.os.Build.TAGS.orEmpty().contains("test-keys") || su.any { java.io.File(it).exists() }) out.add("root")
+        val fp = android.os.Build.FINGERPRINT.orEmpty()
+        val hw = android.os.Build.HARDWARE.orEmpty()
+        if (fp.startsWith("generic") || fp.contains("emulator") || hw == "goldfish" || hw == "ranchu" || android.os.Build.PRODUCT.orEmpty().startsWith("sdk_gphone")) out.add("emulator")
+      } catch (_: Exception) {}
+      out
+    }
+
     AsyncFunction("argon2id") { passwordB64: String, saltB64: String, m: Int, t: Int, p: Int, len: Int ->
       val pw = Base64.decode(passwordB64, Base64.NO_WRAP)
       val salt = Base64.decode(saltB64, Base64.NO_WRAP)

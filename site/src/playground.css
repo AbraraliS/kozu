@@ -1,7 +1,4 @@
-@import "tailwindcss" source(none);
-@source "./playground.tsx";
-@source "./liquid-glass";
-@custom-variant dark (&:where(.dark, .dark *));
+/* Tailwind (preflight, utilities, the dark variant) comes from site.css on every page. */
 
 @layer base {
   .workshop h2, .workshop h3, .workshop p { margin: 0; }
@@ -22,7 +19,8 @@
   border-radius: 1.5rem;
   overflow-x: clip;
 }
-.scene-stack { display: grid; gap: .875rem; min-width: 0; }
+.scene-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: .875rem; min-width: 0; }
+.scene-stack > * { min-width: 0; max-width: 100%; }
 .scene-row { display: flex; align-items: center; gap: .625rem; flex-wrap: wrap; }
 .diary-field { display: grid; gap: .5rem; min-width: 0; }
 .diary-field label { font-size: .875rem; font-weight: 750; }
@@ -30,7 +28,7 @@
 .demo-label { font-size: .8125rem; color: #e4d8ca; }
 .demo-amount { font-size: clamp(1.75rem, 5vw, 2.75rem); letter-spacing: -.05em; font-weight: 750; font-variant-numeric: tabular-nums; }
 .draft-text { overflow-wrap: anywhere; }
-.kozu-badge { background-color: var(--gold); color: #24180b; }
+.kozu-chip { display: inline-flex; align-items: center; min-height: 1.5rem; padding: .125rem .625rem; border-radius: 999px; background: var(--gold); color: #24180b; font-size: .75rem; font-weight: 800; letter-spacing: .02em; }
 .workshop .kozu-accordion-trigger:hover { text-decoration: none; }
 
 .kozu-button, .kozu-select button {
@@ -41,12 +39,8 @@
 }
 .kozu-button[data-glass-tone="light"], .kozu-select button[data-glass-tone="light"] { color: #21170d; }
 .kozu-button > span:not([data-glass-fallback]), .kozu-select button > span:not([data-glass-fallback]) { z-index: 1; }
-.kozu-button:focus-visible, .kozu-select button:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 3px;
-  border-radius: 999px;
-  box-shadow: none;
-}
+.kozu-group { color: var(--ink); }
+.kozu-group button { font-size: 1.375rem; line-height: 1; }
 .kozu-input input, .kozu-search input {
   font-size: 1rem;
   line-height: 1.4;
@@ -62,6 +56,8 @@
   transition: filter 200ms var(--ease);
 }
 .kozu-input:has(input:focus), .kozu-search [data-glass-host]:has(input:focus) { filter: brightness(1.15); }
+/* The field is a pill, so its focus ring is drawn on the rounded glass, never on the square input inside it. */
+.kozu-input:has(input:focus-visible), .kozu-search [data-glass-host]:has(input:focus-visible) { box-shadow: 0 0 0 2px #e8c36a8c; }
 .kozu-search [data-glass-host]:has(input) { isolation: isolate; }
 
 @media (prefers-reduced-motion: reduce) {

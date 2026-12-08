@@ -3,7 +3,7 @@
     "name": "Kozu",
     "slug": "kosh",
     "scheme": "kosh",
-    "version": "1.21.0",
+    "version": "1.22.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -117,6 +117,8 @@
       ],
       "./plugins/with-release-signing",
       "./plugins/with-small-apk",
+      "./plugins/with-secure-window",
+      "./plugins/with-no-backup",
       [
         "expo-splash-screen",
         {

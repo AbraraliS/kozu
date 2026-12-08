@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#121116">
+  <meta name="color-scheme" content="dark">
   <title>Kozu Playground — Interactive money diary and Liquid Glass UI</title>
   <meta name="description" content="Try a sample diary, khata, wallet and report in Kozu’s interactive playground, built with the upstream Liquid Glass component catalog.">
   <meta property="og:type" content="website">
@@ -16,7 +17,7 @@
   <script type="module" src="../src/main.tsx"></script>
   <script type="module" src="../src/playground.tsx"></script>
 </head>
-<body>
+<body id="top">
   <a class="skip" href="#main">Skip to content</a>
   <header class="header band">
     <div class="frame header-row">
@@ -40,30 +41,44 @@
     <noscript><p>Enable JavaScript to use the interactive preview. The <a href="../guide/">app guide</a> is available without it.</p></noscript>
     </div>
   </main>
-  <footer class="band">
+  <footer class="band site-footer">
     <div class="frame footer-grid">
       <div class="footer-brand">
         <a class="brand" href="../"><img src="../assets/favicon.png" alt="" width="32" height="32">Kozu</a>
-        <p>Private money diary, khata book and encrypted vault for Android.</p>
+        <p>Private money diary, khata book, password manager and encrypted wallet for Android. Free and open source.</p>
+        <a class="footer-cta" href="../download/">Download for Android <span aria-hidden="true">↓</span></a>
       </div>
       <nav class="footer-group" aria-labelledby="footer-product">
         <h2 id="footer-product">Product</h2>
         <ul>
-          <li><a href="../download/">Download for Android</a></li>
+          <li><a href="../download/">Download</a></li>
           <li><a href="../guide/">App guide</a></li>
           <li><a href="../playground/">Playground</a></li>
+          <li><a href="../privacy/">Privacy</a></li>
         </ul>
       </nav>
       <nav class="footer-group" aria-labelledby="footer-resources">
-        <h2 id="footer-resources">Resources</h2>
+        <h2 id="footer-resources">Open source</h2>
         <ul>
-          <li><a href="../privacy/">Privacy</a></li>
-          <li><a href="https://github.com/AbraraliS/kozu/blob/main/TERMS.md">Terms</a></li>
-          <li><a href="https://github.com/AbraraliS/kozu/issues">Report an issue <span aria-hidden="true">↗</span></a></li>
           <li><a href="https://github.com/AbraraliS/kozu">Source on GitHub <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/tree/main/deploy">Self-host guides <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/CONTRIBUTING.md">Contributing <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/issues">Report an issue <span aria-hidden="true">↗</span></a></li>
         </ul>
       </nav>
-      <p class="footer-meta">© AbrarAli S.</p>
+      <nav class="footer-group" aria-labelledby="footer-legal">
+        <h2 id="footer-legal">Legal</h2>
+        <ul>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/PRIVACY.md">Privacy policy <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/TERMS.md">Terms <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/SECURITY.md">Security <span aria-hidden="true">↗</span></a></li>
+          <li><a href="../credits/">Credits</a></li>
+        </ul>
+      </nav>
+      <div class="footer-meta">
+        <p>© 2026 AbrarAli S. Kozu is free software under the <a href="https://github.com/AbraraliS/kozu/blob/main/LICENSE">GNU AGPL 3.0</a>. The Kozu name and logo are not licensed.</p>
+        <a href="#top">Back to top <span aria-hidden="true">↑</span></a>
+      </div>
     </div>
   </footer>
 </body>

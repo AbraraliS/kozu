@@ -44,7 +44,7 @@ export default function Search() {
       return (
         <Line testID={`found-${a.name}`} icon={KIND_ICON[a.kind]} tint={a.color || kindOf(a.kind).tint} title={a.name}
           sub={party ? (v > 0 ? "Owes you" : v < 0 ? "You owe" : "Settled") : kindOf(a.kind).label} last={last}
-          right={<Amount value={party ? Math.abs(v) : v} v="headline" c={party ? (v > 0 ? "green" : v < 0 ? "red" : "label2") : v < 0 ? "red" : "label"} />}
+          right={<Amount currency={a.currency} value={party ? Math.abs(v) : v} v="headline" c={party ? (v > 0 ? "green" : v < 0 ? "red" : "label2") : v < 0 ? "red" : "label"} />}
           onPress={() => router.push({ pathname: "/page/[id]", params: { id: a.id } })} />
       );
     }

@@ -1,0 +1,32 @@
+name: Feature idea
+description: Suggest something Kozu could do.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Kozu stays simple, private and offline first. Ideas that send secrets off the phone or add ads or tracking will not be taken.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How could Kozu help? A sketch or example sentence is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: other
+    attributes:
+      label: Other ways you tried
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Help
+      options:
+        - label: I would like to send a pull request for this.

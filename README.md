@@ -10,7 +10,8 @@
 
 <p align="center">
   <a href="https://github.com/AbraraliS/kozu/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/AbraraliS/kozu?label=download&color=D9A945"></a>
-  <a href="LICENSE"><img alt="AGPL-3.0 licence" src="https://img.shields.io/badge/licence-AGPL--3.0-121116"></a>
+  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/github/license/AbraraliS/kozu?label=licence&color=121116"></a>
+  <a href="https://github.com/AbraraliS/kozu/actions/workflows/android.yml"><img alt="Android build" src="https://img.shields.io/github/actions/workflow/status/AbraraliS/kozu/android.yml?branch=main&label=build"></a>
   <img alt="Android 13+" src="https://img.shields.io/badge/Android-13%2B-3DDC84">
   <img alt="Built with Expo and React Native" src="https://img.shields.io/badge/Expo%20SDK%2058-React%20Native-000">
 </p>
@@ -25,6 +26,10 @@ server you control.
 It is one app in place of several: an expense tracker, a khata (ledger) book, a password manager, a
 card and ID wallet, and a notes app.
 
+**Contents:** [Download](#download) · [Features](#features) · [Privacy and security](#privacy-and-security) ·
+[Self-hosting](#self-hosting) · [Build from source](#build-from-source) · [Contributing](#contributing) ·
+[Licence](#licence-and-name)
+
 ## Download
 
 Get the signed APK from **[Releases](https://github.com/AbraraliS/kozu/releases/latest)** and open it on
@@ -35,6 +40,7 @@ tampered file cannot replace the app.
 ## Features
 
 ### Money diary and khata book
+- Works with any currency.
 - Type or speak your day in plain words. Kozu splits it into entries offline; you check them and add
   them with one tap. Unclear lines can go to Kozu AI, and always come back for review.
 - Writing your day: a Kozu AI chip chooses AI or the quick reader for each line, long or short. Unsent
@@ -150,29 +156,46 @@ makes a new code at any time; an old code cannot be shown again, because only a 
 
 **Is there an iPhone version?** Not yet. Kozu is Android only.
 
+## Self-hosting
+
+Kozu works fully offline. Every server is optional; run only the parts you want. Ready-to-deploy code is in
+[`deploy/`](deploy/README.md).
+
+- **Sync server:** a small Cloudflare Worker with a D1 database (`worker/`). Free plan, stores only
+  ciphertext. One command: `bash deploy/sync/deploy.sh`. Guide: [deploy/sync](deploy/sync/README.md).
+  Then in the app: Settings › Sync › your Worker address.
+- **AI server:** your own Ollama behind a token, with Docker Compose or a one-script Linux setup.
+  Guide: [deploy/ai](deploy/ai/README.md), background in [docs/AI-SERVER.md](docs/AI-SERVER.md). You can
+  also skip it and use a cloud provider with your own key.
+- **Web app:** coming; see [deploy/web](deploy/web/README.md).
+
 ## Build from source
+
+You need Node.js 24.
 
 ```bash
 cd app
-npm install
+npm ci
 npm test                 # unit tests: diary parser, money maths, scanners, SMS, crypto, passwords
 npx tsc --noEmit         # typecheck
-npx expo prebuild -p android
-cd android && ./gradlew assembleRelease
 ```
 
-Release APKs are built and signed by GitHub Actions (`.github/workflows/android.yml`). End-to-end tests
-drive the app on an emulator with [Maestro](https://maestro.mobile.dev): `maestro test app/.maestro`.
+Release APKs are built and signed by GitHub Actions (`.github/workflows/android.yml`). To build your own
+APK, in your fork or on your computer, follow [docs/BUILDING.md](docs/BUILDING.md). End-to-end tests drive
+the app on an emulator with [Maestro](https://maestro.mobile.dev): `maestro test app/.maestro`.
 
 ```
 app/       the Android app (Expo SDK 58, React Native 0.88, TypeScript)
 worker/    the optional sync server (Hono on Cloudflare Workers + D1), stores only ciphertext
-docs/      AI server setup
+site/      the Kozu website (Vite)
+deploy/    self-hosting: sync server, AI server, web app
+docs/      building from source and the AI server
 ```
 
 ## Contributing
 
-Issues and pull requests are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first and follow the
+[Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately, as [SECURITY.md](SECURITY.md) explains.
 
 ## No warranty
 
@@ -184,7 +207,7 @@ safe. See the [Terms](TERMS.md) and the [Privacy policy](PRIVACY.md).
 GNU Affero General Public License 3.0 (AGPL-3.0-only). See [LICENSE](LICENSE), [NOTICE](NOTICE) and
 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). Anyone may study, change and share Kozu, but whoever ships a
 changed version, or runs a changed sync server for others, must publish its full source under the same licence,
-so no copy can be taken closed and every fork stays open to audit. Versions up to 1.20.0 were Apache-2.0.
+so no copy can be taken closed and every fork stays open to audit. This applies to every version of Kozu, past, present and future.
 
 The name "Kozu" and its logo are not covered by the licence: forks must use their own name and icon. Install
 Kozu only from [GitHub Releases](https://github.com/AbraraliS/kozu/releases): those APKs are signed with Kozu's

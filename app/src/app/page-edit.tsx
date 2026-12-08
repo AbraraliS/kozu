@@ -9,7 +9,8 @@ import { Account, KINDS, Kind, today } from "../lib/money";
 import { useVault } from "../lib/vault";
 import { useTabs } from "../lib/tabs";
 import { Icon, KIND_ICON } from "../ui/Icon";
-import { Button, Field, Press, T, haptic } from "../ui/kit";
+import { Button, Field, Press, T, haptic, useHomeCurrency } from "../ui/kit";
+import { CurrencyPicker } from "../features/CurrencyPicker";
 import { toast } from "../ui/toast";
 import { radius, space, useTheme } from "../ui/theme";
 
@@ -23,6 +24,8 @@ export default function PageEdit() {
   const nameRef = useRef<any>(null);
   const [d, setD] = useState<Partial<Account>>(existing || { kind: "bank", name: "", opening: 0, openingDate: today() });
   const [del, setDel] = useState(false);
+  const [curOpen, setCurOpen] = useState(false);
+  const homeCode = useHomeCurrency();
   const set = (p: Partial<Account>) => setD((x) => ({ ...x, ...p }));
   const [openTxt, setOpenTxt] = useState<string | null>(null); // "-", "1." while typing
   const used = existing ? txns.some((x) => x.from === existing.id || x.to === existing.id) : false;
@@ -51,6 +54,17 @@ export default function PageEdit() {
           value={openTxt ?? (d.opening ? String(d.opening) : "")} onChangeText={(s) => { const c = s.replace(/[^\d.-]/g, ""); setOpenTxt(c); set({ opening: Number(c) || 0 }); }} />
         {!party ? <Field label="Card or account ending (matches bank messages)" placeholder="4521" keyboardType="number-pad" maxLength={4} value={d.last4 || ""} onChangeText={(s) => set({ last4: s.replace(/\D/g, "") })} /> : null}
         <Field label="Other names (comma separated, for speaking and typing)" placeholder={party ? "rahul bhai, rahulbhai" : "state bank, sbi"} value={d.aliases || ""} onChangeText={(s) => set({ aliases: s })} autoCapitalize="none" />
+        <Press testID="page-currency" accessibilityRole="button" accessibilityLabel="Currency" onPress={() => { haptic.tap(); setCurOpen(!curOpen); }}
+          style={{ flexDirection: "row", alignItems: "center", minHeight: 44, marginBottom: space.s }}>
+          <T v="callout" style={{ flex: 1 }}>Currency</T>
+          <T v="callout" c="label2">{d.currency || homeCode}</T>
+          <Icon name={curOpen ? "down" : "right"} size={16} color={t.label3} />
+        </Press>
+        {curOpen ? (
+          <View style={{ marginBottom: space.m }}>
+            <CurrencyPicker value={d.currency || homeCode} limit={20} testID="page-cur" onChange={(c) => { haptic.tap(); set({ currency: c === homeCode ? undefined : c }); setCurOpen(false); }} />
+          </View>
+        ) : null}
         {(d.kind === "cash" || d.kind === "bank" || d.kind === "wallet") ? (
           <View style={{ gap: space.s, marginBottom: space.m }}>
             {([["hideOnToday", "Hide place on Today"], ["excludeFromTodayBalance", "Exclude from Today's in-hand balance"]] as const).map(([key, label]) => (

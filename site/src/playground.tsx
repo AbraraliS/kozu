@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { GlassButton } from './liquid-glass/glass-button'
 import { GlassActionButton } from './liquid-glass/glass-action-button'
 import { GlassTabs } from './liquid-glass/glass-tabs'
-import { GlassBadge } from './liquid-glass/glass-badge'
 import { GlassSlideToConfirm } from './liquid-glass/glass-slide-to-confirm'
 import { GlassCard } from './liquid-glass/glass-card'
 import { RangeSlider } from './liquid-glass/controls/RangeSlider'
@@ -134,7 +133,7 @@ function Playground() {
               {draft && <p className="demo-label">{accounts.find((item) => item.value === account)?.label ?? 'No account selected'}</p>}
             </GlassCard>
             <Checkbox label="I reviewed this draft" checked={checked} onChange={setChecked} disabled={!draft.trim() || saved} theme="dark" color={gold} />
-            <GlassSlideToConfirm key={confirmation} size="md" className="max-w-full" fillClassName="bg-[#e8c36a]" disabled={!checked || !account || !draft.trim()} onConfirm={saveSample} successLabel="Sample saved">
+            <GlassSlideToConfirm key={confirmation} size="md" className="max-w-full" fillClassName="bg-[#e8c36a]" disabled={!checked || !account || !draft.trim()} onConfirm={saveSample} successLabel="Sample saved" shimmer={false}>
               Slide to save
             </GlassSlideToConfirm>
           </div>
@@ -158,10 +157,10 @@ function Playground() {
             <RangeSlider label="Sample budget" min={500} max={10000} step={500} value={budget} onChange={setBudget} theme="dark" color={gold} showValue startIcon="none" endIcon="none" />
           </div>
           <div className="scene-stack">
-            <GlassSearch className="kozu-search" label="Search sample entries and accounts" placeholder="Search khata" layers={searchLayers} onAction={(item) => { setSelection(String(item.label)) }} />
+            <GlassSearch className="kozu-search w-full" label="Search sample entries and accounts" placeholder="Search khata" layers={searchLayers} onAction={(item) => { setSelection(String(item.label)) }} />
             <p className="demo-label" role="status">{selection ? `Selected: ${selection}` : 'Try searching for “petrol” or “bank”.'}</p>
             <div className="scene-row">
-              <GlassButtonGroup size="lg" aria-label="Change activity period">
+              <GlassButtonGroup size="lg" material="tinted" className="kozu-group bg-[#2b2530]" aria-label="Change activity period">
                 <GlassButtonGroupItem aria-label="Previous period" disabled={period === 'day'} onClick={() => setPeriod(period === 'month' ? 'week' : 'day')}>‹</GlassButtonGroupItem>
                 <GlassButtonGroupSeparator />
                 <GlassButtonGroupItem aria-label="Next period" disabled={period === 'month'} onClick={() => setPeriod(period === 'day' ? 'week' : 'month')}>›</GlassButtonGroupItem>
@@ -230,7 +229,7 @@ function Playground() {
           </div>
           <div className="scene-stack">
             <GlassCard className="demo-card rounded-3xl p-5" tint={0.86}>
-              <div><GlassBadge className="kozu-badge" dotColor="#6f4d1b">Demo</GlassBadge></div>
+              <div><span className="kozu-chip">Sample</span></div>
               <h3>{report ? 'Report ready' : 'Build a khata summary'}</h3>
               <p>{report || 'Create a summary of the currently selected period.'}</p>
             </GlassCard>

@@ -1,0 +1,9 @@
+# For local testing with `npx wrangler dev -c deploy/sync/wrangler.self.jsonc`.
+# Copy to deploy/sync/.dev.vars (git-ignored). Never commit real values.
+# On Cloudflare set it as a secret instead: npx wrangler secret put INVITE_CODE -c deploy/sync/wrangler.self.jsonc
+
+# Optional. When set, a new vault can only be made by a phone that sends this code. Leave empty for none.
+INVITE_CODE=
+
+# Optional. Comma-separated web addresses allowed to call the API from a browser (your own web app).
+ALLOWED_ORIGINS=http://localhost:5173

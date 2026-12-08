@@ -1,4 +1,5 @@
 // One khata page: balance, settle up, and every entry with the running balance.
+import { friendlyError } from "../../lib/errors";
 import { away } from "../../lib/vault";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
@@ -15,8 +16,9 @@ import { useBalances, useSettings } from "../../lib/hooks";
 import { reminderText } from "../../lib/recurring";
 import { isLiquid, isParty, kindOf, nowTime, today, Txn } from "../../lib/money";
 import { useVault } from "../../lib/vault";
+import { currencyOf, formatMoney, hiddenMoney, homeCurrency, pageCurrency } from "../../lib/currency";
 import { Icon, KIND_ICON } from "../../ui/Icon";
-import { Amount, Button, Card, Chip, IconButton, Press, Segmented, SwipeTabs, T, haptic, rupees, usePrivacy } from "../../ui/kit";
+import { Amount, Button, Card, Chip, IconButton, Press, Segmented, SwipeTabs, T, haptic, usePrivacy } from "../../ui/kit";
 import { txnLook } from "../../ui/money";
 import { toast } from "../../ui/toast";
 import { font, space, useTheme } from "../../ui/theme";
@@ -46,6 +48,9 @@ export default function Page() {
     return out.reverse();
   }, [txns, id, a?.opening]);
   if (!a) return null;
+  // A page kept in its own currency shows everything in that currency.
+  const cur = pageCurrency(a);
+  const rupees = (n: number) => formatMoney(n, cur);
   const v = bal[a.id] || 0;
   const k = kindOf(a.kind);
   const party = isParty(a);
@@ -75,13 +80,13 @@ export default function Page() {
               </View>
               <T v="title" style={{ marginTop: 8 }}>{a.name}</T>
               <T v="sub" c="label2">{headline}</T>
-              <Amount testID="page-balance" value={party ? Math.abs(v) : v} v="hero" c={party ? (v > 0 ? "green" : v < 0 ? "red" : "label") : v < 0 ? "red" : "label"} />
+              <Amount testID="page-balance" currency={cur} value={party ? Math.abs(v) : v} v="hero" c={party ? (v > 0 ? "green" : v < 0 ? "red" : "label") : v < 0 ? "red" : "label"} />
               {since ? <T testID="due-since" v="footnote" c={sinceDays > 30 ? "orange" : "label3"}>Open since {shortDate(since)}{sinceDays ? ` · ${sinceDays} day${sinceDays === 1 ? "" : "s"}` : ""}</T> : null}
             </LinearGradient>
             </View>
             <View style={{ flexDirection: "row", gap: 10, marginTop: space.l }}>
               {party && v > 0 ? <Button testID="remind" title="Remind" icon="send" kind="secondary" style={{ flex: 1 }}
-                onPress={() => Share.share({ message: reminderText(a.name, v, settings.name) })} /> : null}
+                onPress={() => Share.share({ message: reminderText(a.name, v, settings.name, cur) })} /> : null}
               {party && v !== 0 ? <Button testID="settle" title="Settle" icon="checkCircle" kind="secondary" style={{ flex: 1 }} onPress={() => { haptic.tap(); setSettling(true); }} /> : null}
               <Button title="Add entry" icon="add" kind="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: "/entry", params: { kind: party ? "transfer" : "expense" } })} />
             </View>
@@ -93,11 +98,11 @@ export default function Page() {
                 <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", marginBottom: space.m }}>
                   {per.map((x) => <Chip key={x.id} label={x.label} active={pid === x.id} onPress={() => setPid(x.id)} />)}
                 </View>
-                <LedgerTable led={led} hide={hide} onOpen={(tid) => tid !== "opening" && router.push({ pathname: "/entry", params: { id: tid } })} />
+                <LedgerTable led={led} hide={hide} cur={cur} onOpen={(tid) => tid !== "opening" && router.push({ pathname: "/entry", params: { id: tid } })} />
                 <View style={{ flexDirection: "row", alignItems: "center", marginTop: space.m, paddingHorizontal: 4 }}>
                   <View style={{ flex: 1 }}>
                     <T v="footnote" c="label2">{meaning(a, led.closing)}</T>
-                    <T v="headline">{hide ? "₹ ••••" : `${rupees(Math.abs(led.closing))} ${side(led.closing)}`}</T>
+                    <T v="headline">{hide ? hiddenMoney(cur) : `${rupees(Math.abs(led.closing))} ${side(led.closing)}`}</T>
                   </View>
                   <Button testID="ledger-pdf" title="Share PDF" icon="share" small onPress={async () => {
                     try {
@@ -105,7 +110,7 @@ export default function Page() {
                       const Print = await import("expo-print"); // loaded on use: older builds without it still open the page
                       const { uri } = await Print.printToFileAsync({ html });
                       await away(() => Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: `${a.name} ledger`, UTI: "com.adobe.pdf" }));
-                    } catch (e: any) { toast(e.message || "Could not make the PDF", { error: true }); }
+                    } catch (e: any) { toast(friendlyError(e, "Could not make the PDF"), { error: true }); }
                   }} />
                 </View>
               </Animated.View>
@@ -122,8 +127,8 @@ export default function Page() {
                   <T v="footnote" c="label2" lines={1}>{shortDate(item.t.date)} · {look.sub}</T>
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
-                  <Amount value={item.delta} sign c={item.delta > 0 ? "green" : "label"} style={{ fontFamily: font.semibold }} />
-                  <Amount value={item.run} v="caption" c="label2" />
+                  <Amount currency={cur} value={item.delta} sign c={item.delta > 0 ? "green" : "label"} style={{ fontFamily: font.semibold }} />
+                  <Amount currency={cur} value={item.run} v="caption" c="label2" />
                 </View>
               </View>
             </View>
@@ -140,7 +145,10 @@ export default function Page() {
 /** Settle all or part of a balance, in cash, bank or UPI. One entry, with Undo. */
 function SettleSheet({ visible, onClose, page, balance, accounts }: { visible: boolean; onClose: () => void; page: any; balance: number; accounts: any[] }) {
   const t = useTheme();
-  const places = accounts.filter((x) => !x.archived && isLiquid(x) && !isParty(x));
+  const cur = pageCurrency(page);
+  const rupees = (n: number) => formatMoney(n, cur);
+  // One amount per entry: settle only through places in the same currency.
+  const places = accounts.filter((x) => !x.archived && isLiquid(x) && !isParty(x) && pageCurrency(x) === cur);
   const [amt, setAmt] = useState("");
   const [via, setVia] = useState<string | undefined>(undefined);
   useBackClose(visible, onClose);
@@ -163,7 +171,7 @@ function SettleSheet({ visible, onClose, page, balance, accounts }: { visible: b
         <Pressable testID="settle-sheet" onPress={() => {}} style={{ backgroundColor: t.elevated, borderRadius: 28, padding: space.l, gap: space.m }}>
           <T v="headline">{balance > 0 ? `${page.name} pays you` : `You pay ${page.name}`}</T>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <T style={{ fontFamily: font.semibold, fontSize: 28, color: t.label2 }}>₹</T>
+            <T style={{ fontFamily: font.semibold, fontSize: 28, color: t.label2 }}>{currencyOf(cur).symbol}</T>
             <TextInput testID="settle-amount" keyboardType="decimal-pad" value={amt} onChangeText={setAmt} placeholder={String(full)} placeholderTextColor={t.label3}
               style={{ flex: 1, fontFamily: font.bold, fontSize: 36, color: t.label, padding: 0, fontVariant: ["tabular-nums"] }} />
           </View>
@@ -187,13 +195,13 @@ function shortDate(d: string) {
 }
 
 /** The ledger as a compact table: Date · Particulars · Dr · Cr · Balance (Dr/Cr), with b/f and totals. */
-function LedgerTable({ led, hide, onOpen }: { led: ReturnType<typeof ledger>; hide: boolean; onOpen: (id: string) => void }) {
+function LedgerTable({ led, hide, onOpen, cur = homeCurrency() }: { led: ReturnType<typeof ledger>; hide: boolean; onOpen: (id: string) => void; cur?: string }) {
   const t = useTheme();
   const { width } = useWindowDimensions();
   const nar = width < 380; // small phones: tighter columns, smaller digits
   const W = { d: nar ? 38 : 44, a: nar ? 52 : 62, b: nar ? 70 : 82 };
-  const n = (v: number) => (hide ? "••" : v ? rupees(v).replace("₹", "") : "");
-  const b = (v: number) => (hide ? "••" : `${rupees(Math.abs(v)).replace("₹", "")} ${side(v)}`);
+  const n = (v: number) => (hide ? "••" : v ? formatMoney(v, cur, { bare: true }) : "");
+  const b = (v: number) => (hide ? "••" : `${formatMoney(Math.abs(v), cur, { bare: true })} ${side(v)}`);
   const cell = { fontFamily: font.regular, fontSize: nar ? 11.5 : 13, fontVariant: ["tabular-nums" as const] };
   const Row = ({ date, what, dr, cr, bal, bold, muted, onPress }: { date: string; what: string; dr: string; cr: string; bal: string; bold?: boolean; muted?: boolean; onPress?: () => void }) => (
     <Press onPress={onPress} disabled={!onPress} scaleTo={0.99} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: nar ? 8 : 12, paddingVertical: 10, gap: nar ? 4 : 6, borderBottomWidth: 0.5, borderColor: t.sep }}>

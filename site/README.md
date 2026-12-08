@@ -9,7 +9,7 @@ npm run build
 npm run preview
 ```
 
-Run these commands from this folder. Vite builds the static site into `dist/`. The download buttons request the latest public GitHub release and link directly to the matching signed APK when present. The ordinary GitHub release link works while the request is loading or unavailable.
+Run these commands from this folder. Vite builds the static site into `dist/`. The download buttons (Liquid Glass Action Button) request the latest public GitHub release and start the matching signed APK when present; the download page also lists its date, size, SHA-256, notes and earlier releases. The ordinary GitHub release link works while the request is loading or unavailable.
 
 ## Liquid Glass playground
 
@@ -19,7 +19,7 @@ The design follows the [Liquid Glass](https://github.com/bilalgursen/liquid-glas
 | --- | --- |
 | Draft and review | Button, Input, Select, Card, Checkbox, Slide to Confirm |
 | Browse a khata | Tabs, Switch, Slider, Search, Button Group, Dropdown Menu, Popover |
-| Vault and report | Badge, Menu, Dialog, Accordion, Action Button, Toaster, Sweep |
+| Vault and report | Menu, Dialog, Accordion, Action Button, Toaster, Sweep |
 
 The report uses the upstream Action Button’s pending and success stages. Its gold Sweep reveals the report summary. The reduced-motion and WebGL fallbacks come from the upstream components.
 

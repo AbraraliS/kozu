@@ -1,6 +1,6 @@
 // Small offline insights for the Today page. Pure, so it is tested. Spending = expense entries,
 // without "Balance fix" corrections.
-import { addDays, BALANCE_FIX, type Txn } from "./money";
+import { addDays, BALANCE_FIX, budgetAlerts, type Txn } from "./money";
 import { spendParts, spentIn } from "./postings";
 
 const spent = (t: Txn) => t.kind === "expense" && t.category !== BALANCE_FIX;
@@ -17,11 +17,16 @@ export function week(txns: Txn[], day: string) {
 
 const total = (txns: Txn[], from: string, to: string) => txns.filter((t) => spent(t) && t.date >= from && t.date <= to).reduce((s, t) => s + mine(t), 0);
 
-export type Insight = { icon: "trend" | "tag" | "calm"; text: string };
+export type Insight = { icon: "trend" | "tag" | "calm" | "warn"; text: string };
 
 /** At most two short lines: this week against last week, and where most money went this month. */
-export function insights(txns: Txn[], day: string, fmt: (n: number) => string): Insight[] {
+export function insights(txns: Txn[], day: string, fmt: (n: number) => string, budget?: { plans?: Record<string, Record<string, number>>; rollover?: boolean }): Insight[] {
   const out: Insight[] = [];
+  // A budget gone over (or about to) comes first: one line, the worst category.
+  if (budget?.plans && Object.keys(budget.plans).length) {
+    const a = budgetAlerts(txns, budget.plans, day.slice(0, 7), day, budget.rollover)[0];
+    if (a) out.push({ icon: "warn", text: a.kind === "over" ? `${a.name} is ${fmt(a.amount)} over budget this month` : `${a.name}: ${a.pct}% of the budget used, ${fmt(a.amount)} left` });
+  }
   const thisWeek = total(txns, addDays(day, -6), day);
   const lastWeek = total(txns, addDays(day, -13), addDays(day, -7));
   if (thisWeek && lastWeek) {

@@ -21,10 +21,10 @@ export const matches = (text: string, w: string[]) => {
 };
 
 export function searchAll(d: SearchData, q: string, limit = 60) {
-  const w = words(q.replace(/[₹,]/g, " "));
+  const w = words(q.replace(/[₹$€£¥,]/g, " "));
   const empty = { pages: [] as Account[], entries: [] as Txn[], cards: [] as Record<string, any>[], notes: [] as SearchData["notes"], holdings: [] as SearchData["holdings"], total: 0 };
   if (!w.length) return empty;
-  const amount = /^\d+(\.\d+)?$/.test(q.replace(/[₹,\s]/g, "")) ? Number(q.replace(/[₹,\s]/g, "")) : null;
+  const amount = /^\d+(\.\d+)?$/.test(q.replace(/[₹$€£¥,\s]/g, "")) ? Number(q.replace(/[₹$€£¥,\s]/g, "")) : null;
   const name = new Map(d.accounts.map((a) => [a.id, a.name]));
 
   const pages = d.accounts.filter((a) => matches([a.name, a.aliases, a.holder, a.last4, kindOf(a.kind).label].filter(Boolean).join(" "), w));

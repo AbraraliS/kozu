@@ -41,6 +41,8 @@ class KozuFillActivity : ReactActivity() {
     // Passwords are on this screen: no screenshots, no preview in recent apps.
     window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
     super.onCreate(null)
+    // Tapjacking guard: ignore touches while another app's window covers this one.
+    window.decorView.filterTouchesWhenObscured = true
     current = WeakReference(this)
     setResult(Activity.RESULT_CANCELED)
   }

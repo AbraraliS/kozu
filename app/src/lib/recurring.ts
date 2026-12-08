@@ -1,6 +1,8 @@
-// Repeating entries (rent, EMI, SIP, salary). Kozu never books them silently: due ones wait on the
-// Today page for one tap, so the book only holds money that really moved.
-import { dayKey, type TxnKind } from "./money";
+// Repeating entries (rent, EMI, SIP, salary). By default due ones wait on the Today page for one tap, so the
+// book only holds money that really moved. A repeat marked "auto" is booked by itself on its day, but only
+// when Kozu is sure (its pages still exist, the date is recent); anything else still waits for a tap.
+import { formatMoney } from "./currency";
+import { addDays, dayKey, type Account, type TxnKind } from "./money";
 
 export type Every = "month" | "week";
 export type Recurring = {
@@ -19,6 +21,8 @@ export type Recurring = {
   /** Last date that was booked or skipped. */
   last?: string;
   paused?: boolean;
+  /** Book by itself on the day (when sure) instead of waiting on Today. */
+  auto?: boolean;
 };
 
 const parse = (k: string) => {
@@ -67,6 +71,40 @@ export function dueRecurring(list: Recurring[], today: string) {
   return due.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** Repeats coming in the next `days` days (after today), soonest first: the bills to keep money for. */
+export function upcomingRecurring(list: Recurring[], today: string, days = 7) {
+  const out: { r: Recurring; date: string }[] = [];
+  for (const r of list) {
+    if (r.paused) continue;
+    const after = r.last && r.last > today ? r.last : today;
+    for (const date of occurrences(r, after, addDays(today, days), 2)) out.push({ r, date });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Of the due repeats, the ones to book by themselves: marked auto, at most 3 days late, with a positive amount
+ *  and every page they use still there (not archived). The rest stay on Today for a tap. */
+export function autoPostable(due: { r: Recurring; date: string }[], accounts: Account[], today: string) {
+  const ok = (id?: string) => !id || accounts.some((a) => a.id === id && !a.archived);
+  return due.filter(({ r, date }) => {
+    if (!r.auto || !(r.amount > 0) || date < addDays(today, -3) || date > today) return false;
+    if (r.kind === "expense") return !!r.from && ok(r.from);
+    if (r.kind === "income") return !!r.to && ok(r.to);
+    return !!r.from && !!r.to && ok(r.from) && ok(r.to);
+  });
+}
+
+/** Money the next `days` days of repeats will take out and bring in (expense and income only). */
+export function upcomingTotals(items: { r: Recurring }[]) {
+  let out = 0;
+  let inn = 0;
+  for (const { r } of items) {
+    if (r.kind === "expense") out += r.amount;
+    else if (r.kind === "income") inn += r.amount;
+  }
+  return { out, in: inn };
+}
+
 /** "Every month on the 5th" / "Every Monday". */
 export function describe(r: Pick<Recurring, "every" | "day">) {
   if (r.every === "week") return `Every ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][r.day]}`;
@@ -76,7 +114,7 @@ export function describe(r: Pick<Recurring, "every" | "day">) {
 }
 
 /** A friendly reminder for someone who owes you, ready for WhatsApp or SMS. */
-export function reminderText(name: string, amount: number, myName?: string) {
-  const amt = `₹${Math.round(amount).toLocaleString("en-IN")}`;
+export function reminderText(name: string, amount: number, myName?: string, currency?: string) {
+  const amt = formatMoney(Math.round(Math.abs(amount)), currency);
   return `Hi ${name}, a gentle reminder about the ${amt} from me. Please send it when you can. Thank you!${myName ? `\n– ${myName}` : ""}`;
 }

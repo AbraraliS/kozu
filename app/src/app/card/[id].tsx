@@ -87,7 +87,7 @@ export default function CardDetail() {
         <View style={{ flexDirection: "row", gap: 10, marginTop: space.l }}>
           {secret && c.username ? <Action testID="copy-user" icon="person" label="Copy username" onPress={() => copy("Username", String(c.username), false)} /> : null}
           {secret && (c.password || c.secretKey || c.phrase) ? <Action testID="copy-pass" icon="copy" label={c.password ? "Copy password" : "Copy secret"} onPress={() => copy(c.password ? "Password" : "Secret", String(c.password || c.secretKey || c.phrase))} /> : null}
-          {secret && c.url ? <Action icon="globe" label="Open site" onPress={() => Linking.openURL(/^https?:/i.test(String(c.url)) ? String(c.url) : `https://${c.url}`).catch(() => {})} /> : null}
+          {secret && c.url ? <Action icon="globe" label="Open site" onPress={() => Linking.openURL(/^https?:/i.test(String(c.url)) ? String(c.url) : `https://${c.url}`).catch(() => toast("Could not open the site", { error: true }))} /> : null}
           {c.barcode ? <Action icon="qr" label="Show code" onPress={() => setBig("code")} /> : null}
           {c.number ? <Action testID="copy-number" icon="copy" label="Copy number" onPress={() => copy(ty.fields.find((f) => f.key === "number")?.label || "Number", String(c.number).replace(/\s/g, ""))} /> : null}
           {photos.length ? <Action icon="photo" label="Photos" onPress={() => setBig(photos[0])} /> : null}
@@ -99,7 +99,7 @@ export default function CardDetail() {
             <Icon name={page.kind === "card" ? "card" : page.kind === "wallet" ? "upi" : "bank"} size={22} color={t.accent} weight="duotone" />
             <View style={{ flex: 1 }}>
               <T v="caption" c="label2">{page.kind === "card" ? "Used so far" : "Balance in Kozu"}</T>
-              <Amount value={page.kind === "card" ? Math.max(0, -(bal[page.id] || 0)) : bal[page.id] || 0} v="headline" />
+              <Amount currency={page.currency} value={page.kind === "card" ? Math.max(0, -(bal[page.id] || 0)) : bal[page.id] || 0} v="headline" />
             </View>
             <Icon name="right" size={16} color={t.label3} />
           </Press>

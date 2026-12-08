@@ -265,5 +265,9 @@ export function errorText(status: number, body: string) {
   try { const j = JSON.parse(body); msg = j.error?.message || j.error || j.message || ""; } catch {}
   if (status === 404) return `Model or address not found${msg ? ` (${String(msg).slice(0, 100)})` : ""}. Pick another model in Settings.`;
   if (status === 429) return "The AI is busy or over its free limit. Try again in a minute.";
+  if (status === 524 || status === 504 || status === 408) return "The AI server took too long (over 100 seconds). Try a shorter text or a smaller model.";
+  if (status === 530 || status === 502 || status === 521 || status === 522 || status === 523) return "The AI server is off or its tunnel is down. Check that it is running.";
+  if (status === 503) return "The AI server is starting or busy. Try again in a minute.";
+  if (status >= 500) return `The AI server had a problem (${status}). Try again in a minute.`;
   return `AI said ${status}${msg ? `: ${String(msg).slice(0, 140)}` : ""}`;
 }

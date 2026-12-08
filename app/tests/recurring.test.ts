@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from "vitest";
-import { describe, dueRecurring, occurrences, reminderText, type Recurring } from "../src/lib/recurring";
+import { autoPostable, describe, dueRecurring, occurrences, reminderText, upcomingRecurring, upcomingTotals, type Recurring } from "../src/lib/recurring";
 
 const rent: Recurring = { id: "r1", kind: "expense", amount: 12000, from: "bank", category: "Home", note: "Rent", every: "month", day: 5, start: "2026-09-01" };
 
@@ -30,5 +30,25 @@ group("recurring", () => {
   });
   it("writes a polite reminder", () => {
     expect(reminderText("Rahul", 2000)).toContain("₹2,000");
+  });
+});
+
+group("auto repeats and upcoming bills", () => {
+  const accounts = [{ id: "bank", name: "Bank", kind: "bank" as const }, { id: "gone", name: "Old", kind: "bank" as const, archived: true }];
+  it("lists what comes in the next week, soonest first", () => {
+    const wifi: Recurring = { ...rent, id: "w", amount: 700, day: 9, note: "WiFi" };
+    const up = upcomingRecurring([rent, wifi, { ...rent, id: "p", paused: true }], "2026-12-04");
+    expect(up.map((u) => [u.r.id, u.date])).toEqual([["r1", "2026-12-05"], ["w", "2026-12-09"]]);
+    expect(upcomingRecurring([{ ...rent, last: "2026-12-05" }], "2026-12-04")).toEqual([]);
+    expect(upcomingTotals(up)).toEqual({ out: 12700, in: 0 });
+  });
+  it("books by itself only when sure", () => {
+    const due = (r: Recurring, date = "2026-12-05") => ({ r, date });
+    const auto = { ...rent, auto: true };
+    expect(autoPostable([due(auto)], accounts, "2026-12-05")).toHaveLength(1);
+    expect(autoPostable([due(rent)], accounts, "2026-12-05")).toHaveLength(0); // not marked auto
+    expect(autoPostable([due({ ...auto, from: "gone" })], accounts, "2026-12-05")).toHaveLength(0); // page archived
+    expect(autoPostable([due({ ...auto, from: undefined })], accounts, "2026-12-05")).toHaveLength(0);
+    expect(autoPostable([due(auto, "2026-11-05")], accounts, "2026-12-05")).toHaveLength(0); // a month late: ask
   });
 });

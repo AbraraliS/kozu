@@ -31,10 +31,25 @@ function sameText(a, b) {
   return diff === 0;
 }
 
+// Size is checked on the bytes actually read too: a chunked body has no content-length to trust.
 async function readBody(c) {
   const len = Number(c.req.header("content-length") || 0);
   if (len > MAX_BODY) throw Object.assign(new Error("Too large"), { status: 413 });
-  return c.req.json();
+  const text = await c.req.text();
+  if (text.length > MAX_BODY) throw Object.assign(new Error("Too large"), { status: 413 });
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw Object.assign(new Error("Bad request"), { status: 400 });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw Object.assign(new Error("Bad request"), { status: 400 });
+  return body;
+}
+
+// Compares two secrets without leaking their length or where they differ (both are hashed first).
+async function sameSecret(a, b) {
+  return sameText(await textHash(String(a)), await textHash(String(b)));
 }
 
 function checkKeyinfo(k) {
@@ -56,6 +71,32 @@ async function auth(c, vaultId) {
   return sameText(hash, row.token_hash) ? row : null;
 }
 
+// CORS for the Kozu web app (web/): off unless ALLOWED_ORIGINS lists the web app's address(es), comma-separated,
+// e.g. "https://kozu.example.com". The phone app does not need it. Only listed origins get CORS headers.
+function allowedOrigin(c) {
+  const origin = c.req.header("origin") || "";
+  const list = String(c.env?.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean);
+  return origin && list.includes(origin) ? origin : null;
+}
+app.use("/api/*", async (c, next) => {
+  const origin = allowedOrigin(c);
+  if (c.req.method === "OPTIONS") {
+    if (!origin) return c.body(null, 204);
+    return c.body(null, 204, {
+      "access-control-allow-origin": origin,
+      "access-control-allow-methods": "GET, POST, DELETE",
+      "access-control-allow-headers": "content-type, authorization, x-join, x-otp",
+      "access-control-max-age": "600",
+      vary: "Origin",
+    });
+  }
+  await next();
+  if (origin) {
+    c.res.headers.set("access-control-allow-origin", origin);
+    c.res.headers.append("vary", "Origin");
+  }
+});
+
 app.use("/api/*", async (c, next) => {
   if (await limited(c, "API_LIMIT")) return json(c, 429, { error: "Too many requests. Try again in a minute." });
   await next();
@@ -69,7 +110,7 @@ app.get("/api/v1/health", (c) => json(c, 200, { ok: true, app: "kosh", version: 
 app.post("/api/v1/register", async (c) => {
   if (await limited(c, "REGISTER_LIMIT")) return json(c, 429, { error: "Too many requests. Try again later." });
   const { vaultId, tokenHash, keyinfo, invite } = await readBody(c);
-  if (c.env.INVITE_CODE && !sameText(String(invite || ""), c.env.INVITE_CODE)) return json(c, 403, { error: "This server needs an invite code." });
+  if (c.env.INVITE_CODE && !(await sameSecret(invite || "", c.env.INVITE_CODE))) return json(c, 403, { error: "This server needs an invite code." });
   if (!ID_RE.test(vaultId || "") || typeof tokenHash !== "string" || tokenHash.length !== 44 || !checkKeyinfo(keyinfo) || keyinfo.vaultId !== vaultId) {
     return json(c, 400, { error: "Bad request" });
   }
@@ -154,15 +195,23 @@ app.get("/api/v1/keyinfo/:id", async (c) => {
     const code = c.req.header("x-otp");
     if (!code) return json(c, 401, { error: "Two-step login is on. Enter the code from your authenticator.", need: "code" });
     const step = await codeStep(t.s, code, t.last);
+    // Both updates are single atomic statements on the stored value, not a write-back of what this request
+    // read: many requests at once can neither skip the count of wrong codes nor use one code twice.
     if (step < 0) {
-      t.fails = (t.fails || 0) + 1;
-      if (t.fails >= 5) { t.fails = 0; t.until = Date.now() + 15 * 60_000; }
-      await c.env.DB.prepare("UPDATE vaults SET totp = ? WHERE id = ?").bind(JSON.stringify(t), vault.id).run();
+      const row = await c.env.DB.prepare(
+        "UPDATE vaults SET totp = json_set(totp, '$.fails', COALESCE(json_extract(totp, '$.fails'), 0) + 1) WHERE id = ? AND totp IS NOT NULL RETURNING totp",
+      ).bind(vault.id).first();
+      const now = row?.totp ? JSON.parse(row.totp) : null;
+      if (now && now.fails >= 5) {
+        await c.env.DB.prepare("UPDATE vaults SET totp = json_set(totp, '$.fails', 0, '$.until', ?) WHERE id = ? AND totp IS NOT NULL")
+          .bind(Date.now() + 15 * 60_000, vault.id).run();
+      }
       return json(c, 401, { error: "That code is not right.", need: "code" });
     }
-    t.last = step;
-    t.fails = 0;
-    await c.env.DB.prepare("UPDATE vaults SET totp = ? WHERE id = ?").bind(JSON.stringify(t), vault.id).run();
+    const used = await c.env.DB.prepare(
+      "UPDATE vaults SET totp = json_set(totp, '$.last', ?, '$.fails', 0) WHERE id = ? AND totp IS NOT NULL AND COALESCE(json_extract(totp, '$.last'), 0) < ? AND COALESCE(json_extract(totp, '$.until'), 0) <= ? RETURNING id",
+    ).bind(step, vault.id, step, Date.now()).first();
+    if (!used) return json(c, 401, { error: "That code is not right.", need: "code" });
   }
   return json(c, 200, { keyinfo: JSON.parse(vault.keyinfo) });
 });
@@ -189,7 +238,7 @@ app.post("/api/v1/sync", async (c) => {
           `INSERT INTO records (vault_id, id, seq, updated_at, deleted, blob) VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT (vault_id, id) DO UPDATE SET seq = excluded.seq, updated_at = excluded.updated_at, deleted = excluded.deleted, blob = excluded.blob
            WHERE excluded.updated_at > records.updated_at`,
-        ).bind(vault.id, r.id, base + i + 1, Math.floor(r.updatedAt), r.deleted ? 1 : 0, r.deleted ? "" : r.blob),
+        ).bind(vault.id, r.id, base + i + 1, Math.floor(r.updatedAt), r.deleted ? 1 : 0, r.deleted ? "" : (r.blob ?? "")),
       );
     });
   }
@@ -221,6 +270,84 @@ app.post("/api/v1/delete", async (c) => {
   const vault = await auth(c, body.vaultId);
   if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
   await c.env.DB.batch([c.env.DB.prepare("DELETE FROM records WHERE vault_id = ?").bind(vault.id), c.env.DB.prepare("DELETE FROM vaults WHERE id = ?").bind(vault.id)]);
+  return json(c, 200, { ok: true });
+});
+
+// ---------- Shared notes (read-only links from the web app) ----------
+// The web app encrypts a note with a fresh random key that lives only in the link's #fragment (never sent to any
+// server), so this table holds ciphertext only. Only a signed-in vault can make or delete a share; anyone with the
+// link can fetch the ciphertext until it expires. Needs the `shares` table (worker/schema.sql).
+const SHARE_ID_RE = /^[A-Za-z0-9_-]{22}$/;
+const SHARE_MAX = 200_000; // bytes of ciphertext (text notes; photos are not shared)
+const SHARE_PER_VAULT = 100;
+const SHARE_MAX_TTL = 30 * 24 * 3600_000;
+const noShares = (c) => json(c, 501, { error: "Sharing is not set up on this server yet." });
+const missingTable = (e) => /no such table/i.test(String(e?.message || e));
+
+app.post("/api/v1/share", async (c) => {
+  const body = await readBody(c);
+  const vault = await auth(c, body.vaultId);
+  if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
+  const ttl = Math.floor(Number(body.ttl) || 7 * 24 * 3600_000);
+  if (!SHARE_ID_RE.test(body.id || "") || typeof body.blob !== "string" || !body.blob.startsWith("k1.") || body.blob.length > SHARE_MAX || ttl < 60_000 || ttl > SHARE_MAX_TTL) {
+    return json(c, 400, { error: "Bad request" });
+  }
+  const now = Date.now();
+  try {
+    await c.env.DB.prepare("DELETE FROM shares WHERE expires_at < ?").bind(now).run();
+    const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM shares WHERE vault_id = ?").bind(vault.id).first();
+    if ((count?.n || 0) >= SHARE_PER_VAULT) return json(c, 429, { error: "Too many shared notes. Stop sharing some first." });
+    const taken = await c.env.DB.prepare("SELECT id FROM shares WHERE id = ?").bind(body.id).first();
+    if (taken) return json(c, 409, { error: "Try again." });
+    await c.env.DB.prepare("INSERT INTO shares (id, vault_id, blob, created_at, expires_at) VALUES (?, ?, ?, ?, ?)").bind(body.id, vault.id, body.blob, now, now + ttl).run();
+  } catch (e) {
+    if (missingTable(e)) return noShares(c);
+    throw e;
+  }
+  return json(c, 200, { ok: true, id: body.id, expiresAt: now + ttl });
+});
+
+// The owner's shares (ids and dates only), to see and stop them.
+app.post("/api/v1/shares", async (c) => {
+  const body = await readBody(c);
+  const vault = await auth(c, body.vaultId);
+  if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
+  try {
+    const { results } = await c.env.DB.prepare("SELECT id, created_at AS createdAt, expires_at AS expiresAt FROM shares WHERE vault_id = ? AND expires_at >= ? ORDER BY created_at DESC")
+      .bind(vault.id, Date.now())
+      .all();
+    return json(c, 200, { shares: results || [] });
+  } catch (e) {
+    if (missingTable(e)) return json(c, 200, { shares: [], off: true });
+    throw e;
+  }
+});
+
+app.get("/api/v1/share/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!SHARE_ID_RE.test(id)) return json(c, 404, { error: "Not found" });
+  let row;
+  try {
+    row = await c.env.DB.prepare("SELECT blob, expires_at AS expiresAt FROM shares WHERE id = ?").bind(id).first();
+  } catch (e) {
+    if (missingTable(e)) return json(c, 404, { error: "Not found" });
+    throw e;
+  }
+  if (!row || row.expiresAt < Date.now()) return json(c, 404, { error: "This link has expired or was stopped." });
+  return json(c, 200, { blob: row.blob, expiresAt: row.expiresAt });
+});
+
+app.delete("/api/v1/share/:id", async (c) => {
+  const id = c.req.param("id");
+  const vault = await auth(c, c.req.query("vault") || "");
+  if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
+  if (!SHARE_ID_RE.test(id)) return json(c, 404, { error: "Not found" });
+  try {
+    await c.env.DB.prepare("DELETE FROM shares WHERE id = ? AND vault_id = ?").bind(id, vault.id).run();
+  } catch (e) {
+    if (missingTable(e)) return noShares(c);
+    throw e;
+  }
   return json(c, 200, { ok: true });
 });
 

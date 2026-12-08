@@ -3,6 +3,19 @@
 Kozu holds bank logins, card numbers, IDs and passwords, so it is built so that losing the phone, the sync
 server or a backup file does not give anyone those secrets. This page says how, and what it cannot protect.
 
+## Threat model in short
+
+Kozu tries to protect your data against:
+
+- someone who gets the phone while Kozu is locked, or a copy of its database or backup file;
+- the sync server, or whoever runs or takes over it (it is treated as untrusted);
+- other apps on the same phone that are not rooted: overlays that trick you into tapping, apps that open
+  Kozu with a crafted link, apps that read the clipboard or screenshots, and phone-to-phone or cloud copies
+  made by Android itself.
+
+It cannot protect against a phone that is rooted, infected with malware that has accessibility or root
+access, or unlocked and in someone else's hands while Kozu is open. See **Limits** below.
+
 ## Encryption
 
 - Every record is encrypted on the phone with AES-256-GCM before it is stored, synced or backed up. Each write
@@ -32,8 +45,40 @@ server or a backup file does not give anyone those secrets. This page says how, 
   changing the master password, making a new recovery key, and turning 2FA off. Fingerprint unlock does not
   ask. The recovery key turns 2FA off if the authenticator is lost.
 - After 5 wrong master passwords each next try waits longer (30 s, doubling, up to 15 minutes).
-- Copied secrets are marked sensitive (hidden from keyboard clipboard previews) and cleared after 45 s.
-- Android backups of the app's data are off (`allowBackup=false`).
+- Copied secrets are marked sensitive (hidden from keyboard clipboard previews) and cleared after 45 s (the
+  recovery key after 2 minutes). Android 10+ does not let a background app read the clipboard, so when Kozu is
+  not in front at that moment it clears the clipboard without checking what is there.
+- Android backups of the app's data are off: `allowBackup=false` for Google Drive backups, and data extraction
+  rules that exclude every file from both cloud backup and phone-to-phone transfer (which Android 12+ would
+  otherwise still allow).
+- **Overlays (tapjacking):** Kozu's windows ignore touches while another app's window covers them
+  (`filterTouchesWhenObscured`), so a fake screen on top cannot make you tap "Copy" or "Fill" in Kozu.
+  Android 12+ also blocks most such overlays itself.
+- **Links from other apps:** a `kosh://` link can open only the home page or the bank-message inbox, and
+  any values in it are dropped. Notification taps open only the screens Kozu's own reminders use. Nothing
+  can be pre-filled, saved or revealed from a link.
+- **App components:** only what Android needs is reachable from outside: the launcher screen, the
+  autofill service (only Android itself can bind it), and the new-SMS receiver (only the phone's SMS system
+  can send to it). The autofill window is not exported.
+- **Rooted or debugged phone:** release builds show a one-time warning when the phone looks rooted or a
+  debugger is attached. These checks are hints that are easy to hide from; Kozu never relies on them.
+
+## SMS and OTPs
+
+Reading bank SMS is off until you turn it on, and needs Android's SMS permission.
+
+- The SMS inbox is read on the phone by Kozu's own code (`app/modules/kosh-sms`). Before a message reaches
+  the rest of the app, the native code blanks out the text and sender of any message that looks like a
+  login or payment code (OTP, verification code, "do not share", "... is your code") and of any message
+  with no money word in it (personal chats). Only the message id and time cross over for those.
+- From bank and UPI messages Kozu keeps a short summary ("Debited INR 500 UPI"), the amount, the matched page,
+  the merchant name and the bank reference. The message text itself is never stored, logged or synced.
+- Items waiting for your tap (and their copies in the recycle bin) stay on the phone: they are left out of
+  sync. An item you confirm becomes a normal diary entry, which syncs encrypted like every other entry.
+- The optional "Alert me" notification shows only the amount and direction ("₹1,250 debited"), is hidden on
+  the lock screen ("New bank message"), and disappears after 2 minutes. OTP and offer messages never cause
+  one. It opens only Kozu's inbox.
+- Kozu has no crash reporting or analytics, and release builds do not log message contents.
 
 ## What leaves the phone
 
@@ -51,7 +96,11 @@ server or a backup file does not give anyone those secrets. This page says how, 
   - forge or replay records: every record opens only with the vault key under its own id, and an old copy
     passed off as newer is refused;
   - make the app do anything: the server only stores and returns blobs.
-- The API is rate limited per address (120 calls a minute, 5 new vaults a minute).
+- The API is rate limited per address (120 calls a minute, 5 new vaults a minute). Request bodies are capped
+  at 8 MB (checked on the bytes read, not only the declared length), ids are checked against a strict
+  pattern, every database query is parameterised, secrets and hashes are compared in constant time, and the
+  2FA counters are updated in one database statement, so many requests at once cannot skip the wrong-code
+  lock or use one code twice. The server sends no CORS headers: browsers on other sites cannot call it.
 - **Backup file**: everything, encrypted: the same ciphertext rows plus the password-wrapped key. There is
   no plain-text export of passwords or entries.
 - **Kozu AI**: only the money side, with numbers masked. Passwords, card and ID numbers are never sent.
@@ -68,6 +117,15 @@ server or a backup file does not give anyone those secrets. This page says how, 
 - Use a long master password. A copy of the phone's database cannot be guessed at without the phone; the
   sync server's copy can be, by someone who has the link code and, with 2FA on, the authenticator.
 - If the phone has no screen lock, Kozu cannot do the second check and refuses to show secrets.
+- The root and debugger warning is a hint, not a protection: rooting tools can hide from it.
+- With the SMS permission granted, Kozu itself can read the whole inbox; the filtering above is Kozu's own
+  code, not an Android limit. Other apps with that permission can read your SMS too, Kozu cannot stop them.
+- The OTP filter is a list of common wordings. A code message worded in an unusual way could pass it; such a
+  message is still dropped later unless it also reads as a bank debit or credit, and even then only the
+  short summary is kept.
+- Debug builds (for development only) allow screenshots and keep the vault open on the emulator.
+- The public sync server has no storage quota per vault; a self-hosted server can require an invite code
+  (`INVITE_CODE`).
 
 ## Reporting a problem
 

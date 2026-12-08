@@ -34,7 +34,7 @@ for (const [route, html] of documents) {
 const home = documents.get('')
 const schema = JSON.parse(home.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1])
 assert.equal(schema['@graph'].find((item) => item['@type'] === 'SoftwareApplication').operatingSystem, 'Android')
-assert.equal(schema['@graph'].find((item) => item['@type'] === 'FAQPage').mainEntity.length, 6)
+assert.equal(schema['@graph'].find((item) => item['@type'] === 'FAQPage').mainEntity.length, 8)
 assert.match(readFileSync(resolve(dist, '404.html'), 'utf8'), /Back to Kozu/)
 if (siteUrl) {
   const sitemap = readFileSync(resolve(dist, 'sitemap.xml'), 'utf8')

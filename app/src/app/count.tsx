@@ -10,6 +10,7 @@ import { balances, countTotal, DENOMS, nowTime, today } from "../lib/money";
 import { useDraft } from "../lib/draft";
 import { useVault } from "../lib/vault";
 import { Button, Card, Chip, T, haptic, rupees } from "../ui/kit";
+import { homeSymbol } from "../lib/currency";
 import { toast } from "../ui/toast";
 import { font, radius, space, useTheme } from "../ui/theme";
 
@@ -50,7 +51,7 @@ export default function Count() {
         <Card pad={false} style={{ marginTop: space.l }}>
           {DENOMS.map((d, i) => (
             <View key={d} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, height: 54, borderBottomWidth: i === DENOMS.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
-              <T v="headline" num style={{ width: 70 }}>₹{d}</T>
+              <T v="headline" num style={{ width: 70 }}>{homeSymbol()}{d}</T>
               <T v="callout" c="label3">×</T>
               <TextInput
                 testID={`denom-${d}`}

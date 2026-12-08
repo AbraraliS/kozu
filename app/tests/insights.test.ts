@@ -23,3 +23,13 @@ describe("insights", () => {
     expect(suggestions(list, "2026-12-04")[0]).toBe("Where did my money go this week?");
   });
 });
+
+describe("budget warning in For You", () => {
+  it("puts the worst budget first, only when there is a plan", () => {
+    const list = [tx("2026-12-02", 1200), tx("2026-12-03", 100, "Fuel")];
+    const out = insights(list, "2026-12-05", fmt, { plans: { "2026-12": { Food: 1000 } } });
+    expect(out[0]).toEqual({ icon: "warn", text: "Food is ₹200 over budget this month" });
+    expect(insights(list, "2026-12-05", fmt).some((i) => i.icon === "warn")).toBe(false);
+    expect(insights(list, "2026-12-05", fmt, { plans: { "2026-12": { Food: 5000 } } }).some((i) => i.icon === "warn")).toBe(false);
+  });
+});

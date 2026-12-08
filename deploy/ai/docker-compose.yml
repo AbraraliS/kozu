@@ -1,0 +1,79 @@
+# Kozu AI server: Ollama behind a token check.
+#
+#   cp .env.example .env      # then set KOZU_AI_TOKEN (openssl rand -hex 32)
+#   docker compose up -d
+#
+# The proxy listens on 127.0.0.1:8090 only. Reach it from the phone through a tunnel
+# (see README.md), or add the "tunnel" profile to run cloudflared here:
+#   docker compose --profile tunnel up -d
+#
+# Kozu calls two Ollama endpoints through the proxy, with "Authorization: Bearer <token>":
+#   GET  /api/tags   (list models)
+#   POST /api/chat   (streamed NDJSON answers)
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: "${OLLAMA_KEEP_ALIVE:--1}"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: "q8_0"
+    volumes:
+      - ollama:/root/.ollama
+    # No ports: Ollama has no login, so only the proxy can reach it.
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    # NVIDIA GPU (optional): uncomment if the host has the NVIDIA container toolkit.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # Downloads the model once, then exits. Runs again on every "up"; a model already
+  # downloaded is only checked.
+  pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: "http://ollama:11434"
+    entrypoint: ["/bin/ollama"]
+    command: ["pull", "${KOZU_AI_MODEL:-gemma4:e4b}"]
+    restart: "no"
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - ollama
+    environment:
+      # Compose refuses to start if the token is missing or empty.
+      KOZU_AI_TOKEN: "${KOZU_AI_TOKEN:?Set KOZU_AI_TOKEN in .env (openssl rand -hex 32)}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:${KOZU_AI_PORT:-8090}:8090"
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    depends_on:
+      - proxy
+    environment:
+      # Set CLOUDFLARE_TUNNEL_TOKEN in .env to use this profile.
+      TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:-}"
+    command: ["tunnel", "--no-autoupdate", "run"]
+
+volumes:
+  ollama:

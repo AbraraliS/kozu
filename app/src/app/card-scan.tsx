@@ -1,6 +1,7 @@
 // Card camera: hold a bank card, ID or pass inside the card-shaped frame and tap the shutter. The photo is
 // cropped to the frame (with a small margin, so nothing is cut), then read on the phone. Front first, then an
 // optional back. A document scanner hunts for paper edges and often crops cards wrong; a fixed frame does not.
+import { friendlyError } from "../lib/errors";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { router } from "expo-router";
@@ -58,7 +59,7 @@ export default function CardScan() {
       if (next.length >= 2) finish(next);
     } catch (e: any) {
       setBusy("");
-      toast(e?.message || "Could not take the photo", { error: true });
+      toast(friendlyError(e, "Could not take the photo"), { error: true });
     }
   };
 
@@ -79,7 +80,7 @@ export default function CardScan() {
       router.replace("/card-edit");
     } catch (e: any) {
       setBusy("");
-      toast(e?.message || "Could not read the card", { error: true });
+      toast(friendlyError(e, "Could not read the card"), { error: true });
     }
   };
 

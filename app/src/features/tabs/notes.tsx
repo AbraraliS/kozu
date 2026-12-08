@@ -6,8 +6,8 @@ import { useEffect, useMemo, useState, memo } from "react";
 import { Share, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { Note, useNotes } from "../../lib/hooks";
-import { allLabels, masonry, matches, progress, sortNotes, toText } from "../../lib/notes";
-import { loadPhoto, useVault } from "../../lib/vault";
+import { allLabels, masonry, matches, noteToMarkdown, progress, sortNotes } from "../../lib/notes";
+import { away, loadPhoto, useVault } from "../../lib/vault";
 import { Icon } from "../../ui/Icon";
 import { Chip, Empty, IconButton, Press, T } from "../../ui/kit";
 import { Fab, Screen } from "../../ui/Screen";
@@ -88,7 +88,7 @@ function NoteCardImpl({ n }: { n: Note }) {
       <Press testID={`note-${n.title}`} scaleTo={0.97} onPress={() => router.push({ pathname: "/note/[id]", params: { id: n.id } })}
         onLongPress={() => openMenu({ title: n.title || "Note", items: [
           { label: n.pinned ? "Unpin" : "Pin", icon: "pin", onPress: () => useVault.getState().put("note", { ...n, pinned: !n.pinned } as any) },
-          { label: "Share", icon: "share", onPress: () => Share.share({ message: toText(n) }) },
+          { label: "Share", icon: "share", onPress: () => { void away(() => Share.share({ message: noteToMarkdown(n) })); } },
           { label: n.archived ? "Move out of archive" : "Archive", icon: "box", onPress: () => useVault.getState().put("note", { ...n, archived: !n.archived } as any) },
           { label: "Delete", icon: "trash", danger: true, onPress: async () => {
             const copy = { ...n };

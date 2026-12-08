@@ -2,6 +2,8 @@
 // Only the amount, the words of the entry and the page name go to the AI (never card or ID numbers).
 // The vault is locked whenever Kozu is closed, so this runs only while the app is open.
 import { categoriesFor, cleanCatName, knownCat, type Account, type Txn } from "./money";
+import { redact } from "./redact";
+import { formatMoney, txnCurrency } from "./currency";
 
 const BATCH = 40;
 
@@ -12,9 +14,9 @@ export function untidy(txns: Txn[]) {
 
 export function tidyPrompt(list: Txn[], accounts: Account[]) {
   const name = (id?: string) => accounts.find((a) => a.id === id)?.name || "";
-  const lines = list.map((t, i) => `r${i + 1}: ${t.kind} ₹${t.amount} "${(t.note || "").slice(0, 80)}" ${t.kind === "expense" ? "to " + name(t.to) : "from " + name(t.from)}`.trim());
+  const lines = list.map((t, i) => `r${i + 1}: ${t.kind} ${formatMoney(t.amount, txnCurrency(t, accounts))} "${redact(t.note || "").slice(0, 80)}" ${t.kind === "expense" ? "to " + name(t.to) : "from " + name(t.from)}`.trim());
   return {
-    system: `You sort money entries from an Indian diary into categories. Spending categories: ${categoriesFor("expense").map((c) => c[0]).join(", ")}. Income categories: ${categoriesFor("income").map((c) => c[0]).join(", ")}. Use these names. Only when none fits and the entry clearly belongs to a kind of its own, give a short new name (1-2 words, Title Case, like "Pet Care"), never "Other". If unsure, leave it out. Reply JSON only: {"r1":"Food","r2":"Salary"}`,
+    system: `You sort money entries from a personal money diary (English, Hindi, Gujarati or Hinglish) into categories. Spending categories: ${categoriesFor("expense").map((c) => c[0]).join(", ")}. Income categories: ${categoriesFor("income").map((c) => c[0]).join(", ")}. Use these names. Only when none fits and the entry clearly belongs to a kind of its own, give a short new name (1-2 words, Title Case, like "Pet Care"), never "Other". If unsure, leave it out. Reply JSON only: {"r1":"Food","r2":"Salary"}`,
     user: lines.join("\n"),
   };
 }
@@ -33,6 +35,15 @@ export function readTidy(reply: Record<string, unknown> | null, list: Txn[]) {
     if (name && name.toLowerCase() !== "other") out.push({ id: t.id, category: name });
   });
   return out;
+}
+
+/** One batch from `txns` (the entries of a queued job): returns what was sent and what Kozu AI sorted, so the
+ *  queue can take them off its list. The caller saves the changes. */
+export async function tidyBatch(ask: (system: string, user: string) => Promise<Record<string, unknown> | null>, txns: Txn[], accounts: Account[]) {
+  const list = untidy(txns);
+  if (!list.length) return { sent: [] as string[], changes: [] as { id: string; category: string }[] };
+  const p = tidyPrompt(list, accounts);
+  return { sent: list.map((t) => t.id), changes: readTidy(await ask(p.system, p.user), list) };
 }
 
 /** One pass. `ask` sends the system and user text to Kozu AI (JSON mode) and returns the parsed reply. */

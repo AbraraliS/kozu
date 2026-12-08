@@ -1,16 +1,17 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="round" data-buttons="pill" data-motion>
+<html lang="en" class="dark" data-type="software" data-radius="round" data-buttons="pill" data-motion>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#121116">
+  <meta name="color-scheme" content="dark">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
-  <title>Kozu — Private money diary for Android</title>
-  <meta name="description" content="Kozu is a free Android money diary and khata book with an encrypted wallet, password manager and notes. Try the sample diary or download the signed APK.">
+  <title>Kozu — Private money diary, khata book and password manager for Android</title>
+  <meta name="description" content="Kozu is a free, open source Android money diary and khata book with an encrypted wallet, password manager and notes. Works with any currency, offline first, self-hostable.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Kozu — Private money diary for Android">
-  <meta property="og:description" content="A money diary, khata book and encrypted vault in one open source Android app.">
+  <meta property="og:title" content="Kozu — Private money diary, khata book and password manager for Android">
+  <meta property="og:description" content="Write your day in plain words and Kozu turns it into khata entries. Encrypted vault for passwords, cards and notes. Free and open source.">
   <meta property="og:image" content="./assets/share.png">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="./assets/favicon.png" type="image/png">
@@ -39,11 +40,17 @@
           <p class="kicker">Kozu for Android</p>
           <h1 id="hero-title">Write the day.<br>See where it went.</h1>
           <p class="lead">A private money diary that turns your words into khata entries, with an encrypted vault for passwords, cards and notes.</p>
-          <a class="pill pill-gold" href="https://github.com/AbraraliS/kozu/releases/latest" data-release-download>
-            <span class="glass-fx" data-glass="gold" data-glass-host aria-hidden="true"></span>
-            Download for Android <span aria-hidden="true">↓</span>
-          </a>
-          <p class="fine">Free and open source · Signed APK on GitHub</p>
+          <div class="hero-actions">
+            <span class="download-action" data-download-action data-label="Download for Android"><a class="pill pill-gold" href="https://github.com/AbraraliS/kozu/releases/latest" data-release-download>
+              <span class="glass-fx" data-glass="gold" aria-hidden="true"></span>
+              Download for Android <span aria-hidden="true">↓</span>
+            </a></span>
+            <a class="pill pill-quiet" href="./playground/">
+              <span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>
+              Try it in the browser <span aria-hidden="true">→</span>
+            </a>
+          </div>
+          <p class="fine">Free and open source (AGPL 3.0) · Android 13+ · <span data-release-version>Signed APK on GitHub</span></p>
         </div>
         <div class="stage" id="preview" aria-labelledby="preview-heading">
           <div class="stage-column">
@@ -148,6 +155,73 @@
         </a>
       </div>
     </section>
+    <section class="band" id="currency" aria-labelledby="currency-title">
+      <div class="frame content-section split-section">
+        <div class="section-heading">
+          <p class="kicker">Any currency</p>
+          <h2 id="currency-title">Works with any currency.</h2>
+          <p>Pick yours in Settings. Balances, khata pages and reports follow it, so Kozu fits rupees, dollars, euros, dirhams or whatever you count in.</p>
+        </div>
+        <ul class="currency-grid" aria-label="The same sample balance shown in different currencies">
+          <li><span>Indian rupee</span><strong>₹12,460</strong></li>
+          <li><span>US dollar</span><strong>$12,460</strong></li>
+          <li><span>Euro</span><strong>€12,460</strong></li>
+          <li><span>UAE dirham</span><strong>AED 12,460</strong></li>
+          <li><span>British pound</span><strong>£12,460</strong></li>
+          <li><span>Japanese yen</span><strong>¥12,460</strong></li>
+        </ul>
+      </div>
+    </section>
+    <section class="band" id="self-host" aria-labelledby="selfhost-title">
+      <div class="frame content-section">
+        <div class="section-heading">
+          <p class="kicker">Self-host</p>
+          <h2 id="selfhost-title">Self-host every part.</h2>
+          <p>Kozu works fully offline on the phone. Each server is optional: run only the parts you want, on a machine or free plan you control.</p>
+        </div>
+        <div class="host-grid">
+          <article class="host-card">
+            <span class="host-tag">Local AI</span>
+            <h3>Kozu AI on your own machine</h3>
+            <p>Run Ollama behind a small token-checking proxy with Docker Compose or on any Linux VM. No cloud AI provider needed.</p>
+            <a href="https://github.com/AbraraliS/kozu/tree/main/deploy/ai">deploy/ai <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="host-card">
+            <span class="host-tag">Sync server</span>
+            <h3>Encrypted sync between phones</h3>
+            <p>A Cloudflare Worker with a D1 database that fits the free plan. One script sets it up. It stores only ciphertext; cards, IDs and passwords never sync.</p>
+            <a href="https://github.com/AbraraliS/kozu/tree/main/deploy/sync">deploy/sync <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="host-card">
+            <span class="host-tag">Personal web app <em>In progress</em></span>
+            <h3>Kozu in your browser, for you only</h3>
+            <p>A web app that unlocks your own vault and reads from your own sync server. It is still being built; its deploy guide will follow.</p>
+            <a href="https://github.com/AbraraliS/kozu/tree/main/web">web <span aria-hidden="true">↗</span></a>
+          </article>
+        </div>
+        <a class="pill pill-quiet section-link" href="https://github.com/AbraraliS/kozu/tree/main/deploy">
+          <span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>
+          All self-host guides <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </section>
+    <section class="band" id="open-source" aria-labelledby="oss-title">
+      <div class="frame content-section split-section">
+        <div class="section-heading">
+          <p class="kicker">Open source</p>
+          <h2 id="oss-title">Built in the open.</h2>
+          <p>Kozu’s code is public under the GNU AGPL 3.0. Read it, build the APK yourself, report a problem or send a fix.</p>
+        </div>
+        <ul class="oss-links">
+          <li><a href="https://github.com/AbraraliS/kozu"><strong>Source code</strong><span>Android app, sync server and website</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/CONTRIBUTING.md"><strong>Contributing guide</strong><span>How to propose a change</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/issues"><strong>Issues</strong><span>Report a bug or ask for a feature</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/docs/BUILDING.md"><strong>Build from source</strong><span>Make and sign your own APK</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/SECURITY.md"><strong>Security policy</strong><span>Report a vulnerability privately</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/LICENSE"><strong>Licence</strong><span>GNU AGPL 3.0</span></a></li>
+        </ul>
+      </div>
+    </section>
     <section class="band" id="faq" aria-labelledby="faq-title">
       <div class="frame content-section faq-layout">
         <div class="section-heading"><h2 id="faq-title">Common questions.</h2></div>
@@ -158,6 +232,8 @@
           <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>What’s a khata?</summary><p>A khata is a ledger. In Kozu, banks, cash, cards and people can each have a page with a running balance.</p></details>
           <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Can it fill passwords?</summary><p>Yes. Enable Kozu as your Android autofill service to use saved logins in supported apps and browsers.</p></details>
           <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>What if I forget my vault password?</summary><p>Use the recovery code Kozu gave you during setup to reset it. Keep the code somewhere safe.</p></details>
+          <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Which currencies does Kozu support?</summary><p>Any currency. Choose yours in Settings and Kozu shows balances, khata pages and reports in it.</p></details>
+          <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Can I host the servers myself?</summary><p>Yes. Sync and Kozu AI are optional, and both can run on your own machine or free plan: a Cloudflare Worker for encrypted sync and Ollama for AI. The guides are in the deploy folder on GitHub.</p></details>
         </div>
       </div>
     </section>
@@ -165,38 +241,53 @@
       <div class="frame content-section">
         <img src="./assets/favicon.png" alt="" width="64" height="64">
         <h2 id="download-title">Start your money diary.</h2>
-        <a class="pill pill-gold" href="https://github.com/AbraraliS/kozu/releases/latest" data-release-download>
-          <span class="glass-fx" data-glass="gold" data-glass-host aria-hidden="true"></span>
+        <p class="close-note">Free, no ads, no account. Your records stay encrypted on your phone.</p>
+        <span class="download-action" data-download-action data-label="Download for Android"><a class="pill pill-gold" href="https://github.com/AbraraliS/kozu/releases/latest" data-release-download>
+          <span class="glass-fx" data-glass="gold" aria-hidden="true"></span>
           Download for Android <span aria-hidden="true">↓</span>
-        </a>
-        <a class="stage-link" href="./download/">Installation and updates</a>
+        </a></span>
+        <a class="stage-link" href="./download/">Installation, checksums and earlier releases</a>
       </div>
     </section>
   </main>
-  <footer class="band">
+  <footer class="band site-footer">
     <div class="frame footer-grid">
       <div class="footer-brand">
-        <a class="brand" href="#top"><img src="./assets/favicon.png" alt="" width="32" height="32">Kozu</a>
-        <p>Private money diary, khata book and encrypted vault for Android.</p>
+        <a class="brand" href="./"><img src="./assets/favicon.png" alt="" width="32" height="32">Kozu</a>
+        <p>Private money diary, khata book, password manager and encrypted wallet for Android. Free and open source.</p>
+        <a class="footer-cta" href="./download/">Download for Android <span aria-hidden="true">↓</span></a>
       </div>
       <nav class="footer-group" aria-labelledby="footer-product">
         <h2 id="footer-product">Product</h2>
         <ul>
-          <li><a href="./download/">Download for Android</a></li>
+          <li><a href="./download/">Download</a></li>
           <li><a href="./guide/">App guide</a></li>
           <li><a href="./playground/">Playground</a></li>
+          <li><a href="./privacy/">Privacy</a></li>
         </ul>
       </nav>
       <nav class="footer-group" aria-labelledby="footer-resources">
-        <h2 id="footer-resources">Resources</h2>
+        <h2 id="footer-resources">Open source</h2>
         <ul>
-          <li><a href="./privacy/">Privacy</a></li>
-          <li><a href="https://github.com/AbraraliS/kozu/blob/main/TERMS.md">Terms</a></li>
-          <li><a href="https://github.com/AbraraliS/kozu/issues">Report an issue <span aria-hidden="true">↗</span></a></li>
           <li><a href="https://github.com/AbraraliS/kozu">Source on GitHub <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/tree/main/deploy">Self-host guides <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/CONTRIBUTING.md">Contributing <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/issues">Report an issue <span aria-hidden="true">↗</span></a></li>
         </ul>
       </nav>
-      <p class="footer-meta">© AbrarAli S.</p>
+      <nav class="footer-group" aria-labelledby="footer-legal">
+        <h2 id="footer-legal">Legal</h2>
+        <ul>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/PRIVACY.md">Privacy policy <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/TERMS.md">Terms <span aria-hidden="true">↗</span></a></li>
+          <li><a href="https://github.com/AbraraliS/kozu/blob/main/SECURITY.md">Security <span aria-hidden="true">↗</span></a></li>
+          <li><a href="./credits/">Credits</a></li>
+        </ul>
+      </nav>
+      <div class="footer-meta">
+        <p>© 2026 AbrarAli S. Kozu is free software under the <a href="https://github.com/AbraraliS/kozu/blob/main/LICENSE">GNU AGPL 3.0</a>. The Kozu name and logo are not licensed.</p>
+        <a href="#top">Back to top <span aria-hidden="true">↑</span></a>
+      </div>
     </div>
   </footer>
 </body>

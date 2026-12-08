@@ -1,6 +1,6 @@
 // Kozu UI kit: the few building blocks every screen is made of.
 import * as Haptics from "expo-haptics";
-import { ReactNode, createContext, forwardRef, useContext, useEffect, useRef, useState } from "react";
+import { ReactNode, createContext, forwardRef, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Pressable, PressableProps, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle, type TextInputInstance, type ViewInstance } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { create } from "zustand";
@@ -9,6 +9,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Icon, IconName } from "./Icon";
 import { font, motion, nums, radius, space, type, useTheme } from "./theme";
 import { Logo } from "./Logo";
+import { formatMoney, hiddenMoney, homeCurrency, onHomeCurrency } from "../lib/currency";
 
 export const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
@@ -297,23 +298,12 @@ export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: st
 });
 
 // ---------- Money ----------
-const fmt = (() => {
-  try {
-    const f = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
-    return (n: number) => f.format(n);
-  } catch {
-    return (n: number) => String(Math.round(n * 100) / 100);
-  }
-})();
-export const rupees = (n: number, sign = false) => `${sign ? (n > 0 ? "+" : n < 0 ? "−" : "") : n < 0 ? "−" : ""}₹${fmt(Math.abs(n || 0))}`;
-export const shortRupees = (n: number) => {
-  const a = Math.abs(n);
-  const s = n < 0 ? "−" : "";
-  if (a >= 1e7) return `${s}₹${(a / 1e7).toFixed(a >= 1e8 ? 0 : 1)}Cr`;
-  if (a >= 1e5) return `${s}₹${(a / 1e5).toFixed(a >= 1e6 ? 0 : 1)}L`;
-  if (a >= 1e4) return `${s}₹${(a / 1e3).toFixed(0)}k`;
-  return rupees(n);
-};
+// Formatting lives in lib/currency (home currency from settings); the old names stay for call sites.
+export const rupees = (n: number, sign = false) => formatMoney(n, homeCurrency(), { sign });
+export const shortRupees = (n: number) => formatMoney(n, homeCurrency(), { short: true });
+export const money = rupees;
+/** Re-render when the home currency changes; returns its code. */
+export const useHomeCurrency = () => useSyncExternalStore(onHomeCurrency, homeCurrency, homeCurrency);
 
 export const usePrivacy = create<{ hide: boolean; toggle(): void }>((set) => ({ hide: false, toggle: () => set((s) => ({ hide: !s.hide })) }));
 
@@ -338,12 +328,15 @@ function useCountUp(value: number, on: boolean) {
   return on ? shown : value;
 }
 
-export function Amount({ value, v = "callout", c, sign, style, short, testID, roll }: { value: number; v?: keyof typeof type; c?: TProps["c"]; sign?: boolean; style?: StyleProp<TextStyle>; short?: boolean; testID?: string; roll?: boolean }) {
+/** An amount in the home currency, or in `currency` (a page kept in its own currency). */
+export function Amount({ value, v = "callout", c, sign, style, short, testID, roll, currency }: { value: number; v?: keyof typeof type; c?: TProps["c"]; sign?: boolean; style?: StyleProp<TextStyle>; short?: boolean; testID?: string; roll?: boolean; currency?: string }) {
   const hide = usePrivacy((s) => s.hide);
+  const homeCode = useHomeCurrency();
+  const code = currency || homeCode;
   const n = useCountUp(value, !!roll && !hide);
   return (
     <T testID={testID} v={v} c={c} num style={style}>
-      {hide ? "₹ ••••" : short ? shortRupees(n) : rupees(n, sign)}
+      {hide ? hiddenMoney(code) : formatMoney(n, code, { short, sign })}
     </T>
   );
 }

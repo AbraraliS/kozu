@@ -28,7 +28,8 @@ class SmsAlertReceiver : BroadcastReceiver() {
     const val PREFS = "kozu_sms"
     const val KEY_ALERTS = "alerts"
     private const val CHANNEL = "kozu-money"
-    val OTP = Regex("""(?i)\b(otp|one[ -]time[ -](?:password|passcode|code)|verification[ -]code|security[ -]code|do not share|never share (?:this|your) (?:code|otp))\b""")
+    // Same list as SKIP in lib/sms.ts: login and payment codes never leave this file.
+    val OTP = Regex("""(?i)\b(otp|one[ -]time[ -](?:password|passcode|code|pin)|verification[ -]code|security[ -]code|login[ -]code|auth(?:entication)?[ -]code|passcode|do not share|never share (?:this|your) (?:code|otp)|is your (?:[a-z]+ ){0,3}(?:code|pin))\b""")
     private val PROMO = Regex("""(?i)\b(offer|cashback upto|apply now|pre-approved|loan up ?to|win|congratulations|failed|declined|unsuccessful|will be debited|statement|reminder)\b""")
     private val AMOUNT = Regex("""(?i)(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)""")
     private val BALANCE = Regex("""(?i)\b(?:avail(?:able)?|avl)\.?\s*(?:balance|bal|limit|lmt)\.?\s*(?:is|:)?\s*(?:rs\.?|inr|\u20b9)?\s*[\d,]+(?:\.\d{1,2})?""")

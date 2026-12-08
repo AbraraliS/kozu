@@ -6,6 +6,7 @@
 import { isStory } from "./aiplan";
 import { Account, categoriesFor, Kind, Txn, TxnKind, Cat, isParty, today, nowTime } from "./money";
 import { dateIn } from "./when";
+import { currencyTokenSource, homeCurrency } from "./currency";
 import { type Action, amountsIn, findTarget, isBalanceStatement, isDelete, isFix, knownPlace, newAndOld } from "./intent";
 
 export type Proposal = {
@@ -40,9 +41,26 @@ const NUM_WORDS: Record<string, number> = {
   so: 100, sau: 100, hundred: 100,
 };
 
+// Currency words and signs around an amount: rupees always, plus $ € £ ¥..., common codes and the home currency.
+let curRe: { home: string; re: RegExp } | null = null;
+function currencyRe() {
+  const h = homeCurrency();
+  if (curRe?.home !== h) curRe = { home: h, re: new RegExp(currencyTokenSource(h), "gi") };
+  return curRe.re;
+}
+let amountRe: { home: string; src: string } | null = null;
+function amountSource() {
+  const h = homeCurrency();
+  if (amountRe?.home !== h) {
+    const cur = String.raw`₹|rs\.?|inr|rupees?|${currencyTokenSource(h)}`;
+    amountRe = { home: h, src: String.raw`(?:${cur})?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(k|l|lakhs?|lac|cr|crore|karod|hazaa?r|hajaa?r|thousand|so|sau|hundred)?\b(?:\s*(?:rs\b|rupees?\b|\/-|${currencyTokenSource(h)}))?` };
+  }
+  return amountRe.src;
+}
+
 export function parseAmount(text: string): { value: number; raw: string; index: number } | null {
   const s = String(text).replace(/(\d)(rs|inr|rupees?)\b/gi, "$1 $2");
-  const re = /(?:₹|rs\.?|inr|rupees?)?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(k|l|lakhs?|lac|cr|crore|karod|hazaa?r|hajaa?r|thousand|so|sau|hundred)?\b(?:\s*(?:rs|rupees?|₹|\/-))?/gi;
+  const re = new RegExp(amountSource(), "gi");
   let m: RegExpExecArray | null;
   while ((m = re.exec(s))) {
     const digits = m[1].replace(/,/g, "");
@@ -180,7 +198,7 @@ const FILLER = /\b(aaj|aj|today|kal|yesterday|subah|sham|raat|morning|evening|ki
 function cleanNote(clause: string, amountRaw: string, mentions: Mention[]) {
   let s = clause;
   for (const m of [...mentions].sort((a, b) => b.index - a.index)) s = s.slice(0, m.index) + " " + s.slice(m.end);
-  s = s.replace(amountRaw, " ").replace(FILLER, " ").replace(/[₹,.;:!]+/g, " ").replace(/\s+/g, " ").trim();
+  s = s.replace(amountRaw, " ").replace(currencyRe(), " ").replace(FILLER, " ").replace(/[₹$€£¥,.;:!]+/g, " ").replace(/\s+/g, " ").trim();
   // Story words that say nothing on a card ("On I transferred my", "She", "My"): drop them, and drop the verb
   // of a plain move, so the card falls back to a clear label (Received, Paid, Into Kotak...).
   s = s.replace(/\b(on|also|again|then|now|i|me|my|mine|he|she|they|him|her|it|its|the|a|an|so|said|and|ill|i'll|we|us|our|rs)\b/gi, " ")

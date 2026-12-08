@@ -6,6 +6,7 @@ import { create } from "zustand";
 import * as C from "./crypto";
 import type { Store, Row } from "./store";
 import { memoryStore } from "./store";
+import { deviceCurrency } from "./currency";
 
 let store: Store = memoryStore();
 export const setStore = (s: Store) => (store = s);
@@ -339,6 +340,7 @@ export const useVault = create<State>((set, get) => ({
     pendingKey?.fill(0);
     pendingKey = null;
     flushWriting(); // unsent writing is encrypted with the key before it is wiped
+    for (const save of lockSavers) { try { save(); } catch {} } // open editors store their last typing too
     vaultKey?.fill(0);
     vaultKey = null;
     photoCache.clear();
@@ -355,6 +357,7 @@ export const useVault = create<State>((set, get) => ({
       if (prev) rec = { ...rec, rev: withRevision(prev, rec as any, now) } as any;
     }
     await store.put({ id: rec.id, updatedAt: now, deleted: 0, dirty: staysOnPhone(type, rec) ? 0 : 1, blob: C.encryptJson(vaultKey, rec.id, rec) });
+    if (!vaultKey) return rec as any; // locked while writing: stored encrypted, nothing readable kept in memory
     set((s) => ({ data: { ...s.data, [type]: { ...s.data[type], [rec.id]: rec } }, version: s.version + 1 }));
     changed();
     if (type !== "bin") {
@@ -502,6 +505,10 @@ const DRAFT_ID = "draft_composer";
 let writing: string | null = null; // typed but not yet stored
 /** Remember the text now; it is stored a moment later, or at once when Kozu locks. */
 export function noteWriting(text: string) { writing = text; }
+// Editors with unsaved typing (the note editor) register a saver; lock() runs it while the key is still there.
+// A saver must call put() synchronously: put encrypts before its first await.
+const lockSavers = new Set<() => void>();
+export function onBeforeLock(save: () => void) { lockSavers.add(save); return () => { lockSavers.delete(save); }; }
 export function flushWriting() {
   if (writing === null || !vaultKey) return;
   const text = writing;
@@ -556,7 +563,8 @@ async function seedDefaults() {
   await put("account", { name: "Cash", kind: "cash", opening: 0, aliases: "rokda, nakad, cash in hand" });
   await put("account", { name: "Bank", kind: "bank", opening: 0 });
   await put("account", { name: "UPI", kind: "wallet", opening: 0, aliases: "gpay, phonepe, paytm" });
-  await put("settings", { id: SETTINGS_ID, currency: "INR", voiceLang: "en-IN", aiMode: "server" });
+  // First run: home currency guessed from the phone's locale (INR when it says nothing). Existing vaults keep theirs.
+  await put("settings", { id: SETTINGS_ID, currency: deviceCurrency(), voiceLang: "en-IN", aiMode: "server" });
 }
 
 export type { Row };

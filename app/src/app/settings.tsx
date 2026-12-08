@@ -1,5 +1,6 @@
-// Settings in two layers: the first page holds what is used often (fingerprint, lock, support);
-// each group opens its own page (/settings?section=...). Security, AI, auto-fill, sync, data.
+// Settings in two layers: the first page is a short list of groups (Security, Money, Kozu AI, Auto-fill, Sync,
+// Backups & data, Look & feel, About); each opens its own page (/settings?section=...). Lock now stays on top.
+import { friendlyError } from "../lib/errors";
 import { setSmsAlerts } from "../../modules/kosh-sms";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { away } from "../lib/vault";
@@ -30,14 +31,15 @@ import { useLook } from "../lib/appearance";
 import { useUpdate } from "../lib/updateStore";
 import { BEST_START, detectProvider, MODEL_TIPS, modelKind, modelLabel, modelTier, pickVision, PROVIDERS, providerOf, rankModels, TIER, type ModelTip, type ProviderId } from "../lib/aiproviders";
 import { installUpdate } from "../lib/installer";
+import { CategoriesSettings } from "../features/CategoriesSettings";
 
 const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.21.0";
-type Sec = "security" | "ai" | "autofill" | "sync" | "data" | "updates";
-const TITLES: Record<Sec, string> = { security: "Security", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Your data", updates: "Updates" };
+const VERSION = "1.22.0";
+type Sec = "security" | "money" | "categories" | "ai" | "autofill" | "sync" | "data" | "look" | "about" | "updates";
+const TITLES: Record<Sec, string> = { security: "Security", money: "Money", categories: "Categories", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Backups & data", look: "Look & feel", about: "About Kozu", updates: "Updates" };
 
 export default function Settings() {
   const t = useTheme();
@@ -49,7 +51,7 @@ export default function Settings() {
       <KeyboardAwareScrollView bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60 }}>
         <NavHeader title={sec ? TITLES[sec] : "Settings"} />
         <Animated.View entering={FadeIn.duration(180)}>
-          {!sec ? <Home /> : sec === "security" ? <Security /> : sec === "ai" ? <Ai /> : sec === "autofill" ? <AutoFill /> : sec === "sync" ? <Sync /> : sec === "updates" ? <Updates /> : <Data />}
+          {!sec ? <Home /> : sec === "security" ? <Security /> : sec === "money" ? <Money /> : sec === "categories" ? <CategoriesSettings /> : sec === "ai" ? <Ai /> : sec === "autofill" ? <AutoFill /> : sec === "sync" ? <Sync /> : sec === "look" ? <Look /> : sec === "about" ? <About /> : sec === "updates" ? <Updates /> : <Data />}
         </Animated.View>
       </KeyboardAwareScrollView>
     </View>
@@ -61,16 +63,10 @@ const open = (section: Sec) => router.push({ pathname: "/settings", params: { se
 function Home() {
   const t = useTheme();
   const s = useSettings();
-  const [bio, setBio] = useState<{ can: boolean; on: boolean }>({ can: false, on: false });
   const [sync, setSync] = useState<SyncCfg | null>(null);
-  const refresh = async () => {
-    setBio({ can: await biometricAvailable(), on: await biometricEnabled() });
-    setSync((await syncConfig()) || null);
-  };
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => { syncConfig().then((c) => setSync(c || null)).catch(() => {}); }, []);
   const lock = s.autoLockMin ?? DEFAULT_LOCK_MIN;
   const look = useLook((x) => x.look);
-  const setLook = useLook((x) => x.set);
   const hasUpdate = useUpdate((u) => !!u.rel);
   return (
     <>
@@ -80,43 +76,27 @@ function Home() {
         <T v="caption" c="label3">Version {VERSION}</T>
       </View>
 
-      <Section title="Security">
+      <Section title="">
         <Card pad={false}>
-          {bio.can ? (
-            <Row tile icon="fingerprint" tint={t.accent} title="Fingerprint unlock" right={
-              <Switch testID="bio-switch" value={bio.on} onValueChange={async (v) => {
-                try { v ? await enableBiometric() : await disableBiometric(); haptic.light(); } catch (e: any) { toast(e.message, { error: true }); }
-                refresh();
-              }} />} />
-          ) : null}
-          <Row tile testID="set-security" icon="shield" tint={t.green} title="Lock & password" right={lock === 0 ? "At once" : `${lock} min`} rightColor="label3" chevron onPress={() => open("security")} />
+          <Row tile testID="set-security" icon="shield" tint={t.green} title="Security" right={lock === 0 ? "At once" : `${lock} min`} rightColor="label3" chevron onPress={() => open("security")} />
           <Row tile testID="lock-now" icon="lock" tint="#8E8E93" title="Lock now" last onPress={() => { haptic.light(); useVault.getState().lock(); }} />
         </Card>
       </Section>
 
-      <Section title="Kozu AI & data">
+      <Section title="">
         <Card pad={false}>
+          <Row tile testID="set-money" icon="wallet" tint={t.accent} title="Money" sub="Currency, categories, budget" chevron onPress={() => open("money")} />
           <Row tile testID="set-ai" icon="star" tint={t.purple} title="Kozu AI" right={s.aiProvider || s.aiUrl ? providerOf(s.aiProvider || "ollama").name.replace(/ \(.*\)/, "") : "Off"} rightColor={s.aiProvider || s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
           <Row tile testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} rightColor="label3" chevron onPress={() => open("autofill")} />
           <Row tile testID="set-sync" icon="sync" tint={t.orange} title="Sync" right={sync?.enabled ? "On" : "Off"} rightColor={sync?.enabled ? "green" : "label3"} chevron onPress={() => open("sync")} />
-          <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backups & recycle bin" last chevron onPress={() => open("data")} />
+          <Row tile testID="set-data" icon="download" tint="#8E8E93" title="Backups & data" last chevron onPress={() => open("data")} />
         </Card>
       </Section>
 
-      <Section title="App">
+      <Section title="">
         <Card pad={false}>
-          <Row tile icon={t.dark ? "moon" : "sun"} tint="#5856D6" title="Appearance" />
-          <View style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>
-            <Segmented value={look} options={[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"]]} onChange={(v) => { haptic.tap(); setLook(v); }} />
-          </View>
-          <Row tile testID="set-haptics" icon="bolt" tint={t.orange} title="Vibration" right={
-            <Switch testID="haptics-switch" value={s.haptics !== false} onValueChange={(v) => { setHapticsOn(v); saveSettings({ haptics: v }); if (v) haptic.light(); }} />} />
-          <Row tile testID="set-updates" icon="download" tint={t.green} title="Updates" right={hasUpdate ? "New" : `v${VERSION}`} rightColor={hasUpdate ? "green" : "label3"} chevron onPress={() => open("updates")} />
-          <Row tile testID="set-privacy" icon="shield" tint={t.green} title="Privacy" chevron onPress={() => openDoc("PRIVACY.md")} />
-          <Row tile testID="set-terms" icon="info" tint="#8E8E93" title="Terms" chevron onPress={() => openDoc("TERMS.md")} />
-          <Row tile testID="set-source" icon="globe" tint="#121116" title="Source code" sub="Open source, AGPL-3.0" chevron onPress={() => openDoc("")} />
-          <Row tile testID="coffee" icon="heart" tint={t.orange} title="Buy me a coffee" sub="Kozu is free. A coffee helps." chevron last
-            onPress={() => Linking.openURL(COFFEE).catch(() => toast("Could not open the link", { error: true }))} />
+          <Row tile testID="set-look" icon={t.dark ? "moon" : "sun"} tint="#5856D6" title="Look & feel" right={look === "system" ? "Automatic" : look === "dark" ? "Dark" : "Light"} rightColor="label3" chevron onPress={() => open("look")} />
+          <Row tile testID="set-about" icon="info" tint={t.green} title="About Kozu" right={hasUpdate ? "Update" : undefined} rightColor="green" chevron last onPress={() => open("about")} />
         </Card>
       </Section>
       <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: space.s, minHeight: 44 }}>
@@ -130,6 +110,70 @@ function Home() {
   );
 }
 
+/** Money: currency, your categories and the monthly budget. */
+function Money() {
+  const t = useTheme();
+  const s = useSettings();
+  const own = (s.categories || []).length;
+  return (
+    <>
+      <Section title="">
+        <Card pad={false}>
+          <Row tile testID="set-currency" icon="cash" tint={t.green} title="Currency" right={s.currency || "INR"} rightColor="label3" chevron onPress={() => router.push("/currency" as any)} />
+          <Row tile testID="set-categories" icon="tag" tint={t.orange} title="Categories" right={own ? `${own} yours` : undefined} rightColor="label3" chevron last onPress={() => open("categories")} />
+        </Card>
+      </Section>
+      <Section title="Budget">
+        <Card pad={false}>
+          <Row tile icon="repeat" tint={t.green} title="Carry unspent to next month" last right={
+            <Switch testID="rollover-switch" accessibilityLabel="Carry unspent to next month" value={!!s.budgetRollover}
+              onValueChange={(on) => { saveSettings({ budgetRollover: on }).catch(() => toast("Could not save. Try again.", { error: true })); }} />} />
+        </Card>
+        <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>Set the monthly plan in Khata, Month.</T>
+      </Section>
+    </>
+  );
+}
+
+/** Look & feel: light or dark, and vibration. */
+function Look() {
+  const t = useTheme();
+  const s = useSettings();
+  const look = useLook((x) => x.look);
+  const setLook = useLook((x) => x.set);
+  return (
+    <>
+      <Section title="Appearance">
+        <Segmented value={look} options={[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"]]} onChange={(v) => { haptic.tap(); setLook(v); }} />
+      </Section>
+      <Section title="">
+        <Card pad={false}>
+          <Row tile testID="set-haptics" icon="bolt" tint={t.orange} title="Vibration" last right={
+            <Switch testID="haptics-switch" value={s.haptics !== false} onValueChange={(v) => { setHapticsOn(v); saveSettings({ haptics: v }); if (v) haptic.light(); }} />} />
+        </Card>
+      </Section>
+    </>
+  );
+}
+
+/** About: version and updates, the documents, the source and the coffee link. */
+function About() {
+  const t = useTheme();
+  const hasUpdate = useUpdate((u) => !!u.rel);
+  return (
+    <Section title="">
+      <Card pad={false}>
+        <Row tile testID="set-updates" icon="download" tint={t.green} title="Updates" right={hasUpdate ? "New" : `v${VERSION}`} rightColor={hasUpdate ? "green" : "label3"} chevron onPress={() => open("updates")} />
+        <Row tile testID="set-privacy" icon="shield" tint={t.green} title="Privacy" chevron onPress={() => openDoc("PRIVACY.md")} />
+        <Row tile testID="set-terms" icon="info" tint="#8E8E93" title="Terms" chevron onPress={() => openDoc("TERMS.md")} />
+        <Row tile testID="set-source" icon="globe" tint="#121116" title="Source code" sub="Open source, AGPL-3.0" chevron onPress={() => openDoc("")} />
+        <Row tile testID="coffee" icon="heart" tint={t.orange} title="Buy me a coffee" sub="Kozu is free. A coffee helps." chevron last
+          onPress={() => Linking.openURL(COFFEE).catch(() => toast("Could not open the link", { error: true }))} />
+      </Card>
+    </Section>
+  );
+}
+
 function Security() {
   const t = useTheme();
   const s = useSettings();
@@ -137,9 +181,23 @@ function Security() {
   const [otpOn, setOtpOn] = useState(false);
   const [otp, setOtp] = useState("");
   useEffect(() => { twofaOn().then(setOtpOn); }, []);
+  const [bio, setBio] = useState<{ can: boolean; on: boolean }>({ can: false, on: false });
+  const refreshBio = async () => setBio({ can: await biometricAvailable(), on: await biometricEnabled() });
+  useEffect(() => { refreshBio(); }, []);
   const lockMins: [number, string][] = [[0, "At once"], [1, "1 min"], [5, "5 min"], [15, "15 min"]];
   return (
     <>
+      {bio.can ? (
+        <Section title="">
+          <Card pad={false}>
+            <Row tile icon="fingerprint" tint={t.accent} title="Fingerprint unlock" last right={
+              <Switch testID="bio-switch" value={bio.on} onValueChange={async (v) => {
+                try { v ? await enableBiometric() : await disableBiometric(); haptic.light(); } catch (e: any) { toast(friendlyError(e, "Fingerprint did not change. Try again."), { error: true }); }
+                refreshBio();
+              }} />} />
+          </Card>
+        </Section>
+      ) : null}
       <Section title="Lock after">
         <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
           {lockMins.map(([m, l]) => <Chip key={m} label={l} active={(s.autoLockMin ?? DEFAULT_LOCK_MIN) === m} onPress={() => { haptic.tap(); saveSettings({ autoLockMin: m }); }} />)}
@@ -193,12 +251,12 @@ function TwoStep({ on, onChange }: { on: boolean; onChange: (v: boolean) => void
   const turnOn = async () => {
     setBusy(true);
     try { await useVault.getState().enable2fa(secret!, code); haptic.success(); toast("Two-step login is on"); onChange(true); done(); }
-    catch (e: any) { haptic.error(); toast(e.message, { error: true }); setBusy(false); }
+    catch (e: any) { haptic.error(); toast(friendlyError(e), { error: true }); setBusy(false); }
   };
   const turnOff = async () => {
     setBusy(true);
     try { await useVault.getState().disable2fa(code); toast("Two-step login is off"); onChange(false); done(); }
-    catch (e: any) { haptic.error(); toast(e.message, { error: true }); setBusy(false); }
+    catch (e: any) { haptic.error(); toast(friendlyError(e), { error: true }); setBusy(false); }
   };
   return (
     <Section title="Two-step login">
@@ -367,7 +425,7 @@ function Ai() {
           {needsUrl ? <Field label="Server address" placeholder={prov === "ollama" ? "https://ai.example.com" : "https://host/v1"} autoCapitalize="none" keyboardType="url" value={ai.url} onChangeText={(v) => setAi((a) => ({ ...a, url: v.trim() }))} /> : null}
           <Field testID="ai-key" label={prov === "ollama" ? "Token" : "API key"} placeholder={needsUrl ? P.keyHint : "Paste a key: Groq, Gemini, OpenAI, Claude…"} secureTextEntry autoCapitalize="none" autoCorrect={false} value={ai.token} onChangeText={onKey} />
           {P.keyUrl ? (
-            <Press onPress={() => Linking.openURL(P.keyUrl!)} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: space.m, minHeight: 32 }}>
+            <Press onPress={() => Linking.openURL(P.keyUrl!).catch(() => toast("Could not open the link", { error: true }))} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: space.m, minHeight: 32 }}>
               <Icon name="out" size={16} color={t.accent} />
               <T v="footnote" c="accent">{TIER[prov] === "free" ? `Get a free ${P.name.replace(/ \(.*\)/, "")} key` : `Get a ${P.name.replace(/ \(.*\)/, "")} key`}</T>
             </Press>
@@ -454,7 +512,7 @@ function AutoFill() {
     <>
       <Section title="Auto-fill">
         <Card pad={false}>
-          <Row icon="sms" tint={t.green} title="Bank and UPI messages" sub="On the phone only. OTPs ignored." right={
+          <Row icon="sms" tint={t.green} title={(s.currency || "INR") === "INR" ? "Bank and UPI messages" : "Indian bank SMS"} sub="On the phone only. OTPs ignored." right={
             <Switch testID="sms-switch" value={!!s.smsOn} onValueChange={async (v) => {
               if (v && !(await smsPermission())) return toast("SMS permission is off for Kozu.", { error: true });
               saveSettings({ smsOn: v, smsSince: s.smsSince || Date.now() - 3 * 86400_000 });
@@ -506,9 +564,9 @@ function Sync() {
             <T v="sub">On · {sync.url.replace(/^https?:\/\//, "")}</T>
             <T v="footnote" c={sync.error ? "red" : "label2"} style={{ marginTop: 4 }}>{sync.error ? sync.error : sync.lastSync ? `Last synced ${new Date(sync.lastSync).toLocaleString("en-IN")}` : "Not synced yet"}</T>
             <View style={{ flexDirection: "row", gap: 8, marginTop: space.m, flexWrap: "wrap" }}>
-              <Button title="Sync now" icon="sync" small onPress={async () => { try { await syncNow(); toast("Synced"); } catch (e: any) { toast(e.message, { error: true }); } refresh(); }} />
-              <Button title="Copy link code" icon="copy" kind="secondary" small onPress={async () => { const c = await linkCode(); if (c) await copySecret("Link code", c); }} />
-              <Button title="Turn off" kind="secondary" small onPress={async () => { await disableSync(); refresh(); }} />
+              <Button title="Sync now" icon="sync" small onPress={async () => { try { await syncNow(); toast("Synced"); } catch (e: any) { toast(friendlyError(e), { error: true }); } refresh(); }} />
+              <Button title="Copy link code" icon="copy" kind="secondary" small onPress={async () => { try { const c = await linkCode(); if (c) await copySecret("Link code", c); } catch (e) { toast(friendlyError(e, "Could not make a link code. Try again."), { error: true }); } }} />
+              <Button title="Turn off" kind="secondary" small onPress={async () => { try { await disableSync(); toast("Sync is off"); } catch (e) { toast(friendlyError(e, "Could not turn sync off. Try again."), { error: true }); } refresh(); }} />
             </View>
           </>
         ) : (
@@ -517,7 +575,7 @@ function Sync() {
             <Field label="Server" autoCapitalize="none" value={server} onChangeText={setServer} />
             <Field label="Invite code (if asked)" autoCapitalize="none" value={invite} onChangeText={setInvite} />
             <Button testID="sync-on" title="Turn on sync" icon="cloud" small style={{ alignSelf: "flex-start" }} onPress={async () => {
-              try { await enableSync(server.trim(), invite.trim()); toast("Sync is on"); } catch (e: any) { toast(e.message, { error: true }); }
+              try { await enableSync(server.trim(), invite.trim()); toast("Sync is on"); } catch (e: any) { toast(friendlyError(e), { error: true }); }
               refresh();
             }} />
           </>
@@ -537,14 +595,19 @@ function Data() {
         <Row icon="download" tint={t.blue} title="Encrypted backup" sub="Opens only with your password" chevron onPress={async () => {
           // Only ciphertext and the password-wrapped key go in; there is no plain export of anything.
           if (!(await verifyUser("Make a backup"))) return;
-          const rows = await getStore().all();
-          const f = new File(Paths.cache, `kosh-backup-${new Date().toISOString().slice(0, 10)}.kosh`);
-          f.write(JSON.stringify({ format: "kosh-backup-1", keyinfo: await keyInfo(), rows }));
-          try { await away(() => Sharing.shareAsync(f.uri, { mimeType: "application/octet-stream", dialogTitle: "Save backup" })); }
-          finally { setTimeout(() => { try { f.delete(); } catch {} }, 60_000); }
+          let f: File | undefined;
+          try {
+            const rows = await getStore().all();
+            f = new File(Paths.cache, `kosh-backup-${new Date().toISOString().slice(0, 10)}.kosh`);
+            f.write(JSON.stringify({ format: "kosh-backup-1", keyinfo: await keyInfo(), rows }));
+            await away(() => Sharing.shareAsync(f!.uri, { mimeType: "application/octet-stream", dialogTitle: "Save backup" }));
+          } catch (e) {
+            toast(friendlyError(e, "Could not make the backup. Try again."), { error: true });
+          } finally { const g = f; if (g) setTimeout(() => { try { g.delete(); } catch {} }, 60_000); }
         }} />
         <Row icon="checkCircle" tint={t.green} title="Check data" chevron last onPress={async () => {
-          const r = await integrity();
+          const r = await integrity().catch(() => null);
+          if (!r) return toast("Could not check the data. Try again.", { error: true });
           toast(r.bad ? `${r.bad} of ${r.total} records can't be opened` : `All ${r.total} records are fine`, { error: !!r.bad });
         }} />
       </Card>
@@ -572,7 +635,8 @@ function Erase() {
               setBusy(true);
               await disableBiometric().catch(() => {});
               await disableSync().catch(() => {});
-              await useVault.getState().eraseEverything();
+              try { await useVault.getState().eraseEverything(); }
+              catch (e) { setBusy(false); return toast(friendlyError(e, "Could not erase. Try again."), { error: true }); }
               haptic.success();
               router.dismissAll();
             }} />
@@ -613,7 +677,7 @@ function Updates() {
           {rel ? (
             <Button testID="update-install" title={p !== null ? `Downloading ${Math.round(p * 100)}%` : "Update now"} icon="download" disabled={p !== null} onPress={async () => {
               setP(0);
-              try { await installUpdate(rel, setP); } catch (e: any) { toast(e?.message || "Update failed", { error: true }); } finally { setP(null); }
+              try { await installUpdate(rel, setP); } catch (e: any) { toast(friendlyError(e, "Update failed"), { error: true }); } finally { setP(null); }
             }} />
           ) : (
             <Button testID="update-check" title="Check now" kind="secondary" icon="sync" loading={checking} onPress={() => check(true)} />

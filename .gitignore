@@ -6,3 +6,19 @@ dev-dist/
 test-results/
 *.log
 .DS_Store
+
+# Secrets and local config: never commit
+.dev.vars*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.p8
+*.pem
+*.key
+*.jks.b64
+gradle.properties.local
+deploy/sync/wrangler.self.jsonc

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccounts, useTxns, saveProposals } from "../lib/hooks";
 import { addDays, nowTime, today, Txn, TxnKind } from "../lib/money";
 import { parseAmount } from "../lib/parse";
+import { currencyOf, formatMoney, pageCurrency, txnCurrency } from "../lib/currency";
 import { loadPhoto, useVault } from "../lib/vault";
 import { useDraft } from "../lib/draft";
 import { AccountPicker } from "../features/AccountPicker";
@@ -55,12 +56,16 @@ export default function EntrySheet() {
     if (existing?.photoId) loadPhoto(existing.photoId).then(setPhoto);
   }, [existing?.photoId]);
   const set = (p: Partial<Txn>) => setD((x) => ({ ...x, ...p }));
+  // Amounts are in the page's currency; a move between pages in two currencies also asks what arrived.
+  const cur = txnCurrency(d as Txn, accounts);
+  const toCur = d.kind === "transfer" && d.to ? pageCurrency(accounts.find((a) => a.id === d.to)) : cur;
+  const cross = d.kind === "transfer" && !!d.from && !!d.to && toCur !== cur;
   const parts = splitOn && d.kind === "expense" ? splitsFor(split, d.amount || 0) : [];
   const splitOk = parts.reduce((s, p) => s + p.amount, 0) <= (d.amount || 0) + 0.001;
   const valid = splitOk && (d.amount || 0) > 0 && (d.kind === "income" ? !!d.to : d.kind === "expense" ? !!d.from : !!d.from && !!d.to && d.from !== d.to);
 
   const save = async () => {
-    const clean = { ...d, from: d.kind === "income" ? undefined : d.from, to: d.kind === "expense" ? undefined : d.to, category: d.kind === "transfer" ? undefined : d.category, splits: parts.length ? parts : undefined };
+    const clean = { ...d, from: d.kind === "income" ? undefined : d.from, to: d.kind === "expense" ? undefined : d.to, category: d.kind === "transfer" ? undefined : d.category, splits: parts.length ? parts : undefined, toAmount: cross && (d.toAmount || 0) > 0 ? d.toAmount : undefined };
     if (existing) {
       if (clean.from?.startsWith("new:") || clean.to?.startsWith("new:")) {
         await useVault.getState().remove("txn", existing.id, { forever: true }); // replaced by the saved copy
@@ -88,7 +93,7 @@ export default function EntrySheet() {
         <Segmented<TxnKind> value={d.kind!} options={[["expense", "Spent"], ["income", "Got"], ["transfer", "Moved"]]}
           onChange={(k) => set({ kind: k, category: k === "transfer" ? undefined : "Other", to: k === "income" ? d.to || d.from || cash : d.to, from: k === "income" ? undefined : d.from || cash })} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: space.xxl, gap: 6 }}>
-          <T style={{ fontFamily: font.semibold, fontSize: 34, color: t.label2 }}>₹</T>
+          <T style={{ fontFamily: font.semibold, fontSize: 34, color: t.label2 }}>{currencyOf(cur).symbol}</T>
           <TextInput
             testID="entry-amount"
             ref={amountRef}
@@ -102,6 +107,15 @@ export default function EntrySheet() {
         </View>
         {d.kind !== "income" ? <AccountPicker testID="entry-from" label={d.kind === "transfer" ? "From" : "Paid from"} value={d.from} accounts={rankedAccounts.from} onChange={(x) => set({ from: x })} /> : null}
         {d.kind !== "expense" ? <AccountPicker testID="entry-to" label={d.kind === "transfer" ? "To" : "Into"} value={d.to} accounts={rankedAccounts.to} onChange={(x) => set({ to: x })} /> : null}
+        {cross ? (
+          <View style={{ marginTop: space.l, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}>
+            <T v="callout" style={{ flex: 1 }}>Arrived</T>
+            <T v="callout" c="label2">{currencyOf(toCur).symbol}</T>
+            <TextInput testID="entry-to-amount" keyboardType="decimal-pad" defaultValue={d.toAmount ? String(d.toAmount) : ""}
+              onChangeText={(s) => set({ toAmount: parseAmount(s)?.value || undefined })} placeholder={String(d.amount || 0)} placeholderTextColor={t.label3}
+              style={{ minWidth: 100, minHeight: 44, fontFamily: font.semibold, fontSize: 20, color: t.label, padding: 0, textAlign: "right", fontVariant: ["tabular-nums"] }} />
+          </View>
+        ) : null}
         {d.kind !== "transfer" ? (
           <View style={{ marginTop: space.l }}>
             <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 2 }}>Category</T>
@@ -139,7 +153,7 @@ export default function EntrySheet() {
             <T v="caption" c="label2">Edited {existing.rev.length} time{existing.rev.length === 1 ? "" : "s"}. Before:</T>
             {existing.rev.slice().reverse().slice(0, 5).map((r, i) => (
               <T key={i} v="footnote" c="label2">
-                {new Date(r.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} · ₹{r.amount.toLocaleString("en-IN")}{r.category ? ` · ${r.category}` : ""}{r.note ? ` · ${r.note}` : ""}{r.date !== existing.date ? ` · ${r.date}` : ""}
+                {new Date(r.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} · {formatMoney(r.amount, cur)}{r.category ? ` · ${r.category}` : ""}{r.note ? ` · ${r.note}` : ""}{r.date !== existing.date ? ` · ${r.date}` : ""}
               </T>
             ))}
           </View>

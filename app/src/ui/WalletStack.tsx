@@ -17,6 +17,8 @@ import { copySecret } from "../lib/clip";
 import { typeOf } from "../lib/cards";
 import type { Card } from "../lib/hooks";
 import { useVault } from "../lib/vault";
+import { slotFromDrag } from "../lib/order";
+import { useTabs } from "../lib/tabs";
 import { Button, IconButton, Press, haptic } from "./kit";
 import { ScrollCtx } from "./Screen";
 import { openMenu } from "./menu";
@@ -24,7 +26,9 @@ import { CARD_RATIO, WalletCard } from "./WalletCard";
 
 const SPRING = { duration: 420, dampingRatio: 0.82 };
 
-export function WalletStack({ cards, width }: { cards: Card[]; width: number }) {
+/** onMove: hold a card, drag it up or down, let go (ids of the card and the one whose place it takes).
+ *  Held still and let go, the card's menu opens instead. */
+export function WalletStack({ cards, width, onMove }: { cards: Card[]; width: number; onMove?: (fromId: string, toId: string) => void }) {
   const ctx = useContext(ScrollCtx);
   const { height: screenH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -73,6 +77,8 @@ export function WalletStack({ cards, width }: { cards: Card[]; width: number }) 
             ...(c.number ? [{ label: "Copy number", icon: "copy" as const, onPress: () => copySecret(typeOf(c.cardType).fields.find((f) => f.key === "number")?.label || "Number", String(c.number).replace(/\s/g, "")) }] : []),
             { label: "Edit", icon: "edit", onPress: () => router.push({ pathname: "/card-edit", params: { id: c.id } }) },
           ] })}
+          canMove={!!onMove && n > 1 && picked < 0}
+          onMove={(dy) => { const to = slotFromDrag(pos, dy, peek, n); if (to !== pos && onMove) { haptic.light(); onMove(c.id, order[to].id); } }}
           onPress={() => (picked === pos ? open(c) : picked >= 0 ? putBack() : pick(pos))} />
       ))}
       {picked >= 0 ? (
@@ -89,10 +95,24 @@ export function WalletStack({ cards, width }: { cards: Card[]; width: number }) 
   );
 }
 
-function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lift, drag, visibleH, picked, onDismiss, onLong, onPress }: {
+function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lift, drag, visibleH, picked, onDismiss, onLong, onPress, canMove, onMove }: {
   c: Card; pos: number; n: number; width: number; ch: number; peek: number; scrollY: SharedValue<number>; stackY: SharedValue<number>; barH: number;
-  sel: SharedValue<number>; lift: SharedValue<number>; drag: SharedValue<number>; visibleH: number; picked: boolean; onDismiss: () => void; onLong: () => void; onPress: () => void;
+  sel: SharedValue<number>; lift: SharedValue<number>; drag: SharedValue<number>; visibleH: number; picked: boolean; onDismiss: () => void; onLong: () => void; onPress: () => void; canMove: boolean; onMove: (dy: number) => void;
 }) {
+  // Hold and move: the tab pager waits while a card is held (useTabs.hold).
+  const my = useSharedValue(0);
+  const moving = useSharedValue(false);
+  const hold = (h: boolean) => { useTabs.getState().setHold(h); if (h) haptic.light(); };
+  const move = Gesture.Pan()
+    .enabled(canMove)
+    .activateAfterLongPress(350)
+    .onStart(() => { moving.set(true); scheduleOnRN(hold, true); })
+    .onUpdate((e) => { my.set(e.translationY); })
+    .onEnd((e) => {
+      if (Math.abs(e.translationY) < 12 && Math.abs(e.translationX) < 12) scheduleOnRN(onLong);
+      else scheduleOnRN(onMove, e.translationY);
+    })
+    .onFinalize(() => { moving.set(false); my.set(0); scheduleOnRN(hold, false); });
   const pan = Gesture.Pan()
     .enabled(picked)
     .activeOffsetY([-10, 10])
@@ -116,18 +136,18 @@ function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lif
     const top = Math.max(0, viewTop);
     const yLift = isSel ? top : top + ch + 84 + k * 10;
     const l = lift.get();
-    const y = yRest + (yLift - yRest) * l + (isSel ? drag.get() : 0);
+    const y = yRest + (yLift - yRest) * l + (isSel ? drag.get() : 0) + my.get();
     const scale = (1 - squeeze * 0.07) * (1 - (isSel ? 0 : l * (0.1 - k * 0.008)));
     return {
       transform: [{ translateY: y }, { scale }],
       opacity: 1 - squeeze * 0.35,
-      zIndex: isSel && l > 0.01 ? 100 : pos,
+      zIndex: moving.get() ? 150 : isSel && l > 0.01 ? 100 : pos,
     };
   });
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={Gesture.Race(pan, move)}>
     <Animated.View style={[{ position: "absolute", top: 0, left: 0, width, height: ch }, style]}>
-      <Press testID={`card-${typeOf(c.cardType).id}-${n - 1 - pos}`} scaleTo={0.98} onPress={onPress} onLongPress={onLong} accessibilityLabel={c.title || typeOf(c.cardType).label}>
+      <Press testID={`card-${typeOf(c.cardType).id}-${n - 1 - pos}`} scaleTo={0.98} onPress={onPress} onLongPress={canMove ? undefined : onLong} accessibilityLabel={c.title || typeOf(c.cardType).label}>
         <WalletCard c={c} width={width} />
       </Press>
     </Animated.View>

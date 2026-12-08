@@ -1,6 +1,6 @@
 # Third-party licences
 
-Kosh itself is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`). It is built on the
+Kozu itself, every version, is licensed under the GNU AGPL 3.0 only (see `LICENSE` and `NOTICE`). It is built on the
 open-source libraries below, each under its own licence; full texts are in each package under
 `app/node_modules` or in the library's own repository.
 
@@ -72,3 +72,7 @@ open-source libraries below, each under its own licence; full texts are in each 
 
 Kosh uses Google ML Kit (text recognition, document scanner) through Google Play services. These are
 free to use under Google's terms but are not open source.
+
+## Website and web app
+
+- Liquid Glass UI (https://github.com/bilalgursen/liquid-glass), MIT licence: glass components and patterns used on the Kozu website. Full notice: site/credits/index.html.
