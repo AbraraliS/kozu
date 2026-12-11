@@ -10,7 +10,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "allowImportingTsExtensions": false,
-    "types": ["vite/client"],
+    "types": ["vite/client", "node"],
     "paths": {
       "@app/*": ["../app/src/lib/*"],
       "@noble/ciphers/*": ["./node_modules/@noble/ciphers/*"],
