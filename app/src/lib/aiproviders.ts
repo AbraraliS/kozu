@@ -1,4 +1,4 @@
-import { redact } from "./redact";
+import { dropCodes, redact } from "./redact";
 
 // AI providers Kozu can talk to. Pure data and request builders, so they are tested without a network.
 // Four wire formats: Ollama (/api/chat, NDJSON), OpenAI-compatible (/chat/completions, SSE: OpenAI, Groq,
@@ -160,7 +160,8 @@ export const modelFor = (cfg: AiConfig, hasImages: boolean) => (hasImages && cfg
 export function buildRequest(cfg: AiConfig, raw: Msg[], o: ChatOpts = {}): { url: string; headers: Record<string, string>; body: any } {
   const wire = wireOf(cfg);
   // Cloud providers never see identifying numbers; your own server gets the text as is.
-  const messages = isPrivate(cfg) ? raw : raw.map((m) => ({ ...m, content: redact(m.content) }));
+  // Login and payment codes never go to any AI, not even your own server.
+  const messages = raw.map((m) => ({ ...m, content: isPrivate(cfg) ? dropCodes(m.content) : redact(dropCodes(m.content)) }));
   const base = baseUrl(cfg);
   const hasImages = messages.some((m) => m.images?.length);
   const model = modelFor(cfg, hasImages);

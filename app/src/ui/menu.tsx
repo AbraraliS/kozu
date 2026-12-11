@@ -3,6 +3,7 @@
 // The root layout reports every touch (noteTouch), so a menu always opens at the place that was tapped.
 import { useBackClose } from "../lib/back";
 import { BlurView } from "expo-blur";
+import { Glass } from "./Glass";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, FadeIn, FadeOut, ZoomIn, ZoomOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -58,7 +59,8 @@ export function MenuHost() {
       </Pressable>
       <View pointerEvents="box-none" style={{ position: "absolute", left, top }}>
         <Animated.View entering={ZoomIn.duration(200).easing(EASE).withInitialValues({ transform: [{ scale: 0.9 }] })} exiting={ZoomOut.duration(120)}
-          style={{ width: WIDTH, transformOrigin: origin, borderRadius: radius.l + 4, backgroundColor: t.dark ? "#2C2C2E" : "#FFFFFF", overflow: "hidden", boxShadow: "0 18px 50px rgba(0,0,0,0.28)" }}>
+          style={{ width: WIDTH, transformOrigin: origin }}>
+          <Glass radius={radius.l + 4} strong>
           {m.title ? (
             <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, borderBottomWidth: 0.5, borderColor: t.sep }}>
               <T v="footnote" c="label2" lines={1} style={{ fontFamily: font.semibold }}>{m.title}</T>
@@ -74,6 +76,7 @@ export function MenuHost() {
             </Pressable>
           ))}
           </ScrollView>
+          </Glass>
         </Animated.View>
       </View>
     </Animated.View>

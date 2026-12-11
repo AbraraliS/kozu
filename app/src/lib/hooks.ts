@@ -4,6 +4,7 @@ import type { Holding } from "./invest";
 import { useMemo } from "react";
 import { Account, BALANCE_FIX, Txn, balances, byTime, CashCount, categoriesFor, cleanCatName, knownCat, setCustomCategories, type CustomCat, type TxnKind } from "./money";
 import type { Proposal } from "./parse";
+import { addMoment, diaryBlocks, diaryText, tagsFor } from "./diary";
 import { useVault, SETTINGS_ID, Rec } from "./vault";
 import { setHomeCurrency } from "./currency";
 import { DEFAULT_MODEL, healed, type AiConfig } from "./ai";
@@ -58,6 +59,11 @@ export type Settings = {
   remindClose?: boolean;
   closeAt?: string;
   remindExpiry?: boolean;
+  /** Evening "Write today?" diary reminder, off by default; time as "HH:mm" (default 21:30). */
+  diaryRemind?: boolean;
+  diaryAt?: string;
+  /** Liquid glass on the tab bar, menus and sheets: "auto" (on where the phone can blur fast) or "off". */
+  glass?: "auto" | "off";
   /** Bank messages already added or skipped (newest 600), so a message never comes back for review. */
   smsDone?: string[];
   /** Vibration on taps and results; on unless turned off. */
@@ -67,7 +73,7 @@ export type Card = Rec & { cardType: string; style?: string; photos?: string[]; 
 export type Note = Rec & { title: string; blocks: Block[]; color?: string; pinned?: boolean; labels?: string[]; archived?: boolean };
 export type { Block } from "./notes";
 import type { Block } from "./notes";
-export type Diary = Rec & { date: string; text: string };
+export type Diary = Rec & import("./diary").DiaryRec & { date: string };
 export type Pending = Rec & { source: "sms" | "scan"; proposal: Proposal; raw: string; smsId?: string; at: number };
 
 const values = <T>(o: Record<string, Rec>) => Object.values(o) as unknown as T[];
@@ -92,6 +98,23 @@ export function useCards() {
 export function useNotes() {
   const n = useVault((s) => s.data.note);
   return useMemo(() => values<Note>(n).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updatedAt - a.updatedAt), [n]);
+}
+/** Every diary day, newest first. */
+export function useDiaries() {
+  const d = useVault((s) => s.data.diary);
+  return useMemo(() => values<Diary>(d).sort((a, b) => b.date.localeCompare(a.date)), [d]);
+}
+const diaryOf = (date: string) => (Object.values(useVault.getState().data.diary) as Diary[]).find((x) => x.date === date) || null;
+/** Store a diary day; people and places named in it are tagged (offline, by page names). */
+export async function saveDiary(rec: import("./diary").DiaryRec) {
+  const pages = (Object.values(useVault.getState().data.account) as unknown as Account[]).filter((a) => !a.archived && a.kind !== "cash");
+  const text = diaryText(diaryBlocks(rec), rec.moments);
+  const cur = diaryOf(rec.date);
+  return useVault.getState().put("diary", { ...(cur || {}), ...rec, id: cur?.id || rec.id, text, tags: tagsFor(text, pages) } as any);
+}
+/** A timed line on a day's diary page (from Home, a scan, "Diary only", or the page's quick add). */
+export async function saveMoment(date: string, text: string, source: import("./diary").MomentSource = "written", at = new Date()) {
+  return saveDiary(addMoment(diaryOf(date), date, text, at, source));
 }
 export function useDiary(date: string) {
   const d = useVault((s) => s.data.diary);

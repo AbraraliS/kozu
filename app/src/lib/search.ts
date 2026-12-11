@@ -9,6 +9,8 @@ export type SearchData = {
   cards: Record<string, any>[];
   notes: { id: string; title?: string; blocks?: { text?: string }[]; archived?: boolean }[];
   holdings: { id: string; name: string; where?: string; asset?: string }[];
+  /** Diary days (plain-text copy of the words and moments). */
+  diary?: { id: string; date: string; text?: string }[];
   cardLabel: (c: Record<string, any>) => string;
 };
 
@@ -22,7 +24,7 @@ export const matches = (text: string, w: string[]) => {
 
 export function searchAll(d: SearchData, q: string, limit = 60) {
   const w = words(q.replace(/[₹$€£¥,]/g, " "));
-  const empty = { pages: [] as Account[], entries: [] as Txn[], cards: [] as Record<string, any>[], notes: [] as SearchData["notes"], holdings: [] as SearchData["holdings"], total: 0 };
+  const empty = { pages: [] as Account[], entries: [] as Txn[], cards: [] as Record<string, any>[], notes: [] as SearchData["notes"], holdings: [] as SearchData["holdings"], diary: [] as NonNullable<SearchData["diary"]>, total: 0 };
   if (!w.length) return empty;
   const amount = /^\d+(\.\d+)?$/.test(q.replace(/[₹$€£¥,\s]/g, "")) ? Number(q.replace(/[₹$€£¥,\s]/g, "")) : null;
   const name = new Map(d.accounts.map((a) => [a.id, a.name]));
@@ -37,5 +39,6 @@ export function searchAll(d: SearchData, q: string, limit = 60) {
   const cards = d.cards.filter((c) => matches([d.cardLabel(c), c.bank, c.title, c.store, c.holder, c.name, c.website, c.username, c.last4, c.owner].filter((x) => typeof x === "string").join(" "), w));
   const notes = d.notes.filter((n) => !n.archived && matches([n.title, ...(n.blocks || []).map((b) => b.text)].filter(Boolean).join(" "), w));
   const holdings = d.holdings.filter((h) => matches([h.name, h.where, h.asset].filter(Boolean).join(" "), w));
-  return { pages, entries, cards, notes, holdings, total: pages.length + entries.length + cards.length + notes.length + holdings.length };
+  const diary = (d.diary || []).filter((x) => matches(`${x.date} ${x.text || ""}`, w)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
+  return { pages, entries, cards, notes, holdings, diary, total: pages.length + entries.length + cards.length + notes.length + holdings.length + diary.length };
 }

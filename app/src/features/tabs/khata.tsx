@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Switch, View, useWindowDimensions } from "react-native";
 import { saveSettings, useSettings, useBalances, useHoldings } from "../../lib/hooks";
 import { summary } from "../../lib/invest";
-import { Account, budgetLeft, planFor, categoriesFor, catOf, flows, isParty, kindOf, monthKey, periodSummary, today, totals } from "../../lib/money";
+import { Account, averageSpend, budgetLeft, budgetPace, coverOverspending, leftToPlan, savingsRate, planFor, categoriesFor, catOf, flows, isParty, kindOf, monthKey, periodSummary, today, totals } from "../../lib/money";
 import { catIcon, Icon, KIND_ICON } from "../../ui/Icon";
 import { Button, Chip, Field, Amount, Card, IconButton, Press, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
 import { formatMoney } from "../../lib/currency";
@@ -265,6 +265,9 @@ function SpendingPlan({ month, txns }: { month: string; txns: any[] }) {
   // A month without its own targets starts from the latest earlier month's; saving copies them into this month.
   const plan = planFor(plans, month);
   const rows = useMemo(() => budgetLeft(txns, plans, month, rollover), [txns, plans, month, rollover]);
+  const avg = useMemo(() => averageSpend(txns, month), [txns, month]);
+  const toPlan = useMemo(() => leftToPlan(txns, plan, month), [txns, plan, month]);
+  const rate = useMemo(() => { const s = periodSummary(txns, month); return savingsRate(s.income, s.expense); }, [txns, month]);
   const [editing, setEditing] = useState(false);
   const [category, setCategory] = useState("Other");
   const [input, setInput] = useState("");
@@ -296,16 +299,51 @@ function SpendingPlan({ month, txns }: { month: string; txns: any[] }) {
   return (
     <Section title="Monthly budget" action={editing ? "Cancel" : "Set target"} onAction={() => editing ? setEditing(false) : select(category)}>
       <Card>
-        {rows.map(({ name, left, carried }) => (
-          <Press key={name} onPress={() => select(name)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 }}>
+        {/* Every rupee a job: income this month (or the usual income) less what is planned. */}
+        {Object.keys(plan).length ? (
+          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: space.s }}>
             <View style={{ flex: 1 }}>
-              <T v="callout">{name}</T>
-              {carried > 0 ? <T v="caption" c="label2">Includes {rupees(carried)} from last month</T> : null}
+              <T v="caption" c="label2">{toPlan.expected ? "Left to plan (from usual income)" : "Left to plan"}</T>
+              <Amount testID="left-to-plan" value={toPlan.left} v="headline" c={toPlan.left < 0 ? "red" : "label"} />
             </View>
-            <Amount value={Math.abs(left)} c={left < 0 ? "red" : "green"} />
-            <T v="caption">{left < 0 ? "over" : "left"}</T>
-          </Press>
-        ))}
+            {rate != null ? <View style={{ alignItems: "flex-end" }}><T v="caption" c="label2">Saved</T><T v="headline" c={rate < 0 ? "red" : "green"}>{rate}%</T></View> : null}
+          </View>
+        ) : null}
+        {rows.map(({ name, left, carried, spent, target }) => {
+          const pace = budgetPace(spent, target + carried, month === monthKey(today()) ? today() : `${month}-28`);
+          return (
+            <Press key={name} onPress={() => select(name)} style={{ minHeight: 52, justifyContent: "center", gap: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <T v="callout">{name}</T>
+                  {carried > 0 ? <T v="caption" c="label2">Includes {rupees(carried)} from last month</T> : null}
+                </View>
+                <Amount value={Math.abs(left)} c={left < 0 ? "red" : "green"} />
+                <T v="caption">{left < 0 ? "over" : "left"}</T>
+              </View>
+              <View style={{ height: 4, borderRadius: 2, backgroundColor: t.fill, overflow: "hidden" }}>
+                <View style={{ width: `${Math.round(pace.share * 100)}%`, height: 4, backgroundColor: left < 0 ? t.red : pace.ahead ? t.orange : t.green }} />
+              </View>
+            </Press>
+          );
+        })}
+        {rows.some((r) => r.left < 0) && rows.some((r) => r.left > 0) ? (
+          <Button testID="cover-over" title="Cover overspending" icon="move" kind="secondary" small style={{ marginTop: space.s, alignSelf: "flex-start" }} onPress={async () => {
+            const r = coverOverspending(rows, plan);
+            try {
+              await saveSettings({ spendingPlans: { ...plans, [month]: r.plan } });
+              toast(r.moves.map((m) => `${rupees(m.amount)} ${m.from} → ${m.to}`).join(", "), { action: { label: "Undo", run: () => { void saveSettings({ spendingPlans: { ...plans, [month]: plan } }); } } });
+            } catch { toast("Could not move the money. Try again.", { error: true }); }
+          }} />
+        ) : null}
+        {Object.keys(avg).length && (!Object.keys(plan).length || editing) ? (
+          <Button testID="fill-average" title="Fill from last 3 months" icon="bolt" kind="secondary" small style={{ marginTop: space.s, alignSelf: "flex-start" }} onPress={async () => {
+            try {
+              await saveSettings({ spendingPlans: { ...plans, [month]: { ...avg, ...plan } } });
+              toast(`Targets set for ${Object.keys(avg).length} categories`, { action: { label: "Undo", run: () => { void saveSettings({ spendingPlans: { ...plans, [month]: plan } }); } } });
+            } catch { toast("Could not save the budget. Try again.", { error: true }); }
+          }} />
+        ) : null}
         {Object.keys(plan).length ? (
           <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, borderTopWidth: 0.5, borderColor: t.sep, marginTop: space.s }}>
             <T v="footnote" c="label2" style={{ flex: 1 }}>Carry unspent to next month</T>

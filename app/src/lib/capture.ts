@@ -99,7 +99,7 @@ async function checkSmsOnce(settings: Settings, accounts: Account[], txns: Txn[]
   }
   const v = useVault.getState();
   if (v.status !== "open" || !v.data.settings[SETTINGS_ID]?.smsOn) return 0;
-  const { add, joined, newest } = planSms(list, since, v.data as any, settings.smsDone || [], accounts);
+  const { add, joined, newest } = planSms(list, since, v.data as any, settings.smsDone || [], accounts, settings.rules);
   if (add.length || joined.length) await v.putMany("pending", [...add, ...joined]);
   await saveSettings({ smsSince: newest });
   return add.length;

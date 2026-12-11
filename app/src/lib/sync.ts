@@ -1,7 +1,7 @@
 // End-to-end encrypted sync with your own Kozu server (Cloudflare Worker + D1, see ../../worker).
 // Only ciphertext leaves the phone. Same protocol as the first version of Kozu.
 import * as C from "./crypto";
-import { getStore, getVaultKey, keyInfo, keyInfoForServer, onChange, phoneOnlyIds, serverForm, syncTokenB64, useVault, KeyInfo } from "./vault";
+import { getStore, getVaultKey, keyInfo, keyInfoForServer, phoneOnlyIds, serverForm, syncTokenB64, useVault, KeyInfo } from "./vault";
 
 export const DEFAULT_SERVER = "https://kosh.crizatech.workers.dev";
 const MAX_BATCH_BYTES = 3_000_000;
@@ -128,22 +128,6 @@ async function doSync() {
     await store.setMeta("sync", { ...cfg, error: String(e?.message || e) });
     throw e;
   }
-}
-
-let timer: ReturnType<typeof setTimeout> | undefined;
-export function startAutoSync() {
-  const soon = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => syncNow().catch(() => {}), 4000);
-  };
-  const off = onChange(soon);
-  const iv = setInterval(() => syncNow().catch(() => {}), 5 * 60_000);
-  syncNow().catch(() => {});
-  return () => {
-    off();
-    clearInterval(iv);
-    clearTimeout(timer);
-  };
 }
 
 /** `at`: the date the server claims, checked when this phone has a copy that an old one could replace. */

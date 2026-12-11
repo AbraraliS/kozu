@@ -21,3 +21,12 @@ export function redact(text: string) {
   for (const [re, label] of RULES) out = out.replace(re, label);
   return out;
 }
+
+// Login, payment and mandate codes (also used by lib/sms and, as the same pattern, SmsAlertReceiver.kt).
+export const OTP_RE = /\b(otp|one[ -]time[ -](?:password|passcode|code|pin)|verification[ -]code|security[ -]code|login[ -]code|auth(?:entication|ori[sz]ation)?[ -]code|passcode|cvv|m-?pin|upi[ -]pin|is your (?:[a-z]+ ){0,3}(?:code|pin)|do not share|never share (?:this|your) (?:code|otp)|use \d{4,8} (?:as|to)|\d{4,8} is (?:the|your))\b/i;
+/** Every AI call, to any server (own or cloud): a sentence that carries a login or payment code is removed
+ *  before the text leaves the phone. Codes are never needed to answer a question. */
+export function dropCodes(text: string) {
+  if (!OTP_RE.test(text)) return text;
+  return text.split(/(?<=[.!?\n])/).map((part) => (OTP_RE.test(part) ? "[code removed] " : part)).join("");
+}

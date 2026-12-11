@@ -18,7 +18,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { sqliteStore } from "../lib/db";
-import { startAutoSync } from "../lib/sync";
+import { startAutoSync } from "../lib/autosync";
 import { planReminders } from "../lib/notify";
 import * as Notifications from "expo-notifications";
 import { setStore, useVault, awayAllowed } from "../lib/vault";

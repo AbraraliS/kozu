@@ -5,7 +5,7 @@
 // buttons fade out and the next tab's fade in as the pager moves.
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated as RNAnimated, BackHandler, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
@@ -21,6 +21,8 @@ import { useTabs } from "../lib/tabs";
 import { Icon, type IconName } from "../ui/Icon";
 import { Press, T, haptic, usePrivacy } from "../ui/kit";
 import { InTabs } from "../ui/Screen";
+import { Glass, GlassTarget } from "../ui/Glass";
+import { BlurTargetView } from "expo-blur";
 import { Boundary, ErrorScreen } from "../ui/ErrorScreen";
 import { font, useTheme } from "../ui/theme";
 
@@ -46,6 +48,8 @@ export default function Home() {
   const hold = useTabs((s) => s.hold);
   const go = useTabs((s) => s.go);
   const last = useRef(index);
+  const targets = useRef(Object.fromEntries(ROUTES.map((r) => [r.key, { current: null }])) as Record<string, React.RefObject<any>>).current;
+  const glassTarget = useMemo(() => ({ ref: targets[ROUTES[index].key], id: ROUTES[index].key }), [index]);
 
   // Back walks through the last three pages you visited, then Today, then leaves the app.
   const history = useRef<number[]>([index]);
@@ -67,12 +71,14 @@ export default function Home() {
 
   return (
     <InTabs.Provider value>
+    <GlassTarget.Provider value={glassTarget}>
       <TabView
         navigationState={{ index, routes: ROUTES }}
         onIndexChange={go}
         renderScene={({ route }) => {
           const S = SCENES[route.key];
-          return <Boundary><S /></Boundary>;
+          // Each page is what the glass tab bar blurs (Android: expo-blur samples a BlurTargetView).
+          return <BlurTargetView ref={targets[route.key] as any} style={{ flex: 1 }}><Boundary><S /></Boundary></BlurTargetView>;
         }}
         renderTabBar={(p) => <Chrome {...p} index={index} onPick={go} />}
         tabBarPosition="bottom"
@@ -83,6 +89,7 @@ export default function Home() {
         swipeEnabled={!hold}
         style={{ backgroundColor: t.bg }}
       />
+    </GlassTarget.Provider>
     </InTabs.Provider>
   );
 }
@@ -96,7 +103,7 @@ function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => 
   const settings: Btn = { testID: "settings", icon: "settings", label: "Settings", onPress: () => router.push("/settings") };
   const search: Btn = { testID: "search", icon: "search", label: "Search", onPress: () => router.push("/search") };
   const top: Btn[][] = [
-    [search, { testID: "privacy", icon: hide ? "eyeOff" : "eye", label: hide ? "Show amounts" : "Hide amounts", onPress: togglePrivacy }, settings],
+    [search, { testID: "open-diary", icon: "diary", label: "Diary", onPress: () => router.push({ pathname: "/diary/[date]", params: { date: "today" } }) }, { testID: "privacy", icon: hide ? "eyeOff" : "eye", label: hide ? "Show amounts" : "Hide amounts", onPress: togglePrivacy }, settings],
     [search, { testID: "new-page", icon: "add", label: "New page", onPress: () => router.push("/page-edit") }, settings],
     [search, { testID: "passwords", icon: "lock", label: "Passwords", onPress: () => router.push("/passwords") }, { testID: "photos", icon: "photo", label: "Photos", onPress: () => router.push("/photos") }, { testID: "scan-qr", icon: "qr", label: "Scan a QR code", onPress: () => router.push({ pathname: "/qr", params: { mode: "view" } }) }, settings],
     [search, settings],
@@ -105,6 +112,7 @@ function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => 
     { testID: "fab", icon: "add", label: "Add", onPress: () => router.push("/capture"), quick: [
       { icon: "mic", label: "Speak it", run: () => router.push({ pathname: "/capture", params: { voice: "1" } }) },
       { icon: "notes", label: "Write it", run: () => router.push({ pathname: "/capture", params: { write: "1" } }) },
+      { icon: "diary", label: "Diary", run: () => router.push({ pathname: "/diary/[date]", params: { date: "today" } }) },
       { icon: "qr", label: "Scan a QR code", run: () => router.push({ pathname: "/qr", params: { mode: "view" } }) },
       { icon: "count", label: "Count cash", run: () => router.push("/count") },
       { icon: "edit", label: "Type it in", run: () => router.push({ pathname: "/entry", params: { kind: "expense" } }) },
@@ -119,7 +127,12 @@ function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => 
       { icon: "scan", label: "Scan a card", run: () => router.push("/card-new") },
       { icon: "lock", label: "Passwords", run: () => router.push("/passwords") },
     ] },
-    { testID: "new-note", icon: "edit", label: "New note", onPress: () => router.push("/note/new") },
+    { testID: "new-note", icon: "edit", label: "New note", onPress: () => router.push("/note/new"), quick: [
+      { icon: "checklist", label: "Checklist", run: () => router.push({ pathname: "/note/[id]", params: { id: "new", tpl: "check" } }) },
+      { icon: "people", label: "Meeting", run: () => router.push({ pathname: "/note/[id]", params: { id: "new", tpl: "meeting" } }) },
+      { icon: "diary", label: "Journal", run: () => router.push({ pathname: "/note/[id]", params: { id: "new", tpl: "journal" } }) },
+      { icon: "cart", label: "Shopping", run: () => router.push({ pathname: "/note/[id]", params: { id: "new", tpl: "shop" } }) },
+    ] },
   ];
   return (
     <>
@@ -227,7 +240,8 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
       {/* Soft fade so content never ends hard against the floating bar */}
       <LinearGradient pointerEvents="none" colors={[t.bg + "00", t.bg + "F2"]} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: insets.bottom + 10 + TAB_BAR_H + 24 }} />
       <GestureDetector gesture={gesture}>
-        <View accessibilityRole="tablist" style={{ width: pillW, height: TAB_BAR_H, borderRadius: TAB_BAR_H / 2, backgroundColor: t.surface, borderWidth: 0.5, borderColor: t.sep, flexDirection: "row", paddingHorizontal: inner, boxShadow: shadow }}>
+        <Glass live strong radius={TAB_BAR_H / 2} style={{ width: pillW, height: TAB_BAR_H }}>
+        <View accessibilityRole="tablist" style={{ flex: 1, flexDirection: "row", paddingHorizontal: inner }}>
           <RNAnimated.View pointerEvents="none" style={{ position: "absolute", top: inner, left: 0, width: itemW, height: TAB_BAR_H - inner * 2, borderRadius: (TAB_BAR_H - inner * 2) / 2, backgroundColor: capColor, opacity: hover === null ? 1 : 0, transform: [{ translateX: x }] }} />
           <Animated.View pointerEvents="none" style={[{ position: "absolute", top: inner, left: 0, width: itemW, height: TAB_BAR_H - inner * 2, borderRadius: (TAB_BAR_H - inner * 2) / 2, backgroundColor: ROUTES[focus].color + "30" }, lens]} />
           {ROUTES.map((r, i) => {
@@ -248,6 +262,7 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
             );
           })}
         </View>
+        </Glass>
       </GestureDetector>
       <AskOrb size={ask} />
     </View>
@@ -348,12 +363,12 @@ function QuickRow({ item, i, n, open, hover }: { item: Quick; i: number; n: numb
     return {
       opacity: o,
       transform: [{ translateY: (1 - o) * 14 }, { scale: (0.94 + o * 0.06) * (on ? 1.04 : 1) }],
-      backgroundColor: on ? t.accent : t.surface,
+      backgroundColor: on ? t.accent : t.dark ? "rgba(44,44,48,0.94)" : "rgba(255,255,255,0.94)",
     };
   });
   const txt = useAnimatedStyle(() => ({ color: hover.get() === i ? t.accentInk : t.label }));
   return (
-    <Animated.View style={[{ height: QROW - 6, paddingHorizontal: 16, borderRadius: (QROW - 6) / 2, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 0.5, borderColor: t.sep, boxShadow: t.dark ? "0 6px 18px rgba(0,0,0,0.5)" : "0 6px 18px rgba(0,0,0,0.14)" }, st]}>
+    <Animated.View style={[{ height: QROW - 6, paddingHorizontal: 16, borderRadius: (QROW - 6) / 2, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: t.dark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.9)", boxShadow: t.dark ? "0 6px 18px rgba(0,0,0,0.5)" : "0 6px 18px rgba(20,20,40,0.16)" }, st]}>
       <Icon name={item.icon} size={20} color={t.accent} />
       <Animated.Text style={[{ fontFamily: font.semibold, fontSize: 16 }, txt]}>{item.label}</Animated.Text>
     </Animated.View>

@@ -36,3 +36,11 @@ describe("safeNotificationRoute", () => {
     expect(safeNotificationRoute(42)).toBeNull();
   });
 });
+
+import { safeNotificationRoute as route } from "../src/lib/deeplink";
+describe("diary reminder", () => {
+  it("opens today's diary page and nothing else under diary", () => {
+    expect(route("/diary/today")).toBe("/diary/today");
+    expect(route("/diary/2026-01-01")).toBeNull();
+  });
+});

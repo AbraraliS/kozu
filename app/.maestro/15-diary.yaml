@@ -1,0 +1,28 @@
+# Diary: a money entry plus a sentence from Home lands on today's page as a moment; write the day; move between
+# days; search finds it.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "composer" }
+- inputText: "chai 20 cash. Met Ravi at college"
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil: { visible: { id: "review-save" }, timeout: 10000 }
+- tapOn: { id: "review-save" }
+- extendedWaitUntil: { visible: { id: "today-diary" }, timeout: 5000 }
+- tapOn: { id: "today-diary" }
+- extendedWaitUntil: { visible: { id: "diary-date" }, timeout: 5000 }
+- assertVisible: ".*Met Ravi at college.*"
+- tapOn: { id: "mood-4" }
+- tapOn: { id: "diary-words" }
+- inputText: "Long day, good class"
+- hideKeyboard
+- takeScreenshot: shots/30-diary-day
+- swipe: { direction: RIGHT, duration: 300 }
+- assertVisible: "Yesterday"
+- swipe: { direction: LEFT, duration: 300 }
+- tapOn: { id: "diary-month" }
+- tapOn: { id: "diary-search" }
+- inputText: "good class"
+- assertVisible: ".*good class.*"
+- takeScreenshot: shots/31-diary-month

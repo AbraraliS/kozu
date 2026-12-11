@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "web/**"
+      - "app/src/lib/**"
       - ".github/workflows/pages.yml"
 
 concurrency:
@@ -33,6 +35,18 @@ jobs:
         env:
           KOZU_SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: npm run build
+      # The personal web app (web/) is published beside the site at /kozu/app/. It holds no data of its own: it
+      # talks to your sync server, and only ciphertext travels (see web/README.md).
+      - name: Install web app dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+      - name: Test and build web app
+        working-directory: web
+        run: |
+          npx vitest run
+          npm run build
+          mkdir -p ../site/dist/app
+          cp -r dist/. ../site/dist/app/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site/dist

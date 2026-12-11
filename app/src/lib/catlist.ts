@@ -16,3 +16,13 @@ export function toggleHidden(hidden: string[] | undefined, key: string): string[
   const list = hidden || [];
   return list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
 }
+
+/** Most used first: entries of this kind in the last `days` days (before `now`), ties keep the built-in order.
+ *  "Other" always goes last. */
+export function rankCats(cats: Cat[], txns: { kind: string; category?: string; date: string }[], kind: TxnKind, now = new Date(), days = 90): Cat[] {
+  const since = new Date(now.getTime() - days * 86400_000).toISOString().slice(0, 10);
+  const k = kind === "income" ? "income" : "expense";
+  const n = new Map<string, number>();
+  for (const t of txns) if (t.kind === k && t.category && t.date >= since) n.set(t.category, (n.get(t.category) || 0) + 1);
+  return cats.map((c, i) => ({ c, i, n: c[0] === "Other" ? -1 : n.get(c[0]) || 0 })).sort((a, b) => b.n - a.n || a.i - b.i).map((x) => x.c);
+}

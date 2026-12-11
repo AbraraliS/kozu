@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { verifyUser } from "../lib/biometric";
 import { ScrollView, Switch, useWindowDimensions, View } from "react-native";
 import { SheetScroll } from "../ui/SheetScroll";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { STYLES, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES, EXTRA_PRESETS, type Extra, isSecretType } from "../lib/cards";
 import { makePassword } from "../lib/crypto";
@@ -57,7 +58,8 @@ function CardEdit() {
   const [pageId, setPageId] = useState<string | undefined>(linked?.id);
   const page = accounts.find((a) => a.id === pageId);
   const [amount, setAmount] = useState(linked && lk ? String(fromBalance(lk, bal[linked.id] || 0)) : "");
-  const sameKind = lk ? accounts.filter((a) => a.kind === lk && !a.archived) : [];
+  // Its own page stays offered when the card changes kind (credit to debit): saving turns the page into the new kind.
+  const sameKind = lk ? accounts.filter((a) => !a.archived && (a.kind === lk || a.id === linked?.id)) : [];
 
   useEffect(() => {
     (async () => {
@@ -109,10 +111,9 @@ function CardEdit() {
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingTop: insets.top + 8, paddingHorizontal: space.l, paddingBottom: 8, gap: 12 }}>
         <IconButton icon="close" label="Cancel" onPress={() => router.back()} />
-        <T v="headline" style={{ flex: 1, textAlign: "center" }}>{existing ? "Edit" : ty.label}</T>
-        <Button testID="card-save" title="Save" small onPress={save} />
+        <T v="headline" style={{ flex: 1, textAlign: "center", marginRight: 40 }}>{existing ? "Edit" : ty.label}</T>
       </View>
-      <SheetScroll bottomOffset={24} contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 60 }}>
+      <SheetScroll bottomOffset={24} contentContainerStyle={{ padding: space.l, paddingBottom: space.xl }}>
         {!isSecretType(c.cardType) ? <WalletCard c={c} width={width - space.l * 2} reveal /> : null}
         {found.size ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: space.m, padding: 12, borderRadius: radius.m, backgroundColor: t.accentSoft }}>
@@ -120,11 +121,10 @@ function CardEdit() {
             <T v="footnote" style={{ flex: 1 }}>Filled {found.size} {found.size === 1 ? "field" : "fields"} from the scan. Check them once.</T>
           </View>
         ) : null}
-        {!existing ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginTop: space.l }}>
-            {CARD_TYPES.filter((x) => (x.group === "secret") === isSecretType(c.cardType)).map((x) => <Chip key={x.id} label={x.label} active={c.cardType === x.id} onPress={() => set("cardType", x.id)} />)}
-          </ScrollView>
-        ) : null}
+        {/* The type can be changed later too (a bank card that is really a savings account): fields with the same name carry over. */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginTop: space.l }}>
+          {CARD_TYPES.filter((x) => (x.group === "secret") === isSecretType(c.cardType)).map((x) => <Chip key={x.id} testID={`type-${x.id}`} label={x.label} active={c.cardType === x.id} onPress={() => set("cardType", x.id)} />)}
+        </ScrollView>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }} style={{ marginTop: space.l, marginBottom: space.l, display: isSecretType(c.cardType) ? "none" : "flex" }}>
           {Object.entries(STYLES).map(([k, s]) => (
             <Press key={k} onPress={() => { haptic.tap(); set("style", k); }} accessibilityLabel={`Finish ${k}`}
@@ -225,6 +225,12 @@ function CardEdit() {
           <Button title="Scan barcode or QR" kind="secondary" icon="qr" small style={{ alignSelf: "flex-start" }} onPress={() => router.push({ pathname: "/qr", params: { mode: "pick" } })} />
         )}
       </SheetScroll>
+      {/* Save sits at the bottom, by the thumb, like every other sheet; it rides above the keyboard. */}
+      <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: insets.bottom + space.s, backgroundColor: t.bg }}>
+          <Button testID="card-save" title={existing ? "Save" : "Add to wallet"} onPress={save} />
+        </View>
+      </KeyboardStickyView>
       {viewing !== null ? (
         <PhotoViewer photos={[...oldPhotos.map((p) => p.uri), ...newPhotos.map((b) => `data:image/jpeg;base64,${b}`)]} start={viewing}
           title={c.bank || c.title || ty.label} onClose={() => setViewing(null)} />

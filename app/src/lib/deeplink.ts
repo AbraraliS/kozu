@@ -43,5 +43,5 @@ export function safeNotificationRoute(url: unknown): string | null {
   if (typeof url !== "string" || !url.startsWith("/")) return null;
   const p = pathOf(url);
   if (p === null) return null;
-  return SYSTEM.has(p) || CARD.test(p) ? `/${p}` : null;
+  return SYSTEM.has(p) || CARD.test(p) || p === "diary/today" ? `/${p}` : null;
 }

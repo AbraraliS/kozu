@@ -350,7 +350,9 @@ export const useVault = create<State>((set, get) => ({
   async put(type, value) {
     if (!vaultKey) throw new Error("Vault is locked");
     const now = Date.now();
-    let rec = { ...value, type, id: value.id || C.newId(), createdAt: value.createdAt || now, updatedAt: now } as Rec;
+    // An edit keeps the record's first date even when the caller did not pass it (notes used to reset it on every save).
+    const before = value.id ? (get().data[type]?.[value.id] as Rec | undefined) : undefined;
+    let rec = { ...value, type, id: value.id || C.newId(), createdAt: value.createdAt || before?.createdAt || now, updatedAt: now } as Rec;
     // Audit trail: an edited entry keeps what it was before (last 20 versions), so every balance can be traced.
     if (type === "txn" && value.id) {
       const prev = get().data.txn[value.id] as any;

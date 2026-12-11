@@ -1,7 +1,10 @@
 // Bank, card and UPI SMS -> diary entries waiting for one tap. Read on the phone only; the SMS text
 // never leaves it. OTPs, offers, failed and declined payments are skipped.
+// Tested against made-up samples of every common Indian bank format: tests/fixtures/sms-in.ts.
 import { Account, categoriesFor, Cat, isParty } from "./money";
 import type { Proposal } from "./parse";
+import { OTP_RE } from "./redact";
+import { applyRules, type Rule } from "./rules";
 
 export type BankSms = {
   amount: number;
@@ -16,10 +19,63 @@ export type BankSms = {
   category?: string;
 };
 
-// Codes first (kept in step with OTP in modules/kosh-sms SmsAlertReceiver.kt), then offers and failed payments.
-const SKIP = /\b(otp|one[ -]time[ -](?:password|passcode|code|pin)|verification[ -]code|security[ -]code|login[ -]code|auth(?:entication)?[ -]code|passcode|is your (?:[a-z]+ ){0,3}(?:code|pin)|do not share|never share (?:this|your) (?:code|otp)|offer|win|cashback upto|pre-?approved|apply now|eligible|loan of|congratulations|declined|failed|unsuccessful|reversed? (?:will|shall)|will be debited|due (?:on|by)|reminder|minimum amount due|statement)\b/i;
+// Login, payment and mandate codes. Kept in step with OTP in modules/kosh-sms SmsAlertReceiver.kt: a message that
+// matches never reaches JavaScript, is never stored and never goes to the AI.
+export { OTP_RE };
+/** True for any login, payment or mandate code message: such a message is dropped on the phone at once. */
+export const isSensitiveSms = (body: string) => OTP_RE.test(String(body || "").replace(/\s+/g, " "));
+
+// Offers, failed or future payments, requests and reminders: not money that moved.
+export const SKIP_RE = /\b(offer|win|cashback upto|pre-?approved|apply now|eligible|loan of|congratulations|declined|failed|unsuccessful|reversed? (?:will|shall)|will be (?:debited|deducted|charged)|is due|due (?:on|by|date)|reminder|minimum amount due|statement|has requested|requested money|collect request|request of|e-?mandate (?:of|for)|autopay (?:of|set)|scheduled for)\b/i;
 const OUT = /\b(debited|spent|paid|withdrawn|sent|purchase|txn of|transaction of|transferred to|deducted|dr\b)/i;
 const IN = /\b(credited|received|deposited|refund(?:ed)?|cr\b|added to)/i;
+const CUR = String.raw`(?:rs\.?|inr|₹)`;
+const NUM = String.raw`(\d[\d,]*(?:\.\d{1,2})?)`;
+// Balance and limit figures, with or without a word before ("Avl Bal for A/c XX12 is Rs 5", "Total Bal:Rs.10CR",
+// "Avlbl Amt:Rs.10", "Avl Lmt Rs 49", "Updated Balance: Rs.401"). Removed before the amount is looked for.
+const BAL_RE = new RegExp(String.raw`\b(?:(?:(?:total|updated|avl|avlbl|avail(?:able)?|clear|closing|net)\.?\s*)+(?:bal(?:ance)?|limit|lmt|amt|amount)|bal(?:ance)?)\b.{0,30}?${CUR}\s*${NUM}(?:\s*cr\b)?`, "gi");
+const AMT_RE = new RegExp(`${CUR}\\s*${NUM}`, "i");
+const VERB_AMT_RE = new RegExp(String.raw`\b(?:debited|credited|deducted|withdrawn|paid|sent|received)\s+(?:by|for|with|of)?\s*${NUM}\b`, "i");
+
+const MONS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const ymd = (y: number, m: number, d: number) =>
+  m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y < 100 ? y + 2000 : y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : undefined;
+/** The first real date in the message: 2026-12-07, 03Dec26, 08-Dec-26, 05/12/26, 03-12-2026. */
+export function smsDate(s: string): string | undefined {
+  const iso = s.match(/\b(20\d{2})-(\d{2})-(\d{2})/);
+  if (iso) return ymd(+iso[1], +iso[2], +iso[3]);
+  for (const m of s.matchAll(/\b(\d{1,2})[-/ ]?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-/ ,]?\s*'?(\d{2,4})\b/gi)) {
+    const d = ymd(+m[3], MONS.indexOf(m[2].toLowerCase()) + 1, +m[1]);
+    if (d) return d;
+  }
+  for (const m of s.matchAll(/\b(\d{1,2})([-/.])(\d{1,2})\2(\d{2}|\d{4})\b/g)) {
+    const d = ymd(+m[4], +m[3], +m[1]);
+    if (d) return d;
+  }
+  return undefined;
+}
+
+// Who the money went to or came from, best pattern first. Each is tried on every match until one is a name.
+const STOP = String.raw`(?=\s+(?:on|ref|refno|upi|via|for|from|avl|avbl|a\/c|dated|not you|info|total|thru|is|has|and|[A-Za-z]+ bank)\b|\s*[.,;:(]|\s*$)`;
+const NAME = String.raw`([A-Za-z][A-Za-z0-9 .&'-]{1,40}?)`;
+const PARTY_RES = [
+  new RegExp(String.raw`\b(?:upi|neft|imps|rtgs|nach|ach)(?:\/[A-Za-z0-9-]+)*\/${NAME}(?=\s+(?:not you|[A-Za-z]+ bank)\b|[\/.,;]|\s*$)`, "gi"),
+  new RegExp(String.raw`\b(?:trf to|transfer to|paid to|sent to|to|towards|at)\s+(?:vpa\s+)?${NAME}${STOP}`, "gi"),
+  new RegExp(String.raw`[;.]\s*${NAME}\s+credited\b`, "gi"),
+  new RegExp(String.raw`(?:^|\s)@\s*${NAME}${STOP}`, "gi"),
+  new RegExp(String.raw`\b(?:from|by)\s+(?:vpa\s+)?${NAME}${STOP}`, "gi"),
+  new RegExp(String.raw`\bon\s+${NAME}(?=\s*[.,;]|\s+avl)`, "gi"),
+];
+const NOT_NAME = /^(your|you|a\/?c|ac|acct|account|card|vpa|upi|imps|neft|rtgs|nach|ach|bank|the|self a\/c|date|mobile|beneficiary|ref)\b|\d{4,}|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i;
+function findParty(s: string) {
+  for (const re of PARTY_RES) {
+    for (const m of s.matchAll(re)) {
+      const p = m[1].trim().replace(/[\s.'-]+$/, "");
+      if (p.length >= 2 && !NOT_NAME.test(p) && !/\bbank$/i.test(p)) return p;
+    }
+  }
+  return undefined;
+}
 
 function guess(list: Cat[], s: string) {
   const t = ` ${s.toLowerCase()} `;
@@ -28,43 +84,35 @@ function guess(list: Cat[], s: string) {
 }
 
 export function readBankSms(body: string, sender = ""): BankSms | null {
-  const s = String(body || "").replace(/\s+/g, " ");
-  if (SKIP.test(s)) return null;
+  const s = String(body || "").replace(/\s+/g, " ").trim();
+  if (!s || OTP_RE.test(s) || SKIP_RE.test(s)) return null;
   // Available balance can appear before the transaction amount.
-  const transaction = s.replace(/\b(?:avail(?:able)?|avl)\.?\s*(?:balance|bal|limit|lmt)\.?\s*(?:is|:)?\s*(?:rs\.?|inr|\u20b9)?\s*[\d,]+(?:\.\d{1,2})?/gi, " ");
-  const amt =
-    transaction.match(/(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)/i) ||
-    transaction.match(/\b(?:debited|credited|deducted|withdrawn|paid|sent|received)\s+(?:by|for|with|of)?\s*([\d,]+(?:\.\d{1,2})?)\b/i);
+  const balances = [...s.matchAll(BAL_RE)];
+  const transaction = s.replace(BAL_RE, " ");
+  const amt = transaction.match(AMT_RE) || transaction.match(VERB_AMT_RE);
   if (!amt) return null;
   const amount = Number(amt[1].replace(/,/g, ""));
   if (!(amount > 0)) return null;
   // The first verb decides: "debited ... credited to X" is money going out.
-  const o = s.search(OUT);
-  const i = s.search(IN);
+  const o = transaction.search(OUT);
+  const i = transaction.search(IN);
   if (o < 0 && i < 0) return null;
   const direction: "out" | "in" = o >= 0 && (i < 0 || o < i) ? "out" : "in";
-  const last4 = s.match(/(?:a\/?c|acct|account|card|ac)\s*(?:no\.?|number)?\s*(?:ending\s*(?:with|in)?\s*)?[:\-]?\s*[xX*.\s]*(\d{3,4})\b/i)?.[1];
+  const acct = s.match(/(?<![a-z])(?:a\/?c|acct|account|card|ac)\.?\s*(?:no\.?|number|ending(?:\s*(?:with|in))?)?\s*[:\-]?\s*[xX*.#\s]*(\d{3,6})\b/i)?.[1];
+  const last4 = acct ? acct.slice(-4) : undefined;
   const vpa = s.match(/\b([a-z0-9._-]{2,}@[a-z]{2,})\b/i)?.[1];
-  const partyM =
-    s.match(/\b(?:to|towards|at|paid to|trf to|transfer to)\s+(?:vpa\s+)?([A-Za-z][A-Za-z0-9 .&'-]{1,40}?)(?=\s+(?:on|ref|upi|via|for|from|avl|a\/c|dated|\.|$)|[.,;]|$)/i) ||
-    s.match(/\b(?:from|by)\s+(?:vpa\s+)?([A-Za-z][A-Za-z0-9 .&'-]{1,40}?)(?=\s+(?:on|ref|upi|via|to|avl|a\/c|dated|\.|$)|[.,;]|$)/i);
-  let party = partyM?.[1]?.trim();
-  if (party && /^(your|a\/c|ac|account|card|vpa|upi|bank|the)\b/i.test(party)) party = undefined;
-  const ref = s.match(/(?:upi\s*ref(?:\s*no)?|ref(?:erence)?\s*(?:no|number)?|utr|txn\s*id|rrn)\s*[:.\-]?\s*([A-Z0-9]{6,22})/i)?.[1];
-  const bal = s.match(/(?:avl\.?\s*bal(?:ance)?|available balance|bal)\s*(?:is|:)?\s*(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i);
-  const dm = s.match(/\b(\d{1,2})[-/ ]?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d{1,2})[a-z]*[-/ ]?(\d{2,4})\b/i);
-  let date: string | undefined;
-  if (dm) {
-    const mons = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-    const mo = /\d/.test(dm[2]) ? Number(dm[2]) : mons.indexOf(dm[2].toLowerCase().slice(0, 3)) + 1;
-    let y = Number(dm[3]);
-    if (y < 100) y += 2000;
-    if (mo >= 1 && mo <= 12 && Number(dm[1]) <= 31) date = `${y}-${String(mo).padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
-  }
-  const method = /\bupi\b|vpa|@/i.test(s) ? "upi" : /\batm\b|withdrawn/i.test(s) ? "atm" : /\bcard\b|pos\b/i.test(s) ? "card" : /\bneft\b/i.test(s) ? "neft" : /\bimps\b/i.test(s) ? "imps" : "other";
+  const party = findParty(s);
+  const ref =
+    s.match(/\b(?:upi|imps|neft)[\/:](?:p2[mp]\/)?(\d{9,22})\b/i)?.[1] ||
+    s.match(/(?:upi\s*ref(?:\s*no)?|ref(?:erence)?\s*(?:no|number)?|utr|txn\s*id|rrn)\s*[:.\-]?\s*([A-Z0-9]{6,22})/i)?.[1];
+  const balNum = balances.find((b) => !/limit|lmt/i.test(b[0]))?.[1];
+  const date = smsDate(s);
+  const method: BankSms["method"] = /\batm\b|withdrawn/i.test(s) ? "atm"
+    : /\bupi\b|\bvpa\b|[a-z0-9._-]@[a-z]{2,}/i.test(s) ? "upi"
+    : /\bcard\b|\bpos\b/i.test(s) ? "card" : /\bneft\b/i.test(s) ? "neft" : /\bimps\b/i.test(s) ? "imps" : "other";
   const text = `${party || ""} ${vpa || ""} ${sender}`;
   const category = direction === "out" ? guess(categoriesFor("expense"), text) : guess(categoriesFor("income"), `${s}`);
-  return { amount, direction, last4, party, vpa, ref, balance: bal ? Number(bal[1].replace(/,/g, "")) : undefined, date, method, category };
+  return { amount, direction, last4, party, vpa, ref, balance: balNum ? Number(balNum.replace(/,/g, "")) : undefined, date, method, category };
 }
 
 /** Which page an SMS belongs to: by card/account ending, then by bank name in the sender id. */
@@ -86,7 +134,7 @@ const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.to
 
 /** Turns inbox messages into review items (pure, so it is tested): skips seen ones, keeps one item per bank
  * reference, and joins the two messages of a move between your own banks into one transfer. */
-export function planSms(list: InboxSms[], since: number, data: { pending: Record<string, any>; txn: Record<string, any> }, smsDone: string[], accounts: Account[]) {
+export function planSms(list: InboxSms[], since: number, data: { pending: Record<string, any>; txn: Record<string, any> }, smsDone: string[], accounts: Account[], rules?: Rule[]) {
   const seen = new Set([
     ...Object.values(data.pending).map((p: any) => String(p.smsId)),
     ...smsDone,
@@ -140,6 +188,8 @@ export function planSms(list: InboxSms[], since: number, data: { pending: Record
     else proposal = s.direction === "out"
       ? { kind: "expense", amount: s.amount, from: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: summary }
       : { kind: "income", amount: s.amount, to: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: summary };
+    // The person's own rules (Settings › Money › Rules) sort it before review; the sender id can be matched too.
+    if (rules?.length && !proposal.action) proposal = applyRules(rules, proposal as any, { accounts, sender: m.address }).entry as Proposal;
     Object.assign(proposal, { smsId: String(m._id), ...(s.ref ? { ref: s.ref } : {}) });
     if (s.ref) refs.add(s.ref);
     seen.add(String(m._id));

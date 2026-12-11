@@ -5,7 +5,7 @@ import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from "rea
 import { SectionList, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { typeOf, isSecretType } from "../lib/cards";
-import { useBalances, useCards, useHoldings, useNotes } from "../lib/hooks";
+import { useBalances, useCards, useDiaries, useHoldings, useNotes } from "../lib/hooks";
 import { isParty, kindOf, type Account, type Txn } from "../lib/money";
 import { searchAll } from "../lib/search";
 import { Icon, KIND_ICON } from "../ui/Icon";
@@ -25,7 +25,8 @@ export default function Search() {
   const [q, setQ] = useState("");
   const dq = useDeferredValue(q); // typing stays instant on big diaries
   const input = useRef<any>(null);
-  const r = useMemo(() => searchAll({ accounts, txns, cards, notes: notes as any, holdings: holdings as any, cardLabel }, dq), [accounts, txns, cards, notes, holdings, dq]);
+  const diary = useDiaries();
+  const r = useMemo(() => searchAll({ accounts, txns, cards, notes: notes as any, holdings: holdings as any, diary: diary as any, cardLabel }, dq), [accounts, txns, cards, notes, holdings, diary, dq]);
 
   const sections = [
     { key: "pages", title: "Pages", data: r.pages as any[] },
@@ -33,6 +34,7 @@ export default function Search() {
     { key: "cards", title: "Wallet", data: r.cards },
     { key: "notes", title: "Notes", data: r.notes as any[] },
     { key: "holdings", title: "Investments", data: r.holdings as any[] },
+    { key: "diary", title: "Diary", data: r.diary as any[] },
   ].filter((s) => s.data.length);
 
   const row = (key: string, item: any, last: boolean): ReactNode => {
@@ -57,6 +59,7 @@ export default function Search() {
       const first = (item.blocks || []).map((b: any) => b.text).find((x: string) => x?.trim()) || "";
       return <Line icon="edit" tint={t.orange} title={item.title || "Untitled"} sub={first} last={last} onPress={() => router.push({ pathname: "/note/[id]", params: { id: item.id } })} />;
     }
+    if (key === "diary") return <Line icon="diary" tint={t.accent} title={item.date} sub={String(item.text || "").split("\n")[0]} last={last} onPress={() => router.push({ pathname: "/diary/[date]", params: { date: item.date } })} />;
     return <Line icon="chart" tint={t.green} title={item.name} sub={item.where || ""} last={last} onPress={() => router.push({ pathname: "/holding", params: { id: item.id } })} />;
   };
 

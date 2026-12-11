@@ -22,3 +22,24 @@ describe("card counts in money", () => {
     expect(fromBalance("card", -12000)).toBe(12000);
   });
 });
+
+import { cardForKind } from "../src/lib/link";
+describe("changing a card's kind (bug: card stayed a card after saving as savings)", () => {
+  const page = { id: "a1", name: "HDFC", kind: "card" as const, opening: -5000 };
+  it("turns the linked credit card page into a bank page when the card becomes a debit card", () => {
+    const p = linkPlan({ cardType: "payment", variant: "Debit", bank: "HDFC" }, { account: page, current: -5000, amount: 3000, day: "2026-12-11" });
+    expect(p.account.kind).toBe("bank");
+    expect(p.fix).toMatchObject({ kind: "income", amount: 8000, to: "a1" });
+  });
+  it("turns it into a bank page when the item becomes a savings account", () => {
+    const p = linkPlan({ cardType: "account", bank: "HDFC" }, { account: page, current: -5000, amount: 0, day: "2026-12-11" });
+    expect(p.account.kind).toBe("bank");
+  });
+  it("updates the wallet card when its page changes kind", () => {
+    expect(cardForKind({ cardType: "payment", variant: "Credit" }, "bank")).toMatchObject({ variant: "Debit" });
+    expect(cardForKind({ cardType: "payment", variant: "Debit" }, "card")).toMatchObject({ variant: "Credit" });
+    expect(cardForKind({ cardType: "account" }, "card")).toMatchObject({ cardType: "payment", variant: "Credit" });
+    const same = { cardType: "account" };
+    expect(cardForKind(same, "bank")).toBe(same);
+  });
+});

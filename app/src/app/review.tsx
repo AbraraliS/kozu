@@ -8,7 +8,8 @@ import { ScrollView, TextInput, View, Pressable } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDraft } from "../lib/draft";
-import { applyProposals, accountName, useBalances, useDiary } from "../lib/hooks";
+import { applyProposals, accountName, saveMoment, useBalances } from "../lib/hooks";
+import { homeMoment } from "../lib/diary";
 import { TxnKind, today } from "../lib/money";
 import type { Proposal } from "../lib/parse";
 import { parseAmount } from "../lib/parse";
@@ -33,7 +34,6 @@ export default function Review() {
   useEffect(() => { if (!touched.current) setList(draft.proposals); }, [draft.proposals]);
   const [open, setOpen] = useState<number | null>(list.length === 1 ? 0 : null);
   const [busy, setBusy] = useState(false);
-  const diary = useDiary(draft.proposals[0]?.date || useDraft.getState().day);
   const update = (i: number, p: Partial<Proposal>) => { touched.current = true; setList((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x))); };
   const ready = list.filter((p) =>
     p.action === "balance" ? !!p.to && Number.isFinite(p.amount)
@@ -49,11 +49,10 @@ export default function Review() {
       if (draft.photo) photoId = await savePhoto(draft.photo);
       const { saved, undo } = await applyProposals(ready.map((p) => ({ ...p })), draft.source === "diary" ? "diary" : draft.source);
       if (photoId) for (const s of saved) await useVault.getState().put("txn", { ...s, photoId });
-      // Words that were not money stay as the day's diary text.
+      // Words that were not money become a timed moment on that day's diary page (the entry's own day: "kal ..." is yesterday).
       if (draft.source === "diary" || draft.source === "voice") {
-        const date = list[0]?.date || useDraft.getState().day;
-        const keep = draft.words.join(". ");
-        if (keep) await useVault.getState().put("diary", { ...(diary || {}), date, text: [diary?.text, keep].filter(Boolean).join("\n") });
+        const m = homeMoment(draft.words, list.map((p) => p.date || ""), useDraft.getState().day);
+        if (m.text) await saveMoment(m.date, m.text, draft.source === "voice" ? "voice" : "written");
       }
       await markSmsDone(draft.pendingIds.map((id) => (useVault.getState().data.pending[id] as any)?.smsId));
       for (const id of draft.pendingIds) await useVault.getState().remove("pending", id);

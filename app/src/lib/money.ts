@@ -493,3 +493,35 @@ export function loanSchedule(principal: number, ratePct: number, months: number,
   const owed = paid <= 0 ? principal : rows[Math.min(paid, rows.length) - 1]?.balance ?? 0;
   return { emi, rows, totalInterest, totalPaid: Math.round((principal + totalInterest) * 100) / 100, owed };
 }
+
+/** Actual Budget's "cover overspending": money left in other categories this month moves to the ones that went
+ *  over, biggest leftover first, so every category ends at zero or above. Returns the new targets for the month
+ *  and what moved. Nothing moves when nothing is left anywhere. */
+export function coverOverspending(rows: { name: string; target: number; left: number }[], plan: Record<string, number>) {
+  const next = { ...plan };
+  const moves: { from: string; to: string; amount: number }[] = [];
+  const spare = rows.filter((r) => r.left > 0).map((r) => ({ ...r })).sort((a, b) => b.left - a.left);
+  for (const over of rows.filter((r) => r.left < 0)) {
+    let need = -over.left;
+    for (const s of spare) {
+      if (need <= 0) break;
+      const take = Math.min(s.left, need);
+      if (take <= 0) continue;
+      s.left -= take;
+      need -= take;
+      next[s.name] = Math.round(((next[s.name] ?? s.target) - take) * 100) / 100;
+      next[over.name] = Math.round(((next[over.name] ?? over.target) + take) * 100) / 100;
+      moves.push({ from: s.name, to: over.name, amount: Math.round(take * 100) / 100 });
+    }
+  }
+  return { plan: next, moves };
+}
+
+/** How far through the month the spending is against the target, for a bar: 0-1 spent share, and whether it is
+ *  ahead of the calendar (spending faster than the days pass). */
+export function budgetPace(spent: number, cap: number, day: string) {
+  const share = cap > 0 ? Math.min(1, Math.max(0, spent / cap)) : spent > 0 ? 1 : 0;
+  const m = day.slice(0, 7);
+  const through = Number(day.slice(8, 10)) / daysIn(m);
+  return { share, ahead: cap > 0 && spent / cap > through + 0.1 };
+}

@@ -62,7 +62,12 @@ tampered file cannot replace the app.
   amount), wallet items (names only, never numbers), notes and investments.
 - "In hand": how much money you have right now, and whose it is.
 - Day opening and closing balances, and a cash count by notes (₹500 × 3 …) that shows the difference.
-- Bank and UPI SMS are read on the phone and wait in an inbox for one tap. OTPs are skipped.
+- Bank and UPI SMS are read on the phone and wait in an inbox for one tap. Formats of the common Indian banks,
+  cards, UPI apps and wallets are covered by tests; OTPs, offers, failed and future payments are skipped.
+- Budget like Actual Budget: monthly targets per category, money left to plan, carry unspent to next month,
+  cover overspending from other categories in one tap, fill targets from the last 3 months, pace bars.
+- Rules: "Swiggy, Zomato → Food" sorts typed, spoken, AI-read and bank-SMS entries by themselves.
+- Hold a place on Today to hide it there or leave it out of the total; hold and move to reorder.
 - Scan a bill or pick a payment screenshot (Google Pay, PhonePe, Paytm): amount, person and date are filled in.
 - Month view: in, out, kept, where it went. Tap the month to jump to any month.
 - Today: swipe the week strip for earlier weeks; tap the date to pick any day from a calendar.
@@ -84,8 +89,18 @@ tampered file cannot replace the app.
   nothing is cut off. Tap a contactless bank card on the phone (NFC) to fill it in.
 - Loyalty cards, tickets, insurance and warranties with photos and barcodes shown full-screen. Expiry list.
 
+### Diary
+- One page per day: your own words, timed moments, an optional mood, and the day in Kozu (money, cash counts,
+  notes, wallet adds) worked out from your records. Swipe between days; a month calendar and search across
+  every day (by words, mood, or a person or place).
+- Words from Home that are not money become a moment on that day ("kal ..." goes to yesterday). Hold send for
+  "Diary only". Kozu AI can draft "Write my day" for you to keep or discard. Optional evening reminder.
+
 ### Notes with AI
-- Checklists, tables, colours, pins and search.
+- Blocks like AFFiNE and Notion: headings (three sizes), checklists, bullets, numbered lists, quotes, callouts,
+  toggles, code, dividers, tables and photos. Type / for the block menu, [[ to link another note; links and
+  "Linked from" show under the note. Indent, find in note, undo and redo, templates (hold New note).
+- Colours, labels, pins and search.
 - Kozu AI can proofread, rewrite (clear, friendly, professional), shorten, expand, format, turn text into
   a table, points or a to-do list, summarise, title, and translate (English, Hindi, Gujarati).
 
@@ -99,7 +114,8 @@ tampered file cannot replace the app.
 - First-run welcome: privacy in plain words, each permission asked only when you tap Allow, and a Kozu AI choice.
 - Recycle bin: deleted items wait 30 days and can be restored.
 - Erase everything, behind a typed confirmation.
-- Light and dark themes; hold the round buttons for quick actions.
+- Light and dark themes; liquid-glass tab bar and menus (real blur on Android 12+, a still frosted look
+  elsewhere; switch it off in Look & feel); hold the round buttons for quick actions.
 
 ## Privacy and security
 
@@ -167,7 +183,9 @@ Kozu works fully offline. Every server is optional; run only the parts you want.
 - **AI server:** your own Ollama behind a token, with Docker Compose or a one-script Linux setup.
   Guide: [deploy/ai](deploy/ai/README.md), background in [docs/AI-SERVER.md](docs/AI-SERVER.md). You can
   also skip it and use a cloud provider with your own key.
-- **Web app:** coming; see [deploy/web](deploy/web/README.md).
+- **Web app:** read your days, khata and notes, edit and share notes from a browser, end-to-end encrypted.
+  Cards, IDs and passwords never reach it. Published at `/kozu/app/` with the website; see
+  [deploy/web](deploy/web/README.md) and [docs/plans/web.md](docs/plans/web.md).
 
 ## Build from source
 

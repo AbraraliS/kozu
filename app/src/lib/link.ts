@@ -31,10 +31,22 @@ export function linkPlan(c: CardLike, opts: { account?: Account; current?: numbe
     const account: Partial<Account> = { name, kind, opening: target, openingDate: opts.day, ...(digits.length >= 4 ? { last4: digits.slice(-4) } : {}), ...(kind === "card" && limit ? { limit } : {}) };
     return { account, fix: null as Partial<Txn> | null };
   }
-  const account: Partial<Account> = { ...opts.account, ...(kind === "card" && limit ? { limit } : {}), ...(!opts.account.last4 && digits.length >= 4 ? { last4: digits.slice(-4) } : {}) };
+  // The page follows the card: a credit card changed to a debit or savings card makes its page a bank page (and back).
+  const account: Partial<Account> = { ...opts.account, kind, ...(kind === "card" && limit ? { limit } : {}), ...(!opts.account.last4 && digits.length >= 4 ? { last4: digits.slice(-4) } : {}) };
   const diff = Math.round((target - (opts.current || 0)) * 100) / 100;
   const fix: Partial<Txn> | null = diff
     ? { kind: diff > 0 ? "income" : "expense", amount: Math.abs(diff), ...(diff > 0 ? { to: opts.account.id } : { from: opts.account.id }), category: BALANCE_FIX, date: opts.day, note: "Balance fix", source: "manual" }
     : null;
   return { account, fix };
+}
+
+/** The wallet card after its Khata page changed kind (Edit page: Card -> Bank and back), so both say the same. */
+export function cardForKind<C extends CardLike>(c: C, kind: Kind): C {
+  const now = linkKind(c);
+  if (!now || now === kind) return c;
+  if (c.cardType === "account") return kind === "card" ? { ...c, cardType: "payment", variant: "Credit" } : c;
+  if (kind === "card") return { ...c, variant: "Credit" };
+  if (kind === "wallet") return { ...c, variant: "Prepaid" };
+  if (kind === "bank") return { ...c, variant: "Debit" };
+  return c;
 }

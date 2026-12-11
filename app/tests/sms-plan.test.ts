@@ -64,3 +64,11 @@ describe("planSms", () => {
     expect(Object.keys(ok)).not.toContain("body");
   });
 });
+
+describe("rules on bank messages", () => {
+  it("sorts a message by the sender id and its words", () => {
+    const rules = [{ id: "r1", contains: "zomato", field: "any" as const, category: "Food" }];
+    const r = planSms([{ _id: "z1", address: "AX-AXISBK", body: "INR 600.00 debited A/c no. XX4521 UPI/P2M/434644445555/ZOMATO LTD Not you? Axis Bank", date: 5000 }], 0, { pending: {}, txn: {} }, [], A, rules);
+    expect(r.add[0].proposal).toMatchObject({ kind: "expense", category: "Food", from: "sbi" });
+  });
+});

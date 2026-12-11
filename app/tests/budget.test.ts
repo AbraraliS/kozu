@@ -83,3 +83,25 @@ describe("loan EMI", () => {
     expect(loanSchedule(100000, 12, 12, 6).owed).toBeCloseTo(s.rows[5].balance);
   });
 });
+
+import { budgetPace, coverOverspending } from "../src/lib/money";
+describe("cover overspending (Actual Budget style)", () => {
+  it("moves leftover money to categories that went over, biggest leftover first", () => {
+    const rows = [
+      { name: "Food", target: 5000, left: -800 },
+      { name: "Fuel", target: 3000, left: 500 },
+      { name: "Fun", target: 2000, left: 1000 },
+    ];
+    const r = coverOverspending(rows, { Food: 5000, Fuel: 3000, Fun: 2000 });
+    expect(r.plan).toEqual({ Food: 5800, Fuel: 3000, Fun: 1200 });
+    expect(r.moves).toEqual([{ from: "Fun", to: "Food", amount: 800 }]);
+  });
+  it("covers as much as there is", () => {
+    const r = coverOverspending([{ name: "A", target: 100, left: -300 }, { name: "B", target: 100, left: 50 }], { A: 100, B: 100 });
+    expect(r.plan).toEqual({ A: 150, B: 50 });
+  });
+  it("shows the pace against the calendar", () => {
+    expect(budgetPace(600, 1000, "2026-12-10")).toEqual({ share: 0.6, ahead: true });
+    expect(budgetPace(200, 1000, "2026-12-20")).toEqual({ share: 0.2, ahead: false });
+  });
+});

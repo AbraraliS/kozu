@@ -59,6 +59,11 @@ open-source libraries below, each under its own licence; full texts are in each 
 | react-native-worklets | 0.13.0 | MIT |
 | zustand | 5.1.0 | MIT |
 
+Ideas, no code copied: the app's liquid-glass surfaces (`app/src/ui/Glass.tsx`) follow the look of Liquid Glass UI
+(https://github.com/bilalgursen/liquid-glass, MIT, Copyright (c) 2026 Bilal Abdullah Gürşen), redrawn for
+React Native with expo-blur. The block editor and the budget follow ideas from AFFiNE (MIT/AGPL editions) and
+Actual Budget (MIT); no code from either is in Kozu.
+
 ## Native Android libraries
 
 | Library | Licence | Used for |

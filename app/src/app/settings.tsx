@@ -31,15 +31,18 @@ import { useLook } from "../lib/appearance";
 import { useUpdate } from "../lib/updateStore";
 import { BEST_START, detectProvider, MODEL_TIPS, modelKind, modelLabel, modelTier, pickVision, PROVIDERS, providerOf, rankModels, TIER, type ModelTip, type ProviderId } from "../lib/aiproviders";
 import { installUpdate } from "../lib/installer";
+import { queueStatus } from "../lib/aiqueue";
+import { kickAi } from "../lib/useAutoTidy";
 import { CategoriesSettings } from "../features/CategoriesSettings";
+import { RulesSettings } from "../features/RulesSettings";
 
 const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.22.0";
-type Sec = "security" | "money" | "categories" | "ai" | "autofill" | "sync" | "data" | "look" | "about" | "updates";
-const TITLES: Record<Sec, string> = { security: "Security", money: "Money", categories: "Categories", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Backups & data", look: "Look & feel", about: "About Kozu", updates: "Updates" };
+const VERSION = "1.23.0";
+type Sec = "security" | "money" | "categories" | "rules" | "ai" | "autofill" | "sync" | "data" | "look" | "about" | "updates";
+const TITLES: Record<Sec, string> = { security: "Security", money: "Money", categories: "Categories", rules: "Rules", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Backups & data", look: "Look & feel", about: "About Kozu", updates: "Updates" };
 
 export default function Settings() {
   const t = useTheme();
@@ -51,7 +54,7 @@ export default function Settings() {
       <KeyboardAwareScrollView bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60 }}>
         <NavHeader title={sec ? TITLES[sec] : "Settings"} />
         <Animated.View entering={FadeIn.duration(180)}>
-          {!sec ? <Home /> : sec === "security" ? <Security /> : sec === "money" ? <Money /> : sec === "categories" ? <CategoriesSettings /> : sec === "ai" ? <Ai /> : sec === "autofill" ? <AutoFill /> : sec === "sync" ? <Sync /> : sec === "look" ? <Look /> : sec === "about" ? <About /> : sec === "updates" ? <Updates /> : <Data />}
+          {!sec ? <Home /> : sec === "security" ? <Security /> : sec === "money" ? <Money /> : sec === "categories" ? <CategoriesSettings /> : sec === "rules" ? <RulesSettings /> : sec === "ai" ? <Ai /> : sec === "autofill" ? <AutoFill /> : sec === "sync" ? <Sync /> : sec === "look" ? <Look /> : sec === "about" ? <About /> : sec === "updates" ? <Updates /> : <Data />}
         </Animated.View>
       </KeyboardAwareScrollView>
     </View>
@@ -120,7 +123,8 @@ function Money() {
       <Section title="">
         <Card pad={false}>
           <Row tile testID="set-currency" icon="cash" tint={t.green} title="Currency" right={s.currency || "INR"} rightColor="label3" chevron onPress={() => router.push("/currency" as any)} />
-          <Row tile testID="set-categories" icon="tag" tint={t.orange} title="Categories" right={own ? `${own} yours` : undefined} rightColor="label3" chevron last onPress={() => open("categories")} />
+          <Row tile testID="set-categories" icon="tag" tint={t.orange} title="Categories" right={own ? `${own} yours` : undefined} rightColor="label3" chevron onPress={() => open("categories")} />
+          <Row tile testID="set-rules" icon="filter" tint={t.purple} title="Rules" sub="Sort entries by themselves" right={(s.rules || []).length ? String((s.rules || []).length) : undefined} rightColor="label3" chevron last onPress={() => open("rules")} />
         </Card>
       </Section>
       <Section title="Budget">
@@ -148,6 +152,8 @@ function Look() {
       </Section>
       <Section title="">
         <Card pad={false}>
+          <Row tile testID="set-glass" icon="sparkle" tint={t.blue} title="Glass effect" sub="Tab bar, menus and sheets. Off saves battery" right={
+            <Switch testID="glass-switch" value={s.glass !== "off"} onValueChange={(v) => { saveSettings({ glass: v ? "auto" : "off" }); }} />} />
           <Row tile testID="set-haptics" icon="bolt" tint={t.orange} title="Vibration" last right={
             <Switch testID="haptics-switch" value={s.haptics !== false} onValueChange={(v) => { setHapticsOn(v); saveSettings({ haptics: v }); if (v) haptic.light(); }} />} />
         </Card>
@@ -291,6 +297,24 @@ const KIND_ICON = { fast: "bolt", smart: "ask", photos: "photo" } as const;
 const KIND_WORD = { fast: "Fast", smart: "Smart", photos: "Reads photos" } as const;
 
 /** A small Free / Paid / Private label. */
+/** Background Kozu AI work: how many entries wait, the next try, the last problem, and Try now. */
+function QueueRow() {
+  const t = useTheme();
+  const s = useSettings();
+  const q = queueStatus(s.aiQueue);
+  const mins = q.next ? Math.max(0, Math.round((q.next - Date.now()) / 60_000)) : 0;
+  const line = q.waiting
+    ? `${q.waiting} ${q.waiting === 1 ? "entry waits" : "entries wait"}${mins ? ` · next try in ${mins} min` : " · trying soon"}`
+    : q.last?.ok ? `All sorted${q.last.done ? ` · ${q.last.done} last time` : ""}` : "Nothing waiting";
+  return (
+    <View style={{ marginTop: space.s, marginHorizontal: 4, gap: 6 }}>
+      <T v="footnote" c="label2">{line}</T>
+      {q.error ? <T v="footnote" c="orange">{q.error}</T> : null}
+      {q.waiting ? <Button testID="ai-try-now" title="Try now" icon="sync" kind="secondary" small style={{ alignSelf: "flex-start" }} onPress={() => { haptic.tap(); kickAi().catch(() => {}); }} /> : null}
+    </View>
+  );
+}
+
 function TierBadge({ tier, best }: { tier: "free" | "paid" | "own"; best?: boolean }) {
   const t = useTheme();
   const look = best ? { bg: t.accentSoft, fg: t.accent, word: "Best start" }
@@ -494,6 +518,7 @@ function Ai() {
           <Row icon="bolt" tint={t.purple} title="Tidy by itself" sub="Sorts uncategorised entries while Kozu is open" right={<Switch testID="ai-auto" value={!!s.aiAuto} onValueChange={(v) => { saveSettings({ aiAuto: v }); }} />} />
           <Row icon="star" tint={t.orange} title="Think longer" sub="Better answers in Ask, a little slower" last right={<Switch value={!!s.aiThink} onValueChange={(v) => { saveSettings({ aiThink: v }); }} />} />
         </Card>
+        {s.aiAuto ? <QueueRow /> : null}
       </Section>
     </>
   );
@@ -504,7 +529,7 @@ function AutoFill() {
   const s = useSettings();
   const accounts = useAccounts();
   const txns = useTxns();
-  const reminderSwitch = (key: "remindClose" | "remindExpiry") => async (v: boolean) => {
+  const reminderSwitch = (key: "remindClose" | "remindExpiry" | "diaryRemind") => async (v: boolean) => {
     if (v && !(await notifyAllowed(true))) return toast("Notifications are off for Kozu.", { error: true });
     saveSettings({ [key]: v });
   };
@@ -540,6 +565,13 @@ function AutoFill() {
             <Row icon="clock" tint={t.label2} title="At" right={
               <View style={{ flexDirection: "row", gap: 4 }}>
                 {["20:00", "21:00", "22:00", "23:00"].map((h) => <Chip key={h} label={String(Number(h.slice(0, 2)) - 12) + " pm"} active={(s.closeAt || "21:00") === h} onPress={() => saveSettings({ closeAt: h })} />)}
+              </View>} />
+          ) : null}
+          <Row icon="diary" tint={t.accent} title="Diary in the evening" sub="Write today? Off by default" right={<Switch testID="diary-remind" value={!!s.diaryRemind} onValueChange={reminderSwitch("diaryRemind")} />} />
+          {s.diaryRemind ? (
+            <Row icon="clock" tint={t.label2} title="At" right={
+              <View style={{ flexDirection: "row", gap: 4 }}>
+                {["20:30", "21:30", "22:30"].map((h) => <Chip key={h} label={`${Number(h.slice(0, 2)) - 12}:${h.slice(3)} pm`} active={(s.diaryAt || "21:30") === h} onPress={() => saveSettings({ diaryAt: h })} />)}
               </View>} />
           ) : null}
           <Row icon="calendar" tint={t.red} title="Cards and IDs expiring" sub="30 and 7 days before" last right={<Switch value={s.remindExpiry !== false} onValueChange={reminderSwitch("remindExpiry")} />} />

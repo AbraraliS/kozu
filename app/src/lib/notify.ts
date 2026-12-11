@@ -20,7 +20,7 @@ export async function notifyAllowed(ask = false) {
 
 /** Re-plan every reminder. Cheap; skipped when nothing relevant changed. */
 export async function planReminders(settings: Settings, cards: Card[]) {
-  const key = JSON.stringify([settings.remindClose, settings.closeAt, settings.remindExpiry, cards.map((c) => [c.id, ...expiries(c).map((e) => e.value)])]);
+  const key = JSON.stringify([settings.diaryRemind, settings.diaryAt, settings.remindClose, settings.closeAt, settings.remindExpiry, cards.map((c) => [c.id, ...expiries(c).map((e) => e.value)])]);
   if (key === lastKey) return;
   if (!(await notifyAllowed())) return;
   lastKey = key;
@@ -33,6 +33,15 @@ export async function planReminders(settings: Settings, cards: Card[]) {
     const [h, m] = (settings.closeAt || "21:00").split(":").map(Number);
     await Notifications.scheduleNotificationAsync({
       content: { title: "Close today's book", body: "Add what you spent and count the cash. Takes a minute.", data: { url: "/" } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: h, minute: m, channelId: "reminders" },
+    });
+  }
+
+  // Diary: an evening nudge, off unless turned on (no streaks, no pressure).
+  if (settings.diaryRemind) {
+    const [h, m] = (settings.diaryAt || "21:30").split(":").map(Number);
+    await Notifications.scheduleNotificationAsync({
+      content: { title: "Write today?", body: "A few lines for your diary.", data: { url: "/diary/today" } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: h, minute: m, channelId: "reminders" },
     });
   }

@@ -12,7 +12,7 @@ import { useAnimatedStyle, useSharedValue, withSpring, withTiming, useReducedMot
 import { insights, spentByDay, weekPageDays, weekPageOf } from "../../lib/insights";
 import { DatePicker } from "../../ui/DatePicker";
 import { Logo } from "../../ui/Logo";
-import { aiConfig, saveProposals, saveSettings, useBalances, useDiary, usePending, useRecurring, useSettings } from "../../lib/hooks";
+import { aiConfig, saveMoment, saveProposals, saveSettings, useBalances, useDiary, usePending, useRecurring, useSettings } from "../../lib/hooks";
 import { describe, dueRecurring, upcomingRecurring, upcomingTotals } from "../../lib/recurring";
 import { flushWriting, loadWriting, noteWriting, saveWriting, useVault } from "../../lib/vault";
 import { Button } from "../../ui/kit";
@@ -27,6 +27,8 @@ import { formatMoney, hiddenMoney, txnCurrency } from "../../lib/currency";
 import { EntryRow, PlaceTile, WhoseBar } from "../../ui/money";
 import { Fab, Screen } from "../../ui/Screen";
 import { toast } from "../../ui/toast";
+import { openMenu } from "../../ui/menu";
+import { friendlyError } from "../../lib/errors";
 import { moveId } from "../../lib/order";
 import { font, radius, space, useTheme } from "../../ui/theme";
 import { LinearGradient } from "expo-linear-gradient";
@@ -173,10 +175,12 @@ export default function TodayScreen() {
 
       {/* Words of the day */}
       {diary?.text ? (
-        <Section title="Diary">
-          <Card>
-            <T v="callout" style={{ lineHeight: 25 }}>{diary.text}</T>
-          </Card>
+        <Section title="Diary" action="Open" onAction={() => router.push({ pathname: "/diary/[date]", params: { date: day } })}>
+          <Press testID="today-diary" onPress={() => router.push({ pathname: "/diary/[date]", params: { date: day } })} scaleTo={0.99}>
+            <Card>
+              <T v="callout" lines={8} style={{ lineHeight: 25 }}>{diary.text}</T>
+            </Card>
+          </Press>
         </Section>
       ) : null}
     </Screen>
@@ -233,6 +237,19 @@ function Composer({ day }: { day: string }) {
       setBusy(false);
     }
   };
+  // Hold send: keep the words as a diary moment only, with no money reading.
+  const diaryOnly = () => {
+    const s = text.trim();
+    if (!s) return;
+    haptic.medium();
+    openMenu({ title: "Keep as", items: [{ label: "Diary only", icon: "diary", testID: "diary-only", onPress: async () => {
+      try {
+        await saveMoment(day, s, "written");
+        setText(""); saveWriting(""); input.current?.blur();
+        toast("Added to the diary", { action: { label: "Open", run: () => router.push({ pathname: "/diary/[date]", params: { date: day } }) } });
+      } catch (e) { toast(friendlyError(e, "Could not save to the diary."), { error: true }); }
+    } }, { label: "Read for money", icon: "send", onPress: send }] });
+  };
   return (
     <Animated.View entering={FadeIn} style={{ marginTop: space.m, backgroundColor: t.surface, borderRadius: radius.l, padding: 6, paddingLeft: 16 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
@@ -248,7 +265,10 @@ function Composer({ day }: { day: string }) {
           style={{ flex: 1, color: t.label, fontFamily: font.regular, fontSize: 17, lineHeight: 24, paddingVertical: 12, maxHeight: 160 }}
         />
         {text.trim() ? (
-          <IconButton testID="composer-send" icon="send" label="Add to diary" bg={t.accent} tint={t.accentInk} size={44} onPress={send} />
+          <Press testID="composer-send" accessibilityRole="button" accessibilityLabel="Add to diary. Hold for diary only" onPress={send} onLongPress={diaryOnly} delayLongPress={350} scaleTo={0.9}
+            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: t.accent, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="send" size={20} color={t.accentInk} />
+          </Press>
         ) : (
           <IconButton testID="composer-mic" icon="mic" label="Speak" bg={t.accentSoft} tint={t.accent} size={44} onPress={() => router.push({ pathname: "/capture", params: { voice: "1" } })} />
         )}
@@ -505,6 +525,23 @@ function Places({ places: visible, closing }: { places: Account[]; closing: Reco
   );
 }
 
+/** Hold a place on Today (without moving it): hide it here, leave it out of the total, or edit it. */
+function placeMenu(a: Account) {
+  haptic.medium();
+  const set = (p: Partial<Account>, msg: string) => {
+    useVault.getState().put("account", { ...a, ...p } as any)
+      .then(() => toast(msg, { action: { label: "Undo", run: () => { void useVault.getState().put("account", a as any); } } }))
+      .catch((e) => toast(friendlyError(e, "Could not change the place."), { error: true }));
+  };
+  openMenu({ title: a.name, sub: "Hold and move to reorder", items: [
+    { label: "Hide from Today", icon: "hideEye", testID: "place-hide", onPress: () => set({ hideOnToday: true }, `${a.name} hidden from Today. Find it in Khata.`) },
+    a.excludeFromTodayBalance
+      ? { label: "Count in the total", icon: "checkCircle", onPress: () => set({ excludeFromTodayBalance: false }, `${a.name} counts in the total again`) }
+      : { label: "Leave out of the total", icon: "circle", testID: "place-exclude", onPress: () => set({ excludeFromTodayBalance: true }, `${a.name} left out of In hand`) },
+    { label: "Edit place", icon: "edit", onPress: () => router.push({ pathname: "/page-edit", params: { id: a.id } }) },
+  ] });
+}
+
 function MovablePlace({ account, width, value, onDrop }: { account: Account; width: number; value: number; onDrop(dx: number, dy: number): void }) {
   const x = useSharedValue(0);
   const y = useSharedValue(0);
@@ -512,7 +549,11 @@ function MovablePlace({ account, width, value, onDrop }: { account: Account; wid
   const pan = Gesture.Pan().activateAfterLongPress(400)
     .onStart(() => { dragging.set(true); })
     .onUpdate((e) => { x.set(e.translationX); y.set(e.translationY); })
-    .onEnd((e) => { scheduleOnRN(onDrop, e.translationX, e.translationY); })
+    .onEnd((e) => {
+      // Held without moving: the place's options. Moved: drop it in the new spot.
+      if (Math.abs(e.translationX) < 12 && Math.abs(e.translationY) < 12) scheduleOnRN(placeMenu, account);
+      else scheduleOnRN(onDrop, e.translationX, e.translationY);
+    })
     .onFinalize(() => { dragging.set(false); x.set(0); y.set(0); });
   const style = useAnimatedStyle(() => ({
     zIndex: dragging.get() ? 2 : 0,

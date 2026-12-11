@@ -1,33 +1,54 @@
 // Category chips for Spent and Got, with "+ New" to make your own (name, icon, a few words that mean it).
 // Long-press one of your own to remove it. Kozu AI can also make new ones (hooks.addCategories).
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { router } from "expo-router";
 import { Modal, Pressable, TextInput, View } from "react-native";
 import { useBackClose } from "../lib/back";
-import { addCategories, removeCategory, saveSettings, useSettings, useCategories } from "../lib/hooks";
+import { addCategories, removeCategory, saveSettings, useSettings, useCategories, useTxns } from "../lib/hooks";
 import { cleanCatName, isCustomCat, knownCat, type CustomCat, type TxnKind } from "../lib/money";
 import { CAT_ICON_CHOICES, catIcon, Icon, type IconName } from "../ui/Icon";
 import { Button, Chip, Press, T, haptic } from "../ui/kit";
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
-import { visibleCats } from "../lib/catlist";
+import { catKey, rankCats, toggleHidden, visibleCats } from "../lib/catlist";
 import { font, radius, space, useTheme } from "../ui/theme";
 
+const SHOWN = 8;
+
 export function CategoryPicker({ kind, value, onChange }: { kind: TxnKind; value?: string; onChange: (name: string) => void }) {
+  const t = useTheme();
   const settings = useSettings();
-  const cats = visibleCats(useCategories(kind), settings.hiddenCats, kind, value);
+  const txns = useTxns();
+  // Most used first (last 90 days), so the usual few are one tap away; the rest open with More and a search.
+  const cats = useCategories(kind);
+  const all = useMemo(() => rankCats(visibleCats(cats, settings.hiddenCats, kind, value), txns, kind), [cats, kind, settings.hiddenCats, value, txns]);
   const custom = settings.categories || [];
   const [editing, setEditing] = useState<CustomCat>();
   const [making, setMaking] = useState(false);
+  const [more, setMore] = useState(false);
+  const [q, setQ] = useState("");
+  const shown = more ? all.filter(([n]) => !q.trim() || n.toLowerCase().includes(q.trim().toLowerCase())) : all.filter(([n], i) => i < SHOWN || n === value);
   // A category not in the list (an old entry, or one AI just named) still shows, marked new.
-  const extra = value && !cats.some(([n]) => n === value) ? value : null;
+  const extra = value && !all.some(([n]) => n === value) ? value : null;
+  // Long-press any category: yours can be edited or removed; built-in ones can be hidden from the picker.
+  const hold = (name: string) => isCustomCat(kind, name)
+    ? openMenu({ title: name, sub: "Your category. Entries keep it.", items: [{ label: "Edit category", icon: "edit", onPress: () => { setEditing(custom.find((c) => c.kind === kind && c.name === name)); setMaking(true); } }, { label: "Remove category", icon: "trash", danger: true, onPress: () => { removeCategory(kind, name).catch(() => toast("Could not remove the category. Try again.", { error: true })); } }] })
+    : openMenu({ title: name, sub: "Built in. Entries keep it.", items: [
+        ...(name === "Other" ? [] : [{ label: "Hide from this list", icon: "hideEye" as const, onPress: () => { saveSettings({ hiddenCats: toggleHidden(settings.hiddenCats, catKey(kind, name)) }).then(() => toast(`${name} hidden. Show it again in Settings › Money › Categories.`)).catch(() => toast("Could not hide it. Try again.", { error: true })); } }]),
+        { label: "All categories", icon: "settings", onPress: () => router.push({ pathname: "/settings", params: { section: "categories" } }) },
+      ] });
   return (
     <>
+      {more && all.length > SHOWN ? (
+        <TextInput testID="cat-search" value={q} onChangeText={setQ} placeholder="Find a category" placeholderTextColor={t.label3} autoFocus
+          style={{ height: 40, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 12, color: t.label, fontFamily: font.regular, fontSize: 15, marginBottom: 8 }} />
+      ) : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {cats.map(([name]) => (
-          <Chip key={name} testID={`cat-${name}`} label={name} icon={catIcon(kind, name)} active={value === name} onPress={() => onChange(name)}
-            {...(isCustomCat(kind, name) ? { onLongPress: () => openMenu({ title: name, sub: "Your category. Entries keep it.", items: [{ label: "Edit category", icon: "edit", onPress: () => { setEditing(custom.find((c) => c.kind === kind && c.name === name)); setMaking(true); } }, { label: "Remove category", icon: "trash", danger: true, onPress: () => { removeCategory(kind, name).catch(() => toast("Could not remove the category. Try again.", { error: true })); } }] }) } : {})} />
+        {shown.map(([name]) => (
+          <Chip key={name} testID={`cat-${name}`} label={name} icon={catIcon(kind, name)} active={value === name} onPress={() => { onChange(name); if (more) { setMore(false); setQ(""); } }} onLongPress={() => hold(name)} />
         ))}
         {extra ? <Chip label={`${extra} (new)`} icon="tag" active onPress={() => {}} /> : null}
+        {all.length > SHOWN ? <Chip testID="cat-more" label={more ? "Fewer" : `More (${all.length - SHOWN})`} icon={more ? "close" : "more"} onPress={() => { haptic.tap(); setMore(!more); setQ(""); }} /> : null}
         <Chip testID="cat-new" label="New" icon="add" active={false} onPress={() => { haptic.tap(); setMaking(true); }} />
       </View>
       {making ? <NewCategory editing={editing} kind={kind} onClose={() => { setEditing(undefined); setMaking(false); }} onMade={(n) => { onChange(n); setEditing(undefined); setMaking(false); }} /> : null}

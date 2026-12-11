@@ -42,6 +42,22 @@ GitHub Release, which the app's updater (lib/update.ts) reads.
   their old values (`withHistory`, lib/bin). Password items never reach the AI (`isSecretType`).
 - The AI feature is called "Kozu AI" on screen.
 - E2E: `maestro test .maestro` on the `kosh` emulator. Run before every release.
+- Diary: `lib/diary.ts` (pure, tested), routes `app/diary/index.tsx` (month, search) and `app/diary/[date].tsx`
+  (day page). Home words that are not money become moments (`saveMoment` in hooks.ts). The record keeps `text`
+  as a plain copy so older versions and the web app still show the day.
+- SMS: `lib/sms.ts` reads bank/UPI messages, tested against made-up samples in `tests/fixtures/sms-in.ts`. The code
+  pattern `OTP_RE` lives in `lib/redact.ts` and must match `SmsAlertReceiver.kt` (a test checks). `dropCodes` runs on
+  every AI request.
+- Glass: `ui/Glass.tsx`, only on floating surfaces (tab bar with live blur via `BlurTargetView` per page, menus,
+  plus menu). Never inside a scrolling list. Settings › Look & feel can turn it off.
+- Notes editor (`app/note/[id].tsx`) renders every block kind of `lib/notes.ts`, slash menu, [[links]], backlinks,
+  find, undo/redo and templates (`?tpl=`).
+- Budget helpers (Actual Budget-style) in `lib/money.ts`: `budgetLeft`, `leftToPlan`, `averageSpend`,
+  `coverOverspending`, `budgetPace`; rules in `lib/rules.ts` with a screen in Settings › Money › Rules.
+
+## Plans
+- Feature plans not yet built live in `docs/plans/` (web sync next steps: `docs/plans/web.md`; payment-app
+  notifications: `docs/plans/notifications.md`). The Diary plan (`docs/plans/diary.md`) is built in 1.23.0.
 
 ## Workspace
 - Rules (no AI attribution in commits, owner is the only author): `E:\CrizaLabs\CLAUDE.md`

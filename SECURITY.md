@@ -79,6 +79,11 @@ Reading bank SMS is off until you turn it on, and needs Android's SMS permission
   the lock screen ("New bank message"), and disappears after 2 minutes. OTP and offer messages never cause
   one. It opens only Kozu's inbox.
 - Kozu has no crash reporting or analytics, and release builds do not log message contents.
+- The code-message pattern is one list, kept the same in the native filter (`SmsAlertReceiver.kt`) and in
+  `lib/redact.ts`; a test fails if they drift apart. It also covers mandate PINs, UPI PIN, CVV and "use 123456 to".
+- Nothing with a code reaches any AI: before every Kozu AI request (to your own server or a cloud provider) a
+  sentence that looks like a login or payment code is removed (`dropCodes`), on top of the number masking for
+  cloud providers.
 
 ## What leaves the phone
 

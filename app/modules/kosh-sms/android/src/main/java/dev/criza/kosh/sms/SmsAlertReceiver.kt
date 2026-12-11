@@ -29,10 +29,10 @@ class SmsAlertReceiver : BroadcastReceiver() {
     const val KEY_ALERTS = "alerts"
     private const val CHANNEL = "kozu-money"
     // Same list as SKIP in lib/sms.ts: login and payment codes never leave this file.
-    val OTP = Regex("""(?i)\b(otp|one[ -]time[ -](?:password|passcode|code|pin)|verification[ -]code|security[ -]code|login[ -]code|auth(?:entication)?[ -]code|passcode|do not share|never share (?:this|your) (?:code|otp)|is your (?:[a-z]+ ){0,3}(?:code|pin))\b""")
-    private val PROMO = Regex("""(?i)\b(offer|cashback upto|apply now|pre-approved|loan up ?to|win|congratulations|failed|declined|unsuccessful|will be debited|statement|reminder)\b""")
+    val OTP = Regex("""(?i)\b(otp|one[ -]time[ -](?:password|passcode|code|pin)|verification[ -]code|security[ -]code|login[ -]code|auth(?:entication|ori[sz]ation)?[ -]code|passcode|cvv|m-?pin|upi[ -]pin|is your (?:[a-z]+ ){0,3}(?:code|pin)|do not share|never share (?:this|your) (?:code|otp)|use \d{4,8} (?:as|to)|\d{4,8} is (?:the|your))\b""")
+    private val PROMO = Regex("""(?i)\b(offer|win|cashback upto|pre-?approved|apply now|eligible|loan of|congratulations|declined|failed|unsuccessful|reversed? (?:will|shall)|will be (?:debited|deducted|charged)|is due|due (?:on|by|date)|reminder|minimum amount due|statement|has requested|requested money|collect request|request of|e-?mandate (?:of|for)|autopay (?:of|set)|scheduled for)\b""")
     private val AMOUNT = Regex("""(?i)(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)""")
-    private val BALANCE = Regex("""(?i)\b(?:avail(?:able)?|avl)\.?\s*(?:balance|bal|limit|lmt)\.?\s*(?:is|:)?\s*(?:rs\.?|inr|\u20b9)?\s*[\d,]+(?:\.\d{1,2})?""")
+    private val BALANCE = Regex("""(?i)\b(?:(?:(?:total|updated|avl|avlbl|avail(?:able)?|clear|closing|net)\.?\s*)+(?:bal(?:ance)?|limit|lmt|amt|amount)|bal(?:ance)?)\b.{0,30}?(?:rs\.?|inr|₹)\s*\d[\d,]*(?:\.\d{1,2})?(?:\s*cr\b)?""")
     private val OUT = Regex("""(?i)\b(debited|spent|paid|sent|withdrawn|purchase)\b""")
     private val IN = Regex("""(?i)\b(credited|received|deposited|refund(ed)?)\b""")
 

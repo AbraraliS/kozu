@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccounts, useTxns } from "../lib/hooks";
 import { Account, KINDS, Kind, today } from "../lib/money";
 import { useVault } from "../lib/vault";
+import { cardForKind } from "../lib/link";
 import { useTabs } from "../lib/tabs";
 import { Icon, KIND_ICON } from "../ui/Icon";
 import { Button, Field, Press, T, haptic, useHomeCurrency } from "../ui/kit";
@@ -32,6 +33,14 @@ export default function PageEdit() {
   const party = d.kind === "person" || d.kind === "business";
   const save = async () => {
     await useVault.getState().put("account", { ...d, name: d.name!.trim(), opening: Number(d.opening) || 0 } as any);
+    // A wallet card counted on this page follows its new kind (Card -> Bank shows it as a debit card, not credit).
+    if (existing && d.kind && d.kind !== existing.kind) {
+      const cards = Object.values(useVault.getState().data.card) as any[];
+      for (const c of cards.filter((x) => x.accountId === existing.id)) {
+        const next = cardForKind(c, d.kind);
+        if (next !== c) await useVault.getState().put("card", next);
+      }
+    }
     haptic.success();
     toast(existing ? "Saved" : `${d.name} added`);
     router.back();

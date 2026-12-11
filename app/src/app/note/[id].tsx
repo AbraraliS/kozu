@@ -15,8 +15,8 @@ import { openMenu } from "../../ui/menu";
 import { NOTE_SYSTEM, NOTE_TOOLS, blocksToMd, mdToBlocks, parseTable, tableToMd, toolPrompt } from "../../lib/noteai";
 import { jpegBase64, pickImage, readText, scanDocuments } from "../../lib/capture";
 import { aiConfig, Note, useNotes, useSettings } from "../../lib/hooks";
-import { allLabels, Block, BlockKind, nextKind, noteToMarkdown, progress, shortcut, words } from "../../lib/notes";
-import { away, getVaultKey, deletePhoto, loadPhoto, savePhoto, useVault } from "../../lib/vault";
+import { allLabels, backlinks, Block, BlockKind, canIndent, changeTag, completeLink, emptyHistory, findInNote, findNote, fromTemplate, indent, linkQuery, linksIn, nextKind, noteToMarkdown, numbering, progress, record, redo as redoStep, shortcut, slashItems, slashQuery, undo as undoStep, visibleIndices, words, type History, type Snap } from "../../lib/notes";
+import { away, getVaultKey, deletePhoto, loadPhoto, onBeforeLock, savePhoto, useVault } from "../../lib/vault";
 import { Icon, IconName } from "../../ui/Icon";
 import { Chip, IconButton, Press, T, haptic } from "../../ui/kit";
 import { Logo } from "../../ui/Logo";
@@ -29,17 +29,20 @@ const layout = LinearTransition.duration(180);
 export default function NoteEditor() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tpl } = useLocalSearchParams<{ id: string; tpl?: string }>();
+  const start = useMemo(() => (id === "new" && tpl ? fromTemplate(tpl) : null), []);
   const settings = useSettings();
   const notes = useNotes();
   const existing = useVault((s) => (id !== "new" ? (s.data.note[id] as Note | undefined) : undefined));
-  const [title, setTitle] = useState(existing?.title || "");
-  const [blocks, setBlocks] = useState<Block[]>(existing?.blocks?.length ? existing.blocks : [{ k: "t", text: "" }]);
+  const [title, setTitle] = useState(existing?.title || start?.title || "");
+  const [blocks, setBlocks] = useState<Block[]>(existing?.blocks?.length ? existing.blocks : start?.blocks || [{ k: "t", text: "" }]);
   const [color, setColor] = useState(existing?.color || "");
   const [pinned, setPinned] = useState(!!existing?.pinned);
   const [labels, setLabels] = useState<string[]>(existing?.labels || []);
   const [archived, setArchived] = useState(!!existing?.archived);
-  const [panel, setPanel] = useState<null | "colour" | "labels" | "more" | "ai">(null);
+  const [panel, setPanel] = useState<null | "colour" | "labels" | "more" | "ai" | "find" | "insert">(null);
+  const [findQ, setFindQ] = useState("");
+  const [hit, setHit] = useState(0);
   const [scope, setScope] = useState<"note" | "line">("note");
   const [wish, setWish] = useState("");
   const [live, setLive] = useState("");
@@ -83,12 +86,44 @@ export default function NoteEditor() {
     const session = getVaultKey();
     pendingSave.current = async () => {
       if (deleting.current || !session || getVaultKey() !== session) return;
-      const rec = await useVault.getState().put("note", { ...(recId.current ? { id: recId.current } : {}), title, blocks, color, pinned, labels, archived } as any);
+      const created = recId.current ? (useVault.getState().data.note[recId.current] as any)?.createdAt : undefined;
+      const rec = await useVault.getState().put("note", { ...(recId.current ? { id: recId.current, createdAt: created } : {}), title, blocks, color, pinned, labels, archived } as any);
       recId.current = rec.id;
     };
     timer.current = setTimeout(flush, 400);
     return () => clearTimeout(timer.current);
   }, [title, blocks, color, pinned, labels, archived]);
+
+  // Undo and redo: typing in one line is one step; new lines, moves and kind changes are steps of their own.
+  const hist = useRef<History>(emptyHistory());
+  const prevSnap = useRef<Snap>({ title, blocks });
+  const restoring = useRef(false);
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const next = { title, blocks };
+    if (restoring.current) restoring.current = false;
+    else if (prevSnap.current.title !== title || prevSnap.current.blocks !== blocks) hist.current = record(hist.current, prevSnap.current, Date.now(), changeTag(prevSnap.current, next));
+    prevSnap.current = next;
+    bump((n) => n + 1);
+  }, [title, blocks]);
+  const step = (dir: "undo" | "redo") => {
+    const r = (dir === "undo" ? undoStep : redoStep)(hist.current, { title, blocks });
+    if (!r) return;
+    haptic.tap();
+    hist.current = r.h;
+    restoring.current = true;
+    setTitle(r.snap.title);
+    setBlocks(r.snap.blocks);
+  };
+  // Kozu locks the moment you leave: the last typing is stored first (put encrypts before its first await).
+  const latest = useRef({ title, blocks, color, pinned, labels, archived });
+  latest.current = { title, blocks, color, pinned, labels, archived };
+  useEffect(() => onBeforeLock(() => {
+    const l = latest.current;
+    if (deleting.current || (!recId.current && !l.title.trim() && l.blocks.every((b) => !b.text.trim()))) return;
+    const created = recId.current ? (useVault.getState().data.note[recId.current] as any)?.createdAt : undefined;
+    void useVault.getState().put("note", { ...(recId.current ? { id: recId.current, createdAt: created } : {}), ...l } as any).catch(() => {});
+  }), []);
 
   const setBlock = (i: number, p: Partial<Block>) => setBlocks((b) => b.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const insertAt = (i: number, add: Block[], focusIt = true) => {
@@ -108,6 +143,40 @@ export default function NoteEditor() {
     setBlock(focus, { k: b.k === k ? "t" : k, done: false });
     setTimeout(() => refs.current[focus]?.focus(), 40);
   };
+
+  const shiftLine = (d: 1 | -1) => {
+    if (!canIndent(blocks[focus])) return;
+    haptic.tap();
+    setBlocks(indent(blocks, focus, d));
+    setTimeout(() => refs.current[focus]?.focus(), 40);
+  };
+  // "/" on an empty line opens the block menu; "[[" offers notes to link to.
+  const focusText = blocks[focus]?.text ?? "";
+  const slash = focus >= 0 && blocks[focus]?.k === "t" ? slashQuery(focusText) : null;
+  const lq = focus >= 0 && blocks[focus] && blocks[focus].k !== "cd" ? linkQuery(focusText) : null;
+  const linkHits = useMemo(() => (lq === null ? [] : notes.filter((n) => n.id !== recId.current && n.title.trim() && n.title.toLowerCase().includes(lq.toLowerCase())).slice(0, 6)), [lq, notes]);
+  const pickSlash = (item: ReturnType<typeof slashItems>[number], i = focus) => {
+    haptic.tap();
+    setPanel(null);
+    if (item.id === "link") return setBlock(i, { text: "[[" });
+    if (item.id === "photo") { setBlock(i, { text: "" }); return addPhoto(false); }
+    if (item.id === "tb") return setBlock(i, { k: "tb", text: tableToMd([["", ""], ["", ""]]) });
+    if (item.id === "hr") { setBlock(i, { k: "hr", text: "" }); return insertAt(i + 1, [{ k: "t", text: "" }]); }
+    setBlock(i, { ...item.block, text: "" } as Partial<Block>);
+    setTimeout(() => refs.current[i]?.focus(), 40);
+  };
+  const found = useMemo(() => findInNote(blocks, findQ), [blocks, findQ]);
+  const goHit = (n: number) => {
+    if (!found.length) return;
+    const k = ((n % found.length) + found.length) % found.length;
+    setHit(k);
+    const at = found[k];
+    // Open any closed toggle above it, then put the cursor on the word.
+    setBlocks((bs) => bs.map((b, j) => (b.k === "tg" && b.fold && j < at.i ? { ...b, fold: false } : b)));
+    setTimeout(() => { refs.current[at.i]?.focus(); refs.current[at.i]?.setSelection?.(at.start, at.start + findQ.trim().length); }, 60);
+  };
+  const links = useMemo(() => linksIn(blocks), [blocks]);
+  const backs = useMemo(() => (title.trim() ? backlinks(notes as any, { id: recId.current, title }) : []), [notes, title]);
 
   const moveLine = (offset: number) => {
     const target = focus + offset;
@@ -196,14 +265,23 @@ export default function NoteEditor() {
 
   const known = useMemo(() => [...new Set([...labels, ...allLabels(notes as any)])], [notes, labels]);
   const p = progress(blocks);
-  const open = blocks.map((b, i) => ({ b, i })).filter(({ b }) => !(b.k === "c" && b.done));
-  const done = blocks.map((b, i) => ({ b, i })).filter(({ b }) => b.k === "c" && b.done);
+  const nums = useMemo(() => numbering(blocks), [blocks]);
+  const vis = useMemo(() => visibleIndices(blocks).map((i) => ({ b: blocks[i], i })), [blocks]);
+  const open = vis.filter(({ b }) => !(b.k === "c" && b.done));
+  const done = vis.filter(({ b }) => b.k === "c" && b.done);
   const bg = color || t.bg;
   const edited = existing?.updatedAt ? new Date(existing.updatedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : null;
 
   const renderBlock = ({ b, i }: { b: Block; i: number }) => (
-    <Animated.View key={i} layout={layout} entering={FadeIn.duration(140)} style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-      {b.k === "p" ? (
+    <Animated.View key={i} layout={layout} entering={FadeIn.duration(140)}
+      style={[{ flexDirection: "row", alignItems: "flex-start", gap: 10, marginLeft: (b.ind || 0) * 20 },
+        b.k === "co" ? { backgroundColor: t.accentSoft, borderRadius: radius.m, paddingHorizontal: 10, marginVertical: 3 } : null,
+        b.k === "cd" ? { backgroundColor: t.fill, borderRadius: radius.m, paddingHorizontal: 10, marginVertical: 3 } : null]}>
+      {b.k === "hr" ? (
+        <Press onLongPress={() => openMenu({ title: "Divider", items: [{ label: "Remove", icon: "trash", danger: true, onPress: () => removeAt(i) }] })} style={{ flex: 1, paddingVertical: 14 }} accessibilityLabel="Divider">
+          <View style={{ height: 1, backgroundColor: t.sep }} />
+        </Press>
+      ) : b.k === "p" ? (
         <Photo id={b.text} onRemove={async () => {
           const pid = b.text;
           removeAt(i);
@@ -220,6 +298,16 @@ export default function NoteEditor() {
             </Press>
           ) : b.k === "b" ? (
             <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.label2, marginTop: 17, marginHorizontal: 8 }} />
+          ) : b.k === "n" ? (
+            <T v="callout" c="label2" num style={{ minWidth: 22, paddingTop: 8, textAlign: "right" }}>{nums[i]}.</T>
+          ) : b.k === "q" ? (
+            <View style={{ width: 3, alignSelf: "stretch", borderRadius: 2, backgroundColor: t.accent, marginVertical: 6, marginLeft: 4 }} />
+          ) : b.k === "co" ? (
+            <View style={{ paddingTop: 10 }}><Icon name="callout" size={18} color={t.accent} /></View>
+          ) : b.k === "tg" ? (
+            <Press onPress={() => { haptic.tap(); setBlock(i, { fold: !b.fold }); }} accessibilityLabel={b.fold ? "Open" : "Close"} hitSlop={8} style={{ paddingTop: 10 }}>
+              <Icon name={b.fold ? "right" : "down"} size={16} color={t.label2} />
+            </Press>
           ) : null}
           <TextInput
             testID={`block-${i}`}
@@ -231,7 +319,7 @@ export default function NoteEditor() {
               if (sc) return setBlock(i, sc);
               // Enter starts the next line: each line is its own block, so shortcuts work on every line.
               // (Pasted text with line breaks inside stays as it is.)
-              if (s.endsWith("\n") && !s.slice(0, -1).includes("\n")) {
+              if (b.k !== "cd" && s.endsWith("\n") && !s.slice(0, -1).includes("\n")) {
                 const text = s.slice(0, -1);
                 if (!text.trim() && (b.k === "c" || b.k === "b")) return setBlock(i, { k: "t", text: "" });
                 setBlock(i, { text });
@@ -244,12 +332,16 @@ export default function NoteEditor() {
               if (b.k !== "t") return setBlock(i, { k: "t" });
               removeAt(i);
             }}
-            placeholder={i === 0 && b.k === "t" ? "Write, or type # - [] for heading, list, todo" : b.k === "c" ? "To do" : b.k === "h" ? "Heading" : ""}
+            placeholder={i === 0 && b.k === "t" ? "Write, or type / for blocks, [[ to link a note" : b.k === "c" ? "To do" : b.k === "h" ? "Heading" : b.k === "tg" ? "Toggle" : b.k === "co" ? "Callout" : b.k === "q" ? "Quote" : b.k === "cd" ? "Code" : ""}
             placeholderTextColor={t.label3}
             multiline
             style={{
               flex: 1, color: b.done ? t.label3 : t.label, paddingVertical: 8, textDecorationLine: b.done ? "line-through" : "none",
-              ...(b.k === "h" ? { fontFamily: font.bold, fontSize: 21, lineHeight: 27, marginTop: 6 } : { fontFamily: font.regular, fontSize: 17, lineHeight: 24 }),
+              ...(b.k === "h" ? { fontFamily: font.bold, fontSize: b.lv === 3 ? 17 : b.lv === 2 ? 19 : 22, lineHeight: b.lv === 3 ? 23 : 28, marginTop: 6 }
+                : b.k === "cd" ? { fontFamily: "monospace", fontSize: 14, lineHeight: 20 }
+                : b.k === "q" ? { fontFamily: font.regular, fontStyle: "italic", fontSize: 17, lineHeight: 24 }
+                : b.k === "tg" ? { fontFamily: font.semibold, fontSize: 17, lineHeight: 24 }
+                : { fontFamily: font.regular, fontSize: 17, lineHeight: 24 }),
             }}
           />
         </>
@@ -290,14 +382,63 @@ export default function NoteEditor() {
             {showDone ? done.map(renderBlock) : null}
           </Animated.View>
         ) : null}
+        {links.length || backs.length ? (
+          <View style={{ marginTop: space.xl, gap: 8 }}>
+            {links.length ? <T v="caption" c="label2">Links</T> : null}
+            {links.length ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {links.map((l) => {
+                  const n = findNote(notes as any, l) as Note | undefined;
+                  return <Chip key={l} icon="link" label={n ? l : `${l} (new)`} onPress={async () => {
+                    await flush();
+                    if (n) router.push({ pathname: "/note/[id]", params: { id: n.id } });
+                    else { const made = await useVault.getState().put("note", { title: l, blocks: [{ k: "t", text: "" }] } as any); router.push({ pathname: "/note/[id]", params: { id: made.id } }); }
+                  }} />;
+                })}
+              </View>
+            ) : null}
+            {backs.length ? <T v="caption" c="label2">Linked from</T> : null}
+            {backs.length ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {backs.map((n: any) => <Chip key={n.id} icon="notes" label={n.title || "Untitled"} onPress={() => { void flush(); router.push({ pathname: "/note/[id]", params: { id: n.id } }); }} />)}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </KeyboardAwareScrollView>
 
       {/* Any touch outside an open panel closes it. */}
       {panel ? <Pressable testID="panel-close" accessibilityLabel="Close" onPress={() => setPanel(null)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
       <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+        {!panel && (slash !== null || (lq !== null && linkHits.length)) ? (
+          <Animated.View entering={FadeIn.duration(120)} style={{ marginHorizontal: space.m, marginBottom: 8, padding: 8, borderRadius: radius.l, backgroundColor: t.surface, boxShadow: "0 8px 30px rgba(0,0,0,0.12)" }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6 }}>
+              {slash !== null
+                ? slashItems(slash).map((x) => <Chip key={x.id} testID={`slash-${x.id}`} label={`${x.glyph}  ${x.label}`} onPress={() => pickSlash(x)} />)
+                : linkHits.map((n) => <Chip key={n.id} icon="link" label={n.title} onPress={() => { haptic.tap(); setBlock(focus, { text: completeLink(focusText, n.title) }); }} />)}
+            </ScrollView>
+          </Animated.View>
+        ) : null}
         {panel ? (
           <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ marginHorizontal: space.m, marginBottom: 8, padding: space.m, borderRadius: radius.l, backgroundColor: t.surface, gap: 10, boxShadow: "0 8px 30px rgba(0,0,0,0.12)" }}>
-            {panel === "colour" ? (
+            {panel === "find" ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <TextInput testID="note-find" autoFocus value={findQ} onChangeText={(s) => { setFindQ(s); setHit(0); }} placeholder="Find in note" placeholderTextColor={t.label3} returnKeyType="search"
+                  onSubmitEditing={() => goHit(hit + 1)} style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: t.fill, paddingHorizontal: 14, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
+                <T v="caption" c="label2" num>{findQ.trim() ? `${found.length ? hit + 1 : 0}/${found.length}` : ""}</T>
+                <IconButton icon="left" label="Previous" size={36} onPress={() => goHit(hit - 1)} />
+                <IconButton icon="right" label="Next" size={36} onPress={() => goHit(hit + 1)} />
+              </View>
+            ) : panel === "insert" ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {slashItems("").map((x) => <Chip key={x.id} testID={`insert-${x.id}`} label={`${x.glyph}  ${x.label}`} onPress={() => {
+                  const b = blocks[focus];
+                  if (b && b.k === "t" && !b.text.trim()) return pickSlash(x, focus);
+                  insertAt(Math.max(0, focus) + 1, [{ k: "t", text: "" }], false);
+                  setTimeout(() => pickSlash(x, Math.max(0, focus) + 1), 30);
+                }} />)}
+              </View>
+            ) : panel === "colour" ? (
               <View style={{ flexDirection: "row", gap: 10, justifyContent: "space-between" }}>
                 {COLORS.map((c) => (
                   <Press key={c || "none"} onPress={() => { haptic.tap(); setColor(c); }} accessibilityLabel={c ? `Colour ${c}` : "No colour"}
@@ -341,6 +482,10 @@ export default function NoteEditor() {
               <View style={{ gap: 2 }}>
                 {focus > 0 ? <MenuRow icon="move" label="Move line up" onPress={() => moveLine(-1)} /> : null}
                 {focus + 1 < blocks.length ? <MenuRow icon="move" label="Move line down" onPress={() => moveLine(1)} /> : null}
+                {canIndent(blocks[focus]) ? <MenuRow icon="right" label="Indent line" onPress={() => { setPanel(null); shiftLine(1); }} /> : null}
+                {canIndent(blocks[focus]) && (blocks[focus]?.ind || 0) > 0 ? <MenuRow icon="left" label="Outdent line" onPress={() => { setPanel(null); shiftLine(-1); }} /> : null}
+                <MenuRow icon="find" label="Find in note" onPress={() => setPanel("find")} />
+                <MenuRow icon="star" label="Colour" onPress={() => setPanel("colour")} />
                 <MenuRow icon="tag" label="Labels" onPress={() => setPanel("labels")} />
                 <MenuRow icon="scan" label="Scan a page into the note" onPress={() => addPhoto(true)} />
                 <MenuRow icon="ask" label="Kozu AI" onPress={() => setPanel("ai")} />
@@ -353,9 +498,10 @@ export default function NoteEditor() {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: space.m, paddingTop: 6, paddingBottom: insets.bottom + 6, borderTopWidth: 0.5, borderColor: t.sep, backgroundColor: bg }}>
           <Tool testID="add-check" icon="checklist" label="Checklist" active={blocks[focus]?.k === "c"} onPress={() => toggleKind("c")} />
           <Tool icon="bullets" label="Bullets" active={blocks[focus]?.k === "b"} onPress={() => toggleKind("b")} />
-          <Tool icon="heading" label="Heading" active={blocks[focus]?.k === "h"} onPress={() => toggleKind("h")} />
+          <Tool testID="note-insert" icon="add" label="Insert a block" active={panel === "insert"} onPress={() => setPanel(panel === "insert" ? null : "insert")} />
           <Tool icon="photo" label="Add photo" onPress={() => addPhoto(false)} />
-          <Tool icon="star" label="Colour" active={panel === "colour"} onPress={() => setPanel(panel === "colour" ? null : "colour")} swatch={color || t.surface} />
+          <Tool testID="note-undo" icon="undo" label="Undo" tint={hist.current.past.length ? undefined : t.label3} onPress={() => step("undo")} />
+          <Tool testID="note-redo" icon="redo" label="Redo" tint={hist.current.future.length ? undefined : t.label3} onPress={() => step("redo")} />
           <View style={{ flex: 1 }} />
           {busy ? (
             <Press testID="ai-stop" onPress={() => stop.current?.abort()} accessibilityLabel="Stop AI" style={{ flexDirection: "row", alignItems: "center", gap: 8, maxWidth: 190 }}>

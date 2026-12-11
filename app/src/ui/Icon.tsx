@@ -3,6 +3,24 @@
 import type { ComponentType } from "react";
 import type { ColorValue, StyleProp, ViewStyle } from "react-native";
 import { View } from "react-native";
+import { NotebookIcon } from "phosphor-react-native/src/icons/Notebook";
+import { SmileySadIcon } from "phosphor-react-native/src/icons/SmileySad";
+import { SmileyMehIcon } from "phosphor-react-native/src/icons/SmileyMeh";
+import { SmileyBlankIcon } from "phosphor-react-native/src/icons/SmileyBlank";
+import { SmileyIcon } from "phosphor-react-native/src/icons/Smiley";
+import { SmileyWinkIcon } from "phosphor-react-native/src/icons/SmileyWink";
+import { DotsSixVerticalIcon } from "phosphor-react-native/src/icons/DotsSixVertical";
+import { EyeClosedIcon } from "phosphor-react-native/src/icons/EyeClosed";
+import { ListNumbersIcon } from "phosphor-react-native/src/icons/ListNumbers";
+import { QuotesIcon } from "phosphor-react-native/src/icons/Quotes";
+import { CodeIcon } from "phosphor-react-native/src/icons/Code";
+import { MinusIcon } from "phosphor-react-native/src/icons/Minus";
+import { LightbulbIcon } from "phosphor-react-native/src/icons/Lightbulb";
+import { CaretCircleRightIcon } from "phosphor-react-native/src/icons/CaretCircleRight";
+import { LinkSimpleIcon } from "phosphor-react-native/src/icons/LinkSimple";
+import { MagnifyingGlassPlusIcon } from "phosphor-react-native/src/icons/MagnifyingGlassPlus";
+import { ArrowUUpRightIcon } from "phosphor-react-native/src/icons/ArrowUUpRight";
+import { FunnelIcon } from "phosphor-react-native/src/icons/Funnel";
 import { MoonIcon } from "phosphor-react-native/src/icons/Moon";
 import { SunIcon } from "phosphor-react-native/src/icons/Sun";
 import { ArchiveIcon } from "phosphor-react-native/src/icons/Archive";
@@ -107,6 +125,26 @@ import { catOf, isCustomCat, type TxnKind } from "../lib/money";
 
 type Weight = "regular" | "bold" | "fill" | "duotone" | "light";
 const MAP = {
+  diary: NotebookIcon,
+  mood1: SmileySadIcon,
+  mood2: SmileyMehIcon,
+  mood3: SmileyBlankIcon,
+  mood4: SmileyIcon,
+  mood5: SmileyWinkIcon,
+  grip: DotsSixVerticalIcon,
+  hideEye: EyeClosedIcon,
+  numbers: ListNumbersIcon,
+  quote: QuotesIcon,
+  code: CodeIcon,
+  divider: MinusIcon,
+  callout: LightbulbIcon,
+  toggle: CaretCircleRightIcon,
+  link: LinkSimpleIcon,
+  find: MagnifyingGlassPlusIcon,
+  redo: ArrowUUpRightIcon,
+  filter: FunnelIcon,
+  envelope: WalletIcon,
+  sparkle: SparkleIcon,
   today: BookOpenTextIcon,
   wallet: WalletIcon,
   khata: CurrencyInrIcon,
