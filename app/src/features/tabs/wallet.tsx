@@ -20,9 +20,8 @@ export default function Wallet() {
   const pull = usePullRefresh();
   const t = useTheme();
   const all = useCards();
-  // Passwords are not cards: they live on the Passwords screen (top button, and the row below).
+  // Passwords are not cards: they live on the Passwords screen (lock button top right, or hold the add-card button).
   const items = useMemo(() => all.filter((c) => !isSecretType(c.cardType)), [all]);
-  const pwCount = all.length - items.length;
   // Folders: my cards in front; each person's cards (Ammi, Bhai) in their own folder.
   const folder = useWalletFolder((s) => s.folder);
   const openFolder = useWalletFolder((s) => s.open);
@@ -46,7 +45,7 @@ export default function Wallet() {
   const peek = Math.round(ch * 0.27);
   const soon = items.flatMap((c) => expiries(c).filter((e) => e.days <= 60).map((e) => ({ c, e }))).sort((a, b) => a.e.days - b.e.days);
   return (
-    <Screen testID="wallet" title={folder ? `${folder}'s cards` : "Wallet"} {...pull}>
+    <Screen topButtons={5} testID="wallet" title={folder ? `${folder}'s cards` : "Wallet"} {...pull}>
       {folder ? (
         <Press testID="folder-back" onPress={() => openFolder("")} scaleTo={0.97} style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: t.fill, marginBottom: space.m }}>
           <Icon name="back" size={16} color={t.label} />
@@ -60,7 +59,6 @@ export default function Wallet() {
           </ScrollView>
           <WalletStack key={group} cards={shown} width={cw} onMove={moveCard} />
           {!folder ? <Folders list={folders} onOpen={openFolder} /> : null}
-          {!folder && pwCount ? <PasswordsRow n={pwCount} /> : null}
           {soon.length ? (
             <Section title="Coming up">
               <Card pad={false}>
@@ -99,28 +97,10 @@ export default function Wallet() {
             })}
           </Press>
           {!folder ? <Folders list={folders} onOpen={openFolder} /> : null}
-          {!folder && pwCount ? <PasswordsRow n={pwCount} /> : null}
           <Empty title={folder ? `No cards for ${folder} yet` : "Your wallet is empty"} sub="Scan a bank card, Aadhaar, PAN, licence or any pass. Kozu reads it and fills the details." action="Scan a card" onAction={() => router.push("/card-new")} />
         </View>
       )}
     </Screen>
-  );
-}
-
-function PasswordsRow({ n }: { n: number }) {
-  const t = useTheme();
-  return (
-    <Press testID="wallet-passwords" onPress={() => router.push("/passwords")} scaleTo={0.98}
-      style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: space.l, padding: 14, borderRadius: 20, backgroundColor: t.surface }}>
-      <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center" }}>
-        <Icon name="lock" size={20} color={t.accent} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <T v="callout">Passwords</T>
-        <T v="footnote" c="label2">{n} saved</T>
-      </View>
-      <Icon name="right" size={16} color={t.label3} />
-    </Press>
   );
 }
 

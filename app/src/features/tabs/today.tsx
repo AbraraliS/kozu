@@ -83,7 +83,7 @@ export default function TodayScreen() {
   }, [settings.smsOn]);
 
   return (
-    <Screen
+    <Screen topButtons={4}
       testID="today"
       title={dayTitle(day)}
       kicker={dayKicker(day)}

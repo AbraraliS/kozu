@@ -68,6 +68,8 @@ export type Settings = {
   smsDone?: string[];
   /** Vibration on taps and results; on unless turned off. */
   haptics?: boolean;
+  /** The "Fill passwords in apps" card on Passwords was closed with Not now (the switch stays in Settings › Auto-fill). */
+  autofillCardHidden?: boolean;
 };
 export type Card = Rec & { cardType: string; style?: string; photos?: string[]; barcode?: { value: string; format: string } } & Record<string, any>;
 export type Note = Rec & { title: string; blocks: Block[]; color?: string; pinned?: boolean; labels?: string[]; archived?: boolean };

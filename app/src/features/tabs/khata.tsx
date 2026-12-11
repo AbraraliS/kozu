@@ -45,7 +45,7 @@ export default function Khata() {
   };
   const people = live.filter(isParty).sort((a, b) => Math.abs(bal[b.id] || 0) - Math.abs(bal[a.id] || 0));
   return (
-    <Screen testID="khata" title="Khata" {...pull}>
+    <Screen topButtons={3} testID="khata" title="Khata" {...pull}>
       <Card pad={false}>
         <LinearGradient colors={[t.accentSoft, t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ padding: space.l }}>
         <T v="footnote" c="label2">Mine, after dues and others' money</T>

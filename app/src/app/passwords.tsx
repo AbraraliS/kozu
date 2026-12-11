@@ -16,7 +16,7 @@ import { clearClipboardLater } from "../lib/clip";
 import { checkup, groupLabel, groupOf, loginsFromCsv, sameLogin, searchLogins } from "../lib/bin";
 import { isSecretType, typeOf } from "../lib/cards";
 import { autofillOn, autofillSupported, openAutofillSettings } from "../../modules/kosh-autofill";
-import { useCards, type Card } from "../lib/hooks";
+import { saveSettings, useCards, useSettings, type Card } from "../lib/hooks";
 import { useVault } from "../lib/vault";
 import { CARD_ICON, Icon } from "../ui/Icon";
 import { Button, Card as Box, Chip, Empty, Field, IconButton, Press, Segmented, T, haptic } from "../ui/kit";
@@ -43,6 +43,7 @@ export default function Passwords() {
 
   // Passwords live here, not in the Wallet: logins, net banking, secret keys and recovery phrases.
   const secrets = useMemo(() => cards.filter((c) => isSecretType(c.cardType)), [cards]);
+  const settings = useSettings();
   const [fillOn, setFillOn] = useState(autofillOn());
   useEffect(() => { const s = AppState.addEventListener("change", (x) => { if (x === "active") setFillOn(autofillOn()); }); return () => s.remove(); }, []);
   const health = useMemo(() => checkup(secrets.map((c) => ({ id: c.id, password: c.password, updatedAt: c.updatedAt }))), [secrets]);
@@ -136,16 +137,24 @@ export default function Passwords() {
         contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: insets.bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}
         ListHeaderComponent={
           <View style={{ gap: space.m, marginBottom: space.m }}>
-            {autofillSupported() && !fillOn ? (
-              <Press testID="autofill-on" onPress={() => { haptic.tap(); away(async () => openAutofillSettings()); }} scaleTo={0.98}
-                style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: radius.l, backgroundColor: t.accentSoft }}>
-                <Icon name="lock" size={22} color={t.accent} />
-                <View style={{ flex: 1 }}>
-                  <T v="headline">Fill passwords in apps</T>
-                  <T v="footnote" c="label2">Make Kozu your autofill, in place of Google. It fills and saves logins.</T>
+            {autofillSupported() && !fillOn && !settings.autofillCardHidden ? (
+              <View style={{ padding: 14, borderRadius: radius.l, backgroundColor: t.accentSoft, gap: 12 }}>
+                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+                  <Icon name="lock" size={22} color={t.accent} />
+                  <View style={{ flex: 1 }}>
+                    <T v="headline">Fill passwords in apps</T>
+                    <T v="footnote" c="label2">Make Kozu your autofill, in place of Google. It fills and saves logins.</T>
+                  </View>
                 </View>
-                <T v="sub" c="accent">Turn on</T>
-              </Press>
+                <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
+                  <Button testID="autofill-skip" title="Not now" small kind="plain" onPress={() => {
+                    haptic.tap();
+                    saveSettings({ autofillCardHidden: true });
+                    toast("Turn it on any time in Settings › Auto-fill");
+                  }} />
+                  <Button testID="autofill-on" title="Turn on" small onPress={() => { haptic.tap(); away(async () => openAutofillSettings()); }} />
+                </View>
+              </View>
             ) : null}
             <Field testID="pw-search" placeholder="Search site, username, group" value={q} onChangeText={setQ} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" />
             {secrets.length ? (

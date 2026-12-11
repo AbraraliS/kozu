@@ -4,7 +4,8 @@ The owner's personal Android app: a money diary (day page + khata pages for plac
 encrypted wallet for cards and IDs, a password manager, and notes, with free AI on the owner's own server.
 Open source since 2026-12-04 at github.com/AbraraliS/kozu (public; AGPL-3.0-only for every version, past, present and future (owner 2026-12-08); the name and logo stay the owner's).
 Never commit real personal data, even in tests. Releases: tag v<version> -> CI attaches kozu-<version>.apk to a
-GitHub Release, which the app's updater (lib/update.ts) reads.
+GitHub Release, which the app's updater (lib/update.ts) reads. Write `release-notes/<version>.md` (full, plain notes) before
+tagging; CI publishes it (fallback: commits since the last tag). Versions: minor per feature batch, patch (1.23.1) for small fixes.
 
 - `app/`: Expo SDK 58 / React Native 0.88 (New Architecture), expo-router (routes in `app/src/app`),
   swipeable home tabs (react-native-tab-view + pager-view, `src/app/index.tsx`, screens in
@@ -57,7 +58,7 @@ GitHub Release, which the app's updater (lib/update.ts) reads.
 
 ## Plans
 - Feature plans not yet built live in `docs/plans/` (web sync next steps: `docs/plans/web.md`; payment-app
-  notifications: `docs/plans/notifications.md`). The Diary plan (`docs/plans/diary.md`) is built in 1.23.0.
+  notifications: `docs/plans/notifications.md`; deals, IPOs and profit shares: `docs/plans/deals.md`). The Diary plan (`docs/plans/diary.md`) is built in 1.23.0.
 
 ## Workspace
 - Rules (no AI attribution in commits, owner is the only author): `E:\CrizaLabs\CLAUDE.md`

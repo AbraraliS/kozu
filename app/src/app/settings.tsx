@@ -35,12 +35,13 @@ import { queueStatus } from "../lib/aiqueue";
 import { kickAi } from "../lib/useAutoTidy";
 import { CategoriesSettings } from "../features/CategoriesSettings";
 import { RulesSettings } from "../features/RulesSettings";
+import { autofillOn, autofillSupported, openAutofillSettings } from "../../modules/kosh-autofill";
 
 const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.23.0";
+const VERSION = "1.23.1";
 type Sec = "security" | "money" | "categories" | "rules" | "ai" | "autofill" | "sync" | "data" | "look" | "about" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", money: "Money", categories: "Categories", rules: "Rules", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Backups & data", look: "Look & feel", about: "About Kozu", updates: "Updates" };
 
@@ -537,6 +538,11 @@ function AutoFill() {
     <>
       <Section title="Auto-fill">
         <Card pad={false}>
+          {autofillSupported() ? (
+            <Row testID="set-pw-autofill" icon="lock" tint={t.blue} title="Fill passwords in apps" sub={autofillOn() ? "Kozu fills and saves logins" : "Make Kozu your autofill, in place of Google"}
+              right={autofillOn() ? "On" : "Turn on"} rightColor={autofillOn() ? "label3" : "accent"} chevron
+              onPress={() => { haptic.tap(); saveSettings({ autofillCardHidden: false }); away(async () => openAutofillSettings()); }} />
+          ) : null}
           <Row icon="sms" tint={t.green} title={(s.currency || "INR") === "INR" ? "Bank and UPI messages" : "Indian bank SMS"} sub="On the phone only. OTPs ignored." right={
             <Switch testID="sms-switch" value={!!s.smsOn} onValueChange={async (v) => {
               if (v && !(await smsPermission())) return toast("SMS permission is off for Kozu.", { error: true });

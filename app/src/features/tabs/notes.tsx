@@ -31,7 +31,7 @@ export default function Notes() {
   }, [notes, q, label]);
   const shown = cols[0].length + cols[1].length;
   return (
-    <Screen testID="notes" title="Notes" {...pull}>
+    <Screen topButtons={2} testID="notes" title="Notes" {...pull}>
       {notes.length ? (
         <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 12 }}>

@@ -40,6 +40,8 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # release notes list the commits since the previous tag
 
       - uses: actions/setup-node@v4
         with:
@@ -122,10 +124,18 @@ jobs:
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
-        # The release notes are the tagged commit's message body (the list of changes), which the app's
-        # updater shows before installing.
+        # Release notes (also shown by the app's updater before installing): release-notes/<version>.md, written with
+        # each release. Without that file, every commit since the previous tag is listed, so a release is never empty.
         run: |
-          { echo "## What's new in Kozu $VERSION"; echo; git log -1 --format=%b "$GITHUB_SHA" | sed '/^$/d'; echo; echo "Signed Android build. Installs over earlier versions."; } > notes.md
+          PREV=$(git describe --tags --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)
+          if [ -f "release-notes/$VERSION.md" ]; then
+            cp "release-notes/$VERSION.md" notes.md
+          else
+            { echo "## What's new in Kozu $VERSION"; echo;
+              git log --no-merges --format='- **%s**%n%b' ${PREV:+$PREV..}"$GITHUB_SHA" | sed '/^$/d'; } > notes.md
+          fi
+          { echo; echo "---"; echo "Signed Android build (arm64). Installs over earlier versions; your data stays on the phone.";
+            [ -n "$PREV" ] && echo "All changes: https://github.com/$GITHUB_REPOSITORY/compare/$PREV...$GITHUB_REF_NAME"; } >> notes.md
           gh release create "$GITHUB_REF_NAME" kozu-*.apk --title "Kozu $VERSION" --notes-file notes.md
 
   emulator:

@@ -1,7 +1,7 @@
 // A tab screen: large title in the content that hands over to a small centred title in a
 // translucent bar as you scroll (One UI / iOS large-title pattern), and an optional floating button.
 import { createContext, ReactNode, useContext } from "react";
-import { RefreshControl, View } from "react-native";
+import { RefreshControl, View, useWindowDimensions } from "react-native";
 import Animated, { type SharedValue, FadeIn, FadeOut, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, Extrapolation } from "react-native-reanimated";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,8 +25,9 @@ const useBottom = () => {
   return useContext(InTabs) ? insets.bottom + 74 : insets.bottom;
 };
 
-export function Screen({ title, kicker, right, children, fab, refreshing, onRefresh, testID, header, onTitlePress, titleLabel }: {
+export function Screen({ title, kicker, right, children, fab, refreshing, onRefresh, testID, header, onTitlePress, titleLabel, topButtons = 2 }: {
   title: string; kicker?: string; right?: ReactNode; children: ReactNode; fab?: ReactNode; refreshing?: boolean; onRefresh?: () => void; testID?: string; header?: ReactNode;
+  /** Inside the tabs: how many round buttons float top right, so the small title never slides under them. */ topButtons?: number;
   /** Makes the large title a button (Today: opens the calendar). */ onTitlePress?: () => void; titleLabel?: string;
 }) {
   const t = useTheme();
@@ -39,6 +40,10 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
   const bottom = useBottom();
   // Inside the tabs, header buttons and the add button live in the home's floating layer instead.
   const inTabs = useContext(InTabs);
+  const { width } = useWindowDimensions();
+  // Width the floating buttons take (42 each, 2 apart, 3 padding each side) plus a gap; the small title stays left of it.
+  const room = topButtons * 42 + (topButtons - 1) * 2 + 6 + 12;
+  const titleMax = Math.max(80, Math.min(width, 760) - space.l * 2 - room);
   return (
     <View testID={testID} style={{ flex: 1, backgroundColor: t.bg }}>
       <AwareScroll showsVerticalScrollIndicator={false} bottomOffset={40}
@@ -75,8 +80,10 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
           <LinearGradient colors={[t.bg, t.bg, t.bg + "00"]} locations={[0, 0.68, 1]} style={{ flex: 1 }} />
         </Animated.View>
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: space.l }}>
-          <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, alignItems: "center" }, barStyle]}>
-            <View style={{ paddingHorizontal: 16, height: 36, borderRadius: 18, justifyContent: "center", backgroundColor: t.surface, borderWidth: 0.5, borderColor: t.sep, boxShadow: t.dark ? "0 4px 14px rgba(0,0,0,0.5)" : "0 4px 14px rgba(0,0,0,0.08)" }}>
+          <Animated.View pointerEvents="none" style={[inTabs
+            ? { position: "absolute", left: space.l, alignItems: "flex-start" }
+            : { position: "absolute", left: 0, right: 0, alignItems: "center" }, barStyle]}>
+            <View style={{ maxWidth: inTabs ? titleMax : undefined, paddingHorizontal: 16, height: 36, borderRadius: 18, justifyContent: "center", backgroundColor: t.surface, borderWidth: 0.5, borderColor: t.sep, boxShadow: t.dark ? "0 4px 14px rgba(0,0,0,0.5)" : "0 4px 14px rgba(0,0,0,0.08)" }}>
               <T v="headline" lines={1}>{title}</T>
             </View>
           </Animated.View>
