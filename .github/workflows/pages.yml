@@ -42,7 +42,11 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Test and build web app
         working-directory: web
+        # The shared files in app/src/lib sit under app/tsconfig.json, which extends Expo's base config. The app's
+        # packages are not installed here, so give Vite an empty stand-in for that one file.
         run: |
+          mkdir -p ../app/node_modules/expo
+          [ -f ../app/node_modules/expo/tsconfig.base.json ] || echo '{"compilerOptions":{}}' > ../app/node_modules/expo/tsconfig.base.json
           npx vitest run
           npm run build
           mkdir -p ../site/dist/app
