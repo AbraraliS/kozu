@@ -11,8 +11,13 @@ import { applyTheme } from "./ui/theme";
 
 applyTheme();
 
+// A remembered browser opens by itself on load (Stay signed in).
+let boot: Promise<boolean> | null = session.isRemembered() ? session.resume() : null;
+
 function App() {
   const [hash, setHash] = useState(location.hash);
+  const [starting, setStarting] = useState(!!boot);
+  useEffect(() => { boot?.finally(() => { boot = null; setStarting(false); }); }, []);
   useEffect(() => {
     const on = () => setHash(location.hash);
     window.addEventListener("hashchange", on);
@@ -21,6 +26,7 @@ function App() {
   const s = session.useSession();
   const share = parseShareHash(hash);
   if (share) return <ShareView server={share.server} id={share.id} k={share.key} />;
+  if (starting && !s.open) return <main className="gate"><div className="muted">Opening Kozu…</div></main>;
   return s.open ? <Shell /> : <LinkScreen reason={s.lockedReason} />;
 }
 

@@ -28,6 +28,8 @@ export type Settings = {
   aiKeys?: Record<string, string>;
   /** Last model used with each provider, for the quick switch in Ask. */
   aiModels?: Record<string, string>;
+  /** The provider's own model list from the last key check, so the quick switch offers models it really has. */
+  aiLive?: Record<string, string[]>;
   aiUrls?: Record<string, string>;
   /** Let Kozu AI tidy uncategorised entries by itself while the app is open. */
   aiAuto?: boolean;

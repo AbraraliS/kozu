@@ -1,17 +1,25 @@
 {
-  // Kosh sync server: stores only ciphertext for the Kosh app (see app/).
-  // Self-hosting: `npx wrangler d1 create kosh`, put the id below, `npm run db:init`, `npm run deploy`. Then in the app: Settings > Sync > your Worker URL.
+  // Kozu server: the sync API (stores only ciphertext) and the Kozu web app, from one Worker, so the web app never
+  // asks for a server address. Self-hosting: `npx wrangler d1 create kozu`, put the id below, `npm run db:init`,
+  // `npm run deploy` (builds web/ and deploys both). In the app: Settings › Sync › your Worker URL.
+  // Server only, no web app: set WEB_UI to "off" (or remove "assets" and deploy with `npm run deploy:server`).
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "kosh",
+  "name": "k",
   "main": "worker/index.js",
   "compatibility_date": "2026-11-01",
   "d1_databases": [
-    { "binding": "DB", "database_name": "kosh", "database_id": "7af831bb-99e2-45ad-96f8-b055b1c52871" }
+    { "binding": "DB", "database_name": "kozu", "database_id": "76438cdc-c594-47f9-b941-7788941aabcd" }
   ],
+  // The web app (web/dist, built with KOZU_BASE=/). The Worker runs first so the API and its security headers
+  // always apply; it hands known files to ASSETS.
+  "assets": { "directory": "./web/dist", "binding": "ASSETS", "run_worker_first": true },
   "observability": { "enabled": true },
-  // The Kozu web app (GitHub Pages, /kozu/app/) may call the API from the browser. Self-hosters: your web address.
-  "vars": { "ALLOWED_ORIGINS": "https://abraralis.github.io" },
-  // Per-address limits for the API (all calls) and for making new vaults.
+  "vars": {
+    "WEB_UI": "on",
+    // Other web addresses allowed to call the API from a browser (the older GitHub Pages copy of the web app).
+    "ALLOWED_ORIGINS": "https://abraralis.github.io"
+  },
+  // Per-address limits for the API (all calls) and for making new vaults / link codes.
   "ratelimits": [
     { "name": "API_LIMIT", "namespace_id": "4101", "simple": { "limit": 120, "period": 60 } },
     { "name": "REGISTER_LIMIT", "namespace_id": "4102", "simple": { "limit": 5, "period": 60 } }

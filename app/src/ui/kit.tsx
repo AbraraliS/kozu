@@ -282,6 +282,9 @@ export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: st
           onBlur={(e) => { setFocus(false); rest.onBlur?.(e); }}
           style={[big ? type.title : type.body, { flex: 1, color: t.label, minHeight: big ? 60 : 50, paddingVertical: 10 }, style]}
           secureTextEntry={!!secureTextEntry && !shown}
+          // A box that grows with its text must not scroll itself: on Android it would catch the page's vertical
+          // swipe and the screen felt stuck. Boxes with a maxHeight still scroll inside.
+          scrollEnabled={rest.scrollEnabled ?? !(rest.multiline && !StyleSheet.flatten(style)?.maxHeight)}
           {...rest}
           {...(controlled ? { value: text, onChangeText: (v: string) => { setText(v); sent.current = v; rest.onChangeText?.(v); } } : {})}
         />

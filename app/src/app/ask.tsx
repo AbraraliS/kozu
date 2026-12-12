@@ -6,7 +6,7 @@
 //   message to edit and resend it. Speak instead of typing, or attach a photo to ask about it.
 import { friendlyError } from "../lib/errors";
 import { useBackClose } from "../lib/back";
-import { MODEL_TIPS, modelKind, modelTier, PROVIDERS, providerOf } from "../lib/aiproviders";
+import { MODEL_TIPS, modelKind, modelLabel, modelTier, PROVIDERS, providerOf, quickModels } from "../lib/aiproviders";
 import { away } from "../lib/vault";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import * as Clipboard from "expo-clipboard";
@@ -209,21 +209,31 @@ export default function Ask() {
     const keys = settings.aiKeys || {};
     const ready = PROVIDERS.filter((p) => (p.id === "ollama" || p.id === "custom" ? (settings.aiUrls || {})[p.id] || (p.id === settings.aiProvider && settings.aiUrl) : keys[p.id]));
     const items = ready.flatMap((p) => {
-      const last = (settings.aiModels || {})[p.id] || p.models[0] || "";
-      const models = Array.from(new Set([last, ...p.models])).filter(Boolean).slice(0, 3);
+      const last = (settings.aiModels || {})[p.id] || (p.id === settings.aiProvider ? settings.aiModel : "") || "";
+      const models = quickModels(p.id, last, (settings.aiLive || {})[p.id]);
       return models.map((m) => {
         const on = p.id === ai?.provider && m === ai?.model;
         const tip = MODEL_TIPS[p.id]?.find((x) => x.id === m);
         const kind = modelKind(p.id, m);
-        const name = tip?.label || (m.length > 22 ? m.slice(0, 21) + "…" : m);
+        const name = tip?.label || modelLabel(p.id, m);
         const free = modelTier(p.id, m) === "free" ? " · free" : "";
         return {
         label: `${name} · ${p.name.replace(/ \(.*\)/, "")}${free}`,
         // The current one is ticked; the others show what they are good at.
         icon: (on ? "check" : p.wire === "ollama" ? "laptop" : kind === "fast" ? "bolt" : kind === "photos" ? "photo" : "ask") as IconName,
         onPress: () => {
-          saveSettings({ aiProvider: p.id, aiToken: keys[p.id] || (p.id === settings.aiProvider ? settings.aiToken : "") || "", aiUrl: p.id === "ollama" || p.id === "custom" ? (settings.aiUrls || {})[p.id] || settings.aiUrl || "" : settings.aiUrl, aiModel: m, aiModels: { ...(settings.aiModels || {}), [p.id]: m } });
+          const same = p.id === settings.aiProvider;
+          saveSettings({
+            aiProvider: p.id,
+            aiToken: keys[p.id] || (same ? settings.aiToken : "") || "",
+            aiUrl: p.id === "ollama" || p.id === "custom" ? (settings.aiUrls || {})[p.id] || (same ? settings.aiUrl : "") || "" : settings.aiUrl,
+            aiModel: m,
+            // A photo model saved for another provider would be sent to this one: keep it only on the same provider.
+            aiVisionModel: same ? (modelKind(p.id, m) === "photos" ? m : settings.aiVisionModel) : modelKind(p.id, m) === "photos" ? m : p.vision || "",
+            aiModels: { ...(settings.aiModels || {}), [p.id]: m },
+          });
           haptic.tap();
+          toast(`Kozu AI · ${name}`);
         },
       };
       });

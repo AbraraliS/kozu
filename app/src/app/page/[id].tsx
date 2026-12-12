@@ -121,16 +121,19 @@ export default function Page() {
           const look = txnLook(item.t as Txn, accounts);
           return (
             <View style={{ backgroundColor: t.surface, borderTopLeftRadius: index === 0 ? 20 : 0, borderTopRightRadius: index === 0 ? 20 : 0, borderBottomLeftRadius: index === rows.length - 1 ? 20 : 0, borderBottomRightRadius: index === rows.length - 1 ? 20 : 0 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, paddingVertical: 12, gap: 12, borderBottomWidth: index === rows.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
+              {/* The whole row opens the entry (before, only the title did). */}
+              <Press testID={`page-entry-${index}`} scaleTo={0.99} accessibilityRole="button" accessibilityLabel={look.title}
+                onPress={() => router.push({ pathname: "/entry", params: { id: item.t.id } })}
+                style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, paddingVertical: 12, gap: 12, borderBottomWidth: index === rows.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
                 <View style={{ flex: 1 }}>
-                  <T v="callout" lines={1} onPress={() => router.push({ pathname: "/entry", params: { id: item.t.id } })}>{look.title}</T>
+                  <T v="callout" lines={1}>{look.title}</T>
                   <T v="footnote" c="label2" lines={1}>{shortDate(item.t.date)} · {look.sub}</T>
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <Amount currency={cur} value={item.delta} sign c={item.delta > 0 ? "green" : "label"} style={{ fontFamily: font.semibold }} />
                   <Amount currency={cur} value={item.run} v="caption" c="label2" />
                 </View>
-              </View>
+              </Press>
             </View>
           );
         }}

@@ -112,7 +112,8 @@ function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lif
       if (Math.abs(e.translationY) < 12 && Math.abs(e.translationX) < 12) scheduleOnRN(onLong);
       else scheduleOnRN(onMove, e.translationY);
     })
-    .onFinalize(() => { moving.set(false); my.set(0); scheduleOnRN(hold, false); });
+    // Let go: the card glides into its place (it used to jump back), staying on top until it lands.
+    .onFinalize(() => { moving.set(false); my.set(withSpring(0, SPRING)); scheduleOnRN(hold, false); });
   const pan = Gesture.Pan()
     .enabled(picked)
     .activeOffsetY([-10, 10])
@@ -135,13 +136,18 @@ function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, lif
     const k = pos < s ? pos : pos - 1; // order among the others
     const top = Math.max(0, viewTop);
     const yLift = isSel ? top : top + ch + 84 + k * 10;
-    const l = lift.get();
+    // The others follow the lifted card in a slight wave (each a touch later), not all at once.
+    const raw = lift.get();
+    const lag = isSel ? 0 : Math.min(0.24, k * 0.05);
+    const l = lag ? Math.min(1, Math.max(0, (raw - lag) / (1 - lag))) : raw;
     const y = yRest + (yLift - yRest) * l + (isSel ? drag.get() : 0) + my.get();
     const scale = (1 - squeeze * 0.07) * (1 - (isSel ? 0 : l * (0.1 - k * 0.008)));
     return {
       transform: [{ translateY: y }, { scale }],
       opacity: 1 - squeeze * 0.35,
-      zIndex: moving.get() ? 150 : isSel && l > 0.01 ? 100 : pos,
+      zIndex: moving.get() || Math.abs(my.get()) > 0.5 ? 150 : isSel && raw > 0.01 ? 100 : pos,
+      // A held card floats: a soft shadow while it is moved or settling.
+      boxShadow: moving.get() || Math.abs(my.get()) > 0.5 ? "0 14px 30px rgba(0,0,0,0.22)" : "0 0 0 rgba(0,0,0,0)",
     };
   });
   return (

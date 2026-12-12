@@ -3,7 +3,9 @@
 import * as C from "./crypto";
 import { getStore, getVaultKey, keyInfo, keyInfoForServer, phoneOnlyIds, serverForm, syncTokenB64, useVault, KeyInfo } from "./vault";
 
-export const DEFAULT_SERVER = "https://kosh.crizatech.workers.dev";
+export const DEFAULT_SERVER = "https://k.kozuapp.workers.dev";
+/** Earlier addresses of the default server; a phone on one moves to DEFAULT_SERVER by itself (same data). */
+export const MOVED_SERVERS = ["https://kosh.crizatech.workers.dev"];
 const MAX_BATCH_BYTES = 3_000_000;
 let running: Promise<any> | null = null;
 
@@ -34,7 +36,16 @@ async function pushSecurity(url: string, token: string) {
   await getStore().setMeta("security-sent", sent);
 }
 
-export const syncConfig = () => getStore().getMeta<SyncCfg>("sync");
+export async function syncConfig() {
+  const cfg = await getStore().getMeta<SyncCfg>("sync");
+  // The default server moved (2026-12): its data was copied, so the phone just switches address.
+  if (cfg?.url && MOVED_SERVERS.includes(cfg.url.replace(/\/$/, ""))) {
+    const moved = { ...cfg, url: DEFAULT_SERVER, error: undefined };
+    await getStore().setMeta("sync", moved);
+    return moved;
+  }
+  return cfg;
+}
 
 export async function enableSync(url: string, invite?: string) {
   const info = (await keyInfo())!;
@@ -155,4 +166,58 @@ export async function linkCode() {
 export function parseLinkCode(text: string) {
   const m = String(text || "").trim().match(/^kosh:(https?:\/\/[^#\s]+)#([0-9a-f-]{36})(?:\.([A-Za-z0-9_-]{43}))?$/i);
   return m ? { url: m[1], vaultId: m[2], join: m[3] || undefined } : null;
+}
+
+// ---------- Browsers (the Kozu web app on your server) ----------
+
+/** A QR from the web app: kozu-pair:<server>#<slot id>.<key>. */
+export function parsePairCode(text: string) {
+  const m = String(text || "").trim().match(/^kozu-pair:(https:\/\/[^#\s/]+)#([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/);
+  return m ? { origin: m[1], id: m[2], key: m[3] } : null;
+}
+const originOf = (url: string) => { try { return new URL(url).origin; } catch { return ""; } };
+
+/** Link a browser that shows a Kozu QR. Only a QR from this phone's own sync server is accepted, so a look-alike
+ *  site cannot receive the vault. The bundle is sealed with the QR's key, which the server never sees. */
+export async function linkBrowser(qr: string) {
+  const p = parsePairCode(qr);
+  if (!p) throw new C.VaultError("server", "That is not a Kozu web code.");
+  const cfg = await syncConfig();
+  if (!cfg?.enabled || !cfg.url) throw new C.VaultError("server", "Turn on sync first.");
+  if (originOf(cfg.url) !== p.origin) throw new C.VaultError("server", `This code is from ${p.origin.replace(/^https:\/\//, "")}, not your server. Not linked.`);
+  const key = getVaultKey();
+  const info = await keyInfo();
+  if (!key || !info) throw new C.VaultError("server", "Unlock Kozu first.");
+  const token = await syncTokenB64();
+  const k = C.fromB64url(p.key);
+  const blob = C.encryptJson(k, `pair/${p.id}`, { vaultId: info.vaultId, token, key: C.toB64(key) });
+  k.fill(0);
+  await call(cfg.url, `/api/v1/pair/${p.id}`, { vaultId: info.vaultId, blob }, token);
+}
+
+/** The 6-digit login code (two-step login), so an authenticator app is optional. Null when two-step is off. */
+export async function loginCode() {
+  const key = getVaultKey();
+  const info = await keyInfo();
+  if (!key || !info?.totp) return null;
+  return C.totp(C.decryptJson<{ secret: string }>(key, "totp", info.totp).secret);
+}
+
+export type Browser = { id: string; label: string; createdAt: number; lastSeen: number; expiresAt: number };
+export async function browsers(): Promise<Browser[]> {
+  const cfg = await syncConfig();
+  const info = await keyInfo();
+  if (!cfg?.enabled || !info) return [];
+  const r = await call(cfg.url, "/api/v1/web/devices", { vaultId: info.vaultId }, await syncTokenB64());
+  return r.devices || [];
+}
+export async function removeBrowser(id: string | "all") {
+  const cfg = await syncConfig();
+  const info = await keyInfo();
+  if (!cfg?.enabled || !info) return;
+  const res = await fetch(`${cfg.url.replace(/\/$/, "")}/api/v1/web/devices/${encodeURIComponent(id)}?vault=${encodeURIComponent(info.vaultId)}`, {
+    method: "DELETE",
+    headers: { authorization: `Bearer ${await syncTokenB64()}` },
+  });
+  if (!res.ok) throw new C.VaultError("server", "Could not remove it. Try again.");
 }

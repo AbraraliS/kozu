@@ -6,7 +6,7 @@ import { friendlyError } from "../../lib/errors";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Share, TextInput, View, type TextInputInstance, ScrollView, Pressable, BackHandler } from "react-native";
+import { Share, TextInput, View, type TextInputInstance, ScrollView, Pressable, BackHandler, Keyboard } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,7 +15,8 @@ import { openMenu } from "../../ui/menu";
 import { NOTE_SYSTEM, NOTE_TOOLS, blocksToMd, mdToBlocks, parseTable, tableToMd, toolPrompt } from "../../lib/noteai";
 import { jpegBase64, pickImage, readText, scanDocuments } from "../../lib/capture";
 import { aiConfig, Note, useNotes, useSettings } from "../../lib/hooks";
-import { allLabels, backlinks, Block, BlockKind, canIndent, changeTag, completeLink, emptyHistory, findInNote, findNote, fromTemplate, indent, linkQuery, linksIn, nextKind, noteToMarkdown, numbering, progress, record, redo as redoStep, shortcut, slashItems, slashQuery, undo as undoStep, visibleIndices, words, type History, type Snap } from "../../lib/notes";
+import { allLabels, backlinks, backspace, blocksToMarkdown, Block, BlockKind, canIndent, changeTag, completeLink, emptyEnter, emptyHistory, findInNote, findNote, fromTemplate, indent, linkQuery, linksIn, mergeUp, nextBlock, noteToMarkdown, numbering, pasteLines, progress, record, redo as redoStep, removeLines, shortcut, slashItems, slashQuery, splitEnter, turnLines, undo as undoStep, visibleIndices, words, type History, type Snap } from "../../lib/notes";
+import * as Clipboard from "expo-clipboard";
 import { away, getVaultKey, deletePhoto, loadPhoto, onBeforeLock, savePhoto, useVault } from "../../lib/vault";
 import { Icon, IconName } from "../../ui/Icon";
 import { Chip, IconButton, Press, T, haptic } from "../../ui/kit";
@@ -41,6 +42,8 @@ export default function NoteEditor() {
   const [labels, setLabels] = useState<string[]>(existing?.labels || []);
   const [archived, setArchived] = useState(!!existing?.archived);
   const [panel, setPanel] = useState<null | "colour" | "labels" | "more" | "ai" | "find" | "insert">(null);
+  // "Select lines": pick several lines to delete, copy or turn into another kind in one go.
+  const [picked, setPicked] = useState<number[] | null>(null);
   const [findQ, setFindQ] = useState("");
   const [hit, setHit] = useState(0);
   const [scope, setScope] = useState<"note" | "line">("note");
@@ -52,6 +55,11 @@ export default function NoteEditor() {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => { setPanel(null); return true; });
     return () => sub.remove();
   }, [panel]);
+  useEffect(() => {
+    if (!picked) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { setPicked(null); return true; });
+    return () => sub.remove();
+  }, [!!picked]);
   const [focus, setFocus] = useState(0);
   const [showDone, setShowDone] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,6 +67,9 @@ export default function NoteEditor() {
   const recId = useRef(existing?.id);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const refs = useRef<(TextInputInstance | null)[]>([]);
+  // Where the cursor is in each line (Backspace at the very start joins the line to the one above).
+  const carets = useRef<Record<number, { start: number; end: number }>>({});
+  const togglePick = (i: number) => { haptic.tap(); setPicked((p) => (p ? (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]) : [i])); };
 
   const pendingSave = useRef<(() => Promise<void>) | undefined>(undefined);
   const writes = useRef(Promise.resolve());
@@ -130,10 +141,39 @@ export default function NoteEditor() {
     setBlocks((b) => [...b.slice(0, i), ...add, ...b.slice(i)]);
     if (focusIt) setTimeout(() => refs.current[i]?.focus(), 40);
   };
+  /** Put the cursor in line i at position at (-1 = end), once the line has rendered. */
+  const focusAt = (i: number, at = -1) => setTimeout(() => {
+    const r = refs.current[i];
+    r?.focus();
+    const len = blocks[i]?.text.length ?? 0;
+    const pos = at < 0 ? len : at;
+    if (r && pos >= 0) r.setSelection?.(pos, pos);
+  }, 40);
   const removeAt = (i: number) => {
     if (blocks.length === 1) return setBlock(0, { k: "t", text: "" });
     setBlocks((b) => b.filter((_, j) => j !== i));
-    setTimeout(() => refs.current[Math.max(0, i - 1)]?.focus(), 40);
+    focusAt(Math.max(0, i - 1));
+  };
+  // Picked lines, in order, for the selection bar.
+  const pickedSorted = useMemo(() => (picked ? [...picked].sort((a, b) => a - b) : []), [picked]);
+  const deletePicked = () => {
+    if (!pickedSorted.length) return;
+    haptic.medium();
+    const before = blocks;
+    setBlocks(removeLines(blocks, pickedSorted));
+    setPicked(null);
+    toast(`${pickedSorted.length} line${pickedSorted.length > 1 ? "s" : ""} deleted`, { action: { label: "Undo", run: () => setBlocks(before) } });
+  };
+  const copyPicked = async (cut = false) => {
+    if (!pickedSorted.length) return;
+    await Clipboard.setStringAsync(blocksToMarkdown(pickedSorted.map((i) => blocks[i])));
+    haptic.success();
+    if (cut) deletePicked();
+    else { setPicked(null); toast("Copied"); }
+  };
+  const turnPicked = (k: BlockKind, lv?: 2 | 3) => {
+    setBlocks(turnLines(blocks, pickedSorted, k, lv));
+    setPicked(null);
   };
   /** Turn the focused line into a kind (or back to text if it already is one). */
   const toggleKind = (k: BlockKind) => {
@@ -275,8 +315,16 @@ export default function NoteEditor() {
   const renderBlock = ({ b, i }: { b: Block; i: number }) => (
     <Animated.View key={i} layout={layout} entering={FadeIn.duration(140)}
       style={[{ flexDirection: "row", alignItems: "flex-start", gap: 10, marginLeft: (b.ind || 0) * 20 },
+        picked?.includes(i) ? { backgroundColor: t.accentSoft, borderRadius: radius.m } : null,
         b.k === "co" ? { backgroundColor: t.accentSoft, borderRadius: radius.m, paddingHorizontal: 10, marginVertical: 3 } : null,
         b.k === "cd" ? { backgroundColor: t.fill, borderRadius: radius.m, paddingHorizontal: 10, marginVertical: 3 } : null]}>
+      {picked ? (
+        // Selecting lines: the whole line is one big tap target with a tick.
+        <Pressable testID={`pick-${i}`} onPress={() => togglePick(i)} accessibilityRole="checkbox" accessibilityState={{ checked: picked.includes(i) }}
+          style={{ position: "absolute", inset: 0, zIndex: 2, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingRight: 4 }}>
+          <Icon name={picked.includes(i) ? "checkCircle" : "circle"} size={22} color={picked.includes(i) ? t.accent : t.label3} />
+        </Pressable>
+      ) : null}
       {b.k === "hr" ? (
         <Press onLongPress={() => openMenu({ title: "Divider", items: [{ label: "Remove", icon: "trash", danger: true, onPress: () => removeAt(i) }] })} style={{ flex: 1, paddingVertical: 14 }} accessibilityLabel="Divider">
           <View style={{ height: 1, backgroundColor: t.sep }} />
@@ -314,27 +362,52 @@ export default function NoteEditor() {
             ref={(r) => { refs.current[i] = r; }}
             value={b.text}
             onFocus={() => setFocus(i)}
+            onSelectionChange={(e) => { carets.current[i] = e.nativeEvent.selection; }}
             onChangeText={(s) => {
               const sc = b.k === "t" ? shortcut(s) : null;
               if (sc) return setBlock(i, sc);
-              // Enter starts the next line: each line is its own block, so shortcuts work on every line.
-              // (Pasted text with line breaks inside stays as it is.)
-              if (b.k !== "cd" && s.endsWith("\n") && !s.slice(0, -1).includes("\n")) {
-                const text = s.slice(0, -1);
-                if (!text.trim() && (b.k === "c" || b.k === "b")) return setBlock(i, { k: "t", text: "" });
-                setBlock(i, { text });
-                return insertAt(i + 1, [{ k: nextKind({ ...b, text }), text: "" }]);
+              if (b.k !== "cd") {
+                // Enter anywhere in the line splits it: each line is its own block, so shortcuts work on every line.
+                const cut = splitEnter(b.text, s);
+                if (cut) {
+                  // Enter on an empty list item steps out a level, then back to plain text.
+                  const out = !b.text.trim() ? emptyEnter(b) : null;
+                  if (out) return setBlock(i, out);
+                  setBlock(i, { text: cut.before });
+                  insertAt(i + 1, [{ ...nextBlock({ ...b, text: cut.before }), text: cut.after }], false);
+                  return focusAt(i + 1, 0);
+                }
+                // Several lines pasted at once: one block per line.
+                const pasted = s.length - b.text.length > 1 ? pasteLines(blocks.map((x, j) => (j === i ? { ...x, text: s } : x)), i, s) : null;
+                if (pasted) {
+                  const added = pasted.length - blocks.length;
+                  setBlocks(pasted);
+                  return focusAt(i + added);
+                }
               }
               setBlock(i, { text: s });
             }}
             onKeyPress={({ nativeEvent }) => {
-              if (nativeEvent.key !== "Backspace" || b.text) return;
-              if (b.k !== "t") return setBlock(i, { k: "t" });
-              removeAt(i);
+              if (nativeEvent.key !== "Backspace") return;
+              const c = carets.current[i];
+              // Only at the very start of the line (an empty line is always at its start).
+              if (b.text && !(c && c.start === 0 && c.end === 0)) return;
+              const act = backspace(b);
+              if (act === "outdent") return setBlock(i, { ind: Math.max(0, (b.ind || 0) - 1) });
+              if (act === "plain") return setBlock(i, { k: "t", done: undefined, lv: undefined });
+              if (!b.text) return removeAt(i);
+              const m = mergeUp(blocks, i);
+              if (!m) return;
+              haptic.tap();
+              setBlocks(m.blocks);
+              setFocus(m.focus);
+              focusAt(m.focus, m.caret);
             }}
             placeholder={i === 0 && b.k === "t" ? "Write, or type / for blocks, [[ to link a note" : b.k === "c" ? "To do" : b.k === "h" ? "Heading" : b.k === "tg" ? "Toggle" : b.k === "co" ? "Callout" : b.k === "q" ? "Quote" : b.k === "cd" ? "Code" : ""}
             placeholderTextColor={t.label3}
             multiline
+            scrollEnabled={false}
+            editable={!picked}
             style={{
               flex: 1, color: b.done ? t.label3 : t.label, paddingVertical: 8, textDecorationLine: b.done ? "line-through" : "none",
               ...(b.k === "h" ? { fontFamily: font.bold, fontSize: b.lv === 3 ? 17 : b.lv === 2 ? 19 : 22, lineHeight: b.lv === 3 ? 23 : 28, marginTop: 6 }
@@ -361,7 +434,7 @@ export default function NoteEditor() {
 
       <KeyboardAwareScrollView showsVerticalScrollIndicator={false} bottomOffset={90} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: 200 }}>
         <TextInput testID="note-title" value={title} onChangeText={setTitle} placeholder="Title" placeholderTextColor={t.label3} autoFocus={id === "new"}
-          onFocus={() => setFocus(-1)} style={{ fontFamily: font.bold, fontSize: 28, color: t.label, letterSpacing: -0.6, paddingVertical: 6 }} multiline />
+          onFocus={() => setFocus(-1)} style={{ fontFamily: font.bold, fontSize: 28, color: t.label, letterSpacing: -0.6, paddingVertical: 6 }} multiline scrollEnabled={false} />
         {labels.length || edited || p.total ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 6 }}>
             {labels.map((l) => (
@@ -484,6 +557,7 @@ export default function NoteEditor() {
                 {focus + 1 < blocks.length ? <MenuRow icon="move" label="Move line down" onPress={() => moveLine(1)} /> : null}
                 {canIndent(blocks[focus]) ? <MenuRow icon="right" label="Indent line" onPress={() => { setPanel(null); shiftLine(1); }} /> : null}
                 {canIndent(blocks[focus]) && (blocks[focus]?.ind || 0) > 0 ? <MenuRow icon="left" label="Outdent line" onPress={() => { setPanel(null); shiftLine(-1); }} /> : null}
+                <MenuRow testID="note-select" icon="checklist" label="Select lines" onPress={() => { setPanel(null); Keyboard.dismiss(); setPicked(focus >= 0 && blocks[focus] ? [focus] : []); }} />
                 <MenuRow icon="find" label="Find in note" onPress={() => setPanel("find")} />
                 <MenuRow icon="star" label="Colour" onPress={() => setPanel("colour")} />
                 <MenuRow icon="tag" label="Labels" onPress={() => setPanel("labels")} />
@@ -495,6 +569,24 @@ export default function NoteEditor() {
             )}
           </Animated.View>
         ) : null}
+        {picked ? (
+          <View testID="select-bar" style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: space.m, paddingTop: 6, paddingBottom: insets.bottom + 6, borderTopWidth: 0.5, borderColor: t.sep, backgroundColor: bg }}>
+            <Tool testID="select-done" icon="close" label="Done" onPress={() => setPicked(null)} />
+            <T v="callout" num style={{ minWidth: 28 }}>{picked.length}</T>
+            <Tool testID="select-all" icon="checklist" label="Select all" active={picked.length === blocks.length} onPress={() => { haptic.tap(); setPicked(picked.length === blocks.length ? [] : blocks.map((_, j) => j)); }} />
+            <View style={{ flex: 1 }} />
+            <Tool testID="select-copy" icon="copy" label="Copy" onPress={() => copyPicked(false)} />
+            <Tool testID="select-turn" icon="edit" label="Turn into" onPress={() => picked.length && openMenu({ title: "Turn into", items: [
+              { label: "Text", icon: "notes", onPress: () => turnPicked("t") },
+              { label: "Checklist", icon: "checklist", onPress: () => turnPicked("c") },
+              { label: "Bullets", icon: "bullets", onPress: () => turnPicked("b") },
+              { label: "Numbered", icon: "bullets", onPress: () => turnPicked("n") },
+              { label: "Heading", icon: "edit", onPress: () => turnPicked("h") },
+              { label: "Quote", icon: "callout", onPress: () => turnPicked("q") },
+            ] })} />
+            <Tool testID="select-delete" icon="trash" label="Delete" tint={t.red} onPress={deletePicked} />
+          </View>
+        ) : (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: space.m, paddingTop: 6, paddingBottom: insets.bottom + 6, borderTopWidth: 0.5, borderColor: t.sep, backgroundColor: bg }}>
           <Tool testID="add-check" icon="checklist" label="Checklist" active={blocks[focus]?.k === "c"} onPress={() => toggleKind("c")} />
           <Tool icon="bullets" label="Bullets" active={blocks[focus]?.k === "b"} onPress={() => toggleKind("b")} />
@@ -510,6 +602,7 @@ export default function NoteEditor() {
             </Press>
           ) : <Tool testID="note-ai" icon="ask" label="Kozu AI" tint={t.accent} onPress={() => setPanel(panel === "ai" ? null : "ai")} />}
         </View>
+        )}
       </KeyboardStickyView>
     </View>
   );
@@ -572,7 +665,7 @@ function TableBlock({ text, onChange, onRemove }: { text: string; onChange: (t: 
           {rows.map((r, ri) => (
             <View key={ri} style={{ flexDirection: "row", backgroundColor: ri === 0 ? t.fill : "transparent", borderTopWidth: ri ? 0.5 : 0, borderColor: t.sep }}>
               {Array.from({ length: n }, (_, ci) => (
-                <TextInput key={ci} value={r[ci] || ""} onChangeText={(v) => set(ri, ci, v)} multiline
+                <TextInput key={ci} value={r[ci] || ""} onChangeText={(v) => set(ri, ci, v)} multiline scrollEnabled={false}
                   style={{ minWidth: 96, maxWidth: 220, paddingHorizontal: 10, paddingVertical: 8, borderLeftWidth: ci ? 0.5 : 0, borderColor: t.sep, color: t.label,
                     fontFamily: ri === 0 ? font.semibold : font.regular, fontSize: 15, textAlign: ri && num(r[ci] || "") ? "right" : "left", fontVariant: ["tabular-nums"] }} />
               ))}

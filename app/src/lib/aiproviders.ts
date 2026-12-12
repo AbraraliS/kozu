@@ -272,3 +272,12 @@ export function errorText(status: number, body: string) {
   if (status >= 500) return `The AI server had a problem (${status}). Try again in a minute.`;
   return `AI said ${status}${msg ? `: ${String(msg).slice(0, 140)}` : ""}`;
 }
+
+/** Models for the quick switch: the last one used first, then the provider's live list (best first) when Kozu has
+ *  checked the key, else the suggestions. Never a model the live list shows is gone. */
+export function quickModels(provider: ProviderId, last: string | undefined, live: string[] | undefined, n = 4): string[] {
+  const ranked = live?.length ? rankModels(provider, live) : [];
+  const pool = ranked.length ? ranked : providerOf(provider).models;
+  const first = last && (!ranked.length || ranked.includes(last)) ? [last] : [];
+  return [...new Set([...first, ...pool])].filter(Boolean).slice(0, n);
+}

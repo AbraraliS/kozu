@@ -7,9 +7,11 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "db:init": "wrangler d1 execute kosh --remote --file=worker/schema.sql -y",
-    "db:init:local": "wrangler d1 execute kosh --local --file=worker/schema.sql -y"
+    "build:web": "cd web && npm ci && KOZU_BASE=/ npm run build",
+    "deploy": "npm run build:web && wrangler deploy",
+    "deploy:server": "wrangler deploy --var WEB_UI:off",
+    "db:init": "wrangler d1 execute kozu --remote --file=worker/schema.sql -y",
+    "db:init:local": "wrangler d1 execute kozu --local --file=worker/schema.sql -y"
   },
   "dependencies": {
     "hono": "^4.13.23"

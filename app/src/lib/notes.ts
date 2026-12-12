@@ -90,6 +90,87 @@ export function splitEnter(prev: string, next: string): { before: string; after:
   return { before: next.slice(0, p), after: next.slice(p + 1) };
 }
 
+/** Backspace at the very start of line i: join it to the line above. Returns the new blocks and where the cursor
+ *  goes (end of the old text of the line above), or null when there is nothing to join to. A divider above is
+ *  removed instead; a photo or table above is never deleted this way. */
+export function mergeUp(blocks: Block[], i: number): { blocks: Block[]; focus: number; caret: number } | null {
+  if (i <= 0 || !blocks[i]) return null;
+  const prev = blocks[i - 1];
+  if (prev.k === "hr") return { blocks: [...blocks.slice(0, i - 1), ...blocks.slice(i)], focus: i - 1, caret: 0 };
+  if (isMedia(prev)) return blocks[i].text ? null : { blocks: [...blocks.slice(0, i), ...blocks.slice(i + 1)], focus: i - 1, caret: -1 };
+  const joined: Block = { ...prev, text: prev.text + blocks[i].text };
+  return { blocks: [...blocks.slice(0, i - 1), joined, ...blocks.slice(i + 1)], focus: i - 1, caret: prev.text.length };
+}
+
+/** Text pasted with line breaks into line i becomes one block per line (shortcuts read on each). The first
+ *  pasted line keeps the kind of the line it was pasted into when it is plain text. Null when the paste is one line. */
+export function pasteLines(blocks: Block[], i: number, text: string): Block[] | null {
+  const cur = blocks[i];
+  if (!cur || cur.k === "cd" || !text.includes("\n")) return null;
+  const parsed = fromMarkdown(normaliseMarks(text));
+  if (parsed.length < 2) return null;
+  const first = parsed[0].k === "t" && cur.k !== "t" ? { ...cur, text: parsed[0].text } : parsed[0];
+  const level = ind(cur);
+  const rest = parsed.slice(1).map((b) => (level && INDENTABLE.has(b.k) ? { ...b, ind: Math.min(MAX_IND, ind(b) + level) } : b));
+  return [...blocks.slice(0, i), first, ...rest, ...blocks.slice(i + 1)];
+}
+
+/** Lines picked in "Select lines": remove them (at least one empty line stays). */
+export function removeLines(blocks: Block[], picked: number[]): Block[] {
+  const drop = new Set(picked);
+  const left = blocks.filter((_, j) => !drop.has(j));
+  return left.length ? left : [{ k: "t", text: "" }];
+}
+
+/** Turn every picked line into one kind; media lines stay as they are. */
+export function turnLines(blocks: Block[], picked: number[], k: BlockKind, lv?: 2 | 3): Block[] {
+  const on = new Set(picked);
+  return blocks.map((b, j) => {
+    if (!on.has(j) || isMedia(b)) return b;
+    const next: Block = { ...b, k, done: k === "c" ? !!b.done : undefined };
+    if (k === "h") { next.lv = lv; delete next.ind; } else delete next.lv;
+    if (!INDENTABLE.has(k)) delete next.ind;
+    return next;
+  });
+}
+
+/** "[] " (Kozu's own to-do shortcut, shown on the diary page) reads like Markdown's "[ ] ". */
+export const normaliseMarks = (text: string) => text.replace(/^(\s*(?:[-*+•]\s+)?)\[\](\s)/gm, "$1[ ]$2");
+
+const LIST_LINE = /^(\s*)((?:[-*•])|(?:\[[ xX]?\])|(?:\d+[.)]))\s(.*)$/;
+/** Plain-text lists (the diary page): a single Enter after a list line starts the next item with the same mark
+ *  (numbers count up, a ticked box starts empty); Enter on an empty item removes its mark and ends the list.
+ *  Returns the new text and where the cursor goes, or null when the change was not such an Enter. */
+export function continueList(prev: string, next: string): { text: string; caret: number } | null {
+  const cut = splitEnter(prev, next);
+  if (!cut) return null;
+  const lineStart = cut.before.lastIndexOf("\n") + 1;
+  const line = cut.before.slice(lineStart);
+  const m = LIST_LINE.exec(line);
+  if (!m) return null;
+  const [, pad, mark, body] = m;
+  if (!body.trim()) {
+    // Empty item: end the list (drop the mark, no new line).
+    const text = cut.before.slice(0, lineStart) + cut.after;
+    return { text, caret: lineStart };
+  }
+  const nextMark = /^\d+/.test(mark) ? `${Number(mark.match(/^\d+/)![0]) + 1}${mark.slice(-1)}` : mark.startsWith("[") ? "[ ]" : mark;
+  const head = `${cut.before}\n${pad}${nextMark} `;
+  return { text: head + cut.after, caret: head.length };
+}
+
+/** Tick or untick the to-do on line n of plain text ("[ ] x" <-> "[x] x"; "[] x" counts as open). */
+export function toggleTodoLine(text: string, n: number): string {
+  const lines = text.split("\n");
+  const l = lines[n];
+  if (l === undefined) return text;
+  const m = /^(\s*(?:[-*+•]\s+)?)\[( |x|X)?\](\s)/.exec(l);
+  if (!m) return text;
+  const done = (m[2] || " ").toLowerCase() === "x";
+  lines[n] = m[1] + (done ? "[ ]" : "[x]") + m[3] + l.slice(m[0].length);
+  return lines.join("\n");
+}
+
 // ---------- Structure ----------
 
 /** Index just after b's children (the following blocks with a bigger ind). */

@@ -17,7 +17,7 @@ import { copySecret } from "../lib/clip";
 import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric, verifyUser } from "../lib/biometric";
 import { checkSms, smsPermission } from "../lib/capture";
 import { aiConfig, DEFAULT_LOCK_MIN, saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
-import { DEFAULT_SERVER, disableSync, enableSync, linkCode, syncConfig, syncNow, SyncCfg } from "../lib/sync";
+import { browsers, DEFAULT_SERVER, disableSync, enableSync, linkCode, loginCode, removeBrowser, syncConfig, syncNow, SyncCfg, type Browser } from "../lib/sync";
 import { getStore, integrity, keyInfo, twofaOn, useVault } from "../lib/vault";
 import { newTotpSecret } from "../lib/crypto";
 import { Barcode } from "../ui/Barcode";
@@ -41,7 +41,7 @@ const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.23.1";
+const VERSION = "1.24.0";
 type Sec = "security" | "money" | "categories" | "rules" | "ai" | "autofill" | "sync" | "data" | "look" | "about" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", money: "Money", categories: "Categories", rules: "Rules", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Backups & data", look: "Look & feel", about: "About Kozu", updates: "Updates" };
 
@@ -381,6 +381,7 @@ function Ai() {
     try {
       const r = await testAi(cfg);
       setModels(r.models);
+      if (r.models.length) saveSettings({ aiLive: { ...(s.aiLive || {}), [id]: r.models } });
       const ranked = rankModels(id, r.models);
       // The saved model is gone (or none yet): use the best one the provider has now.
       if (ranked.length && (!f.model || !r.models.includes(f.model))) {
@@ -420,9 +421,16 @@ function Ai() {
     haptic.tap();
     const f = { ...ai, model: m, vision: modelKind(prov, m) === "photos" ? m : ai.vision };
     setAi(f);
-    if (state === "Connected" || state.startsWith("Connected")) {
-      saveSettings({ aiProvider: prov, aiModel: m, aiVisionModel: f.vision, aiModels: { ...(s.aiModels || {}), [prov]: m } });
-      setState("Connected");
+    // Always remembered for this provider. It becomes the one in use when this provider is (or can be) connected:
+    // before, a tap only counted after "Connected" showed, so picking a model often seemed to do nothing.
+    const ready = needsUrl ? !!f.url : !!f.token;
+    if (s.aiProvider === prov || ready) {
+      const url = needsUrl ? f.url : "";
+      saveSettings({ aiProvider: prov, aiUrl: url, aiToken: f.token, aiModel: m, aiVisionModel: f.vision, aiKeys: { ...keys, [prov]: f.token }, aiModels: { ...(s.aiModels || {}), [prov]: m }, aiUrls: url ? { ...(s.aiUrls || {}), [prov]: url } : s.aiUrls });
+      setState(`Connected · ${modelLabel(prov, m)}`);
+    } else {
+      saveSettings({ aiModels: { ...(s.aiModels || {}), [prov]: m } });
+      setState(needsUrl ? "Add the server address first" : "Paste the key first");
     }
   };
 
@@ -606,6 +614,7 @@ function Sync() {
               <Button title="Copy link code" icon="copy" kind="secondary" small onPress={async () => { try { const c = await linkCode(); if (c) await copySecret("Link code", c); } catch (e) { toast(friendlyError(e, "Could not make a link code. Try again."), { error: true }); } }} />
               <Button title="Turn off" kind="secondary" small onPress={async () => { try { await disableSync(); toast("Sync is off"); } catch (e) { toast(friendlyError(e, "Could not turn sync off. Try again."), { error: true }); } refresh(); }} />
             </View>
+            <WebAccess url={sync.url} />
           </>
         ) : (
           <>
@@ -620,6 +629,60 @@ function Sync() {
         )}
       </Card>
     </Section>
+  );
+}
+
+/** Kozu on the web (your server's own web app): link a browser by scanning its code, the login code for two-step
+ *  login (no authenticator app needed), and the browsers that stay signed in, each removable. */
+function WebAccess({ url }: { url: string }) {
+  const t = useTheme();
+  const [code, setCode] = useState<{ code: string; left: number } | null>(null);
+  const [showCode, setShowCode] = useState(false);
+  const [list, setList] = useState<Browser[] | null>(null);
+  const load = () => browsers().then(setList).catch(() => setList([]));
+  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (!showCode) return;
+    const tick = () => loginCode().then(setCode).catch(() => setCode(null));
+    tick();
+    const h = setInterval(tick, 1000);
+    const off = setTimeout(() => setShowCode(false), 60_000); // hide again after a minute
+    return () => { clearInterval(h); clearTimeout(off); };
+  }, [showCode]);
+  return (
+    <View style={{ marginTop: space.l, gap: space.s }}>
+      <T v="footnote" c="label2">Kozu on the web: {url.replace(/^https?:\/\//, "")}</T>
+      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+        <Button testID="link-browser" title="Link a browser" icon="qr" small onPress={() => router.push({ pathname: "/qr", params: { mode: "pair" } })} />
+        <Button testID="login-code" title={showCode ? "Hide code" : "Login code"} icon="lock" kind="secondary" small onPress={async () => {
+          if (showCode) return setShowCode(false);
+          if (!(await loginCode())) return toast("Two-step login is off, so no code is needed.");
+          if (await verifyUser("Show the login code")) setShowCode(true);
+        }} />
+      </View>
+      {showCode && code ? (
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>
+          <T v="title" num style={{ letterSpacing: 4 }}>{code.code.slice(0, 3)} {code.code.slice(3)}</T>
+          <T v="caption" c="label3">{code.left}s</T>
+        </View>
+      ) : null}
+      {list?.length ? (
+        <View style={{ marginTop: 4 }}>
+          <T v="caption" c="label2" style={{ marginBottom: 4 }}>Signed-in browsers</T>
+          {list.map((b) => (
+            <View key={b.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 8, borderTopWidth: 0.5, borderColor: t.sep }}>
+              <View style={{ flex: 1 }}>
+                <T v="callout">{b.label}</T>
+                <T v="caption" c="label3">Last used {new Date(b.lastSeen).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</T>
+              </View>
+              <Button title="Remove" kind="secondary" small onPress={async () => {
+                try { await removeBrowser(b.id); toast("Browser signed out"); load(); } catch (e) { toast(friendlyError(e), { error: true }); }
+              }} />
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }
 

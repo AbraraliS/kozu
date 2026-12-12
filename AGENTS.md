@@ -10,8 +10,12 @@ tagging; CI publishes it (fallback: commits since the last tag). Versions: minor
 - `app/`: Expo SDK 58 / React Native 0.88 (New Architecture), expo-router (routes in `app/src/app`),
   swipeable home tabs (react-native-tab-view + pager-view, `src/app/index.tsx`, screens in
   `src/features/tabs`), Reanimated 4, Gesture Handler swipe rows, Inter fonts, Phosphor icons (MIT, `src/ui/Icon.tsx`). Floating chrome (header buttons, add button, tab bar, Ask) lives in `src/app/index.tsx` above the pages.
-- `worker/`: API-only sync server (Hono + D1), live at kosh.crizatech.workers.dev (first Cloudflare account).
-  Deploy: `npm run deploy` at the repo root.
+- `worker/`: Kozu server (Hono + D1): the sync API and the web app (`web/dist` as Worker assets) in one Worker,
+  live at https://k.kozuapp.workers.dev on the owner's personal Cloudflare account (moved 2026-12-12; the old
+  kosh.crizatech.workers.dev only forwards there). `WEB_UI=off` serves the API alone. Web login: QR from the phone
+  (Settings › Sync › Link a browser, claim secret + QR key, server never sees the key) or link code + password,
+  "stay signed in" = rotating HttpOnly cookie + server-sealed key in localStorage (`web_devices`).
+  Deploy: `npm run deploy` at the repo root (builds web with KOZU_BASE=/; in Git Bash set MSYS2_ENV_CONV_EXCL=KOZU_BASE).
 - The first PWA version was removed 2026-12-04 (git history has it); `app/tests/fixtures/web-k1.json` keeps
   its encryption format so the app proves it can still open that data.
 
@@ -58,7 +62,8 @@ tagging; CI publishes it (fallback: commits since the last tag). Versions: minor
 
 ## Plans
 - Feature plans not yet built live in `docs/plans/` (web sync next steps: `docs/plans/web.md`; payment-app
-  notifications: `docs/plans/notifications.md`; deals, IPOs and profit shares: `docs/plans/deals.md`). The Diary plan (`docs/plans/diary.md`) is built in 1.23.0.
+  notifications: `docs/plans/notifications.md`; deals, IPOs and profit shares: `docs/plans/deals.md`; E2EE chat,
+  plan only: `docs/plans/chat.md`; research for the 2026-12 upgrades: `docs/plans/research-2026-12.md`). The Diary plan (`docs/plans/diary.md`) is built in 1.23.0.
 
 ## Workspace
 - Rules (no AI attribution in commits, owner is the only author): `E:\CrizaLabs\CLAUDE.md`

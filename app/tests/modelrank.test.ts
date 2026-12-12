@@ -29,3 +29,17 @@ describe("live model ranking", () => {
     expect(modelGone(400, '{"error":{"code":"model_not_found"}}')).toBe(true);
   });
 });
+
+import { quickModels } from "../src/lib/aiproviders";
+describe("quick switch models", () => {
+  it("uses the live list when the key was checked, last pick first", () => {
+    const live = ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "whisper-large-v3"];
+    expect(quickModels("groq", "openai/gpt-oss-20b", live)).toEqual(["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
+  });
+  it("drops a last pick the live list says is gone", () => {
+    expect(quickModels("groq", "llama-3.1-8b-instant", ["openai/gpt-oss-120b"])).toEqual(["openai/gpt-oss-120b"]);
+  });
+  it("falls back to suggestions before any check", () => {
+    expect(quickModels("ollama", undefined, undefined)).toEqual(["gemma4:e2b", "gemma4:e4b", "qwen3.5:9b"]);
+  });
+});

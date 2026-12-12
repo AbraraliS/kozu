@@ -1,8 +1,10 @@
-// The open session: vault key, sync token and decrypted records, in this tab's memory only. Nothing secret is
-// written to localStorage, sessionStorage or IndexedDB; reloading or closing the tab locks. Auto-lock after
-// inactivity, and when the tab sits hidden for a while.
+// The open session: vault key, sync token and decrypted records, in this tab's memory. "Stay signed in" (on a
+// Kozu server that serves this web app) keeps a sealed copy in localStorage: it opens only with a secret the
+// server hands back to this browser's sign-in cookie, so the stored copy alone opens nothing, and removing the
+// browser on the phone (or Sign out) ends it. Auto-lock after inactivity, and when the tab sits hidden a while.
 import { useSyncExternalStore } from "react";
 import * as api from "./api";
+import * as C from "@app/crypto";
 import { makeShare } from "./share";
 import { applyRows, binRecord, emptyData, noteRecord, photoUrl, rowOf, tombstone, type Data, type NoteFields, type Rec, type Row } from "./records";
 import type { Linked } from "./unlock";
@@ -37,12 +39,13 @@ export function useSession() {
 }
 
 // ---------- Auto-lock ----------
-export const IDLE_OPTIONS = [5, 10, 30] as const;
+export const IDLE_OPTIONS = [5, 10, 30, 60, 0] as const; // 0 = never
 const IDLE_KEY = "kozu-web-idle"; // minutes; not a secret
 const HIDDEN_MS = 5 * 60_000;
 export const idleMinutes = () => {
   const n = Number(globalThis.localStorage?.getItem(IDLE_KEY));
-  return (IDLE_OPTIONS as readonly number[]).includes(n) ? n : 10;
+  const raw = globalThis.localStorage?.getItem(IDLE_KEY);
+  return raw !== null && raw !== undefined && (IDLE_OPTIONS as readonly number[]).includes(n) ? n : 30;
 };
 export const setIdleMinutes = (n: number) => globalThis.localStorage?.setItem(IDLE_KEY, String(n));
 
@@ -54,14 +57,65 @@ const active = () => (lastActive = Date.now());
 function onVisibility() {
   if (document.hidden) hiddenAt = Date.now();
   else {
-    if (hiddenAt && Date.now() - hiddenAt > HIDDEN_MS) return lock("Locked while away.");
+    if (hiddenAt && idleMinutes() && Date.now() - hiddenAt > Math.max(HIDDEN_MS, idleMinutes() * 60_000)) return lock("Locked while away.");
     hiddenAt = 0;
     syncNow();
   }
 }
 const ACTIVITY = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 
-export async function open(l: Linked) {
+// ---------- Stay signed in ----------
+const KEEP_KEY = "kozu-web-keep"; // { v, id, vaultId, blob }: sealed with the server-held secret
+type Kept = { v: 1; id: string; vaultId: string; blob: string };
+const kept = (): Kept | null => {
+  try { const k = JSON.parse(globalThis.localStorage?.getItem(KEEP_KEY) || "null"); return k?.v === 1 ? k : null; } catch { return null; }
+};
+export const isRemembered = () => !!kept();
+const browserLabel = () => {
+  const ua = navigator.userAgent;
+  const b = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
+  const os = /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone" : /Linux/.test(ua) ? "Linux" : "";
+  return os ? `${b} on ${os}` : b;
+};
+async function keep(l: Linked, days: number) {
+  const r = await api.remember(l.token, l.vaultId, days, browserLabel());
+  const secret = C.fromB64(r.secret.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (r.secret.length % 4)) % 4));
+  const blob = C.encryptJson(secret, `web-keep/${r.id}`, { key: C.toB64(l.key), token: l.token });
+  secret.fill(0);
+  localStorage.setItem(KEEP_KEY, JSON.stringify({ v: 1, id: r.id, vaultId: l.vaultId, blob } satisfies Kept));
+}
+/** Opens the remembered session, if this browser has one. False when there is none or it was signed out. */
+export async function resume(): Promise<boolean> {
+  // One tab at a time: the sign-in cookie changes on every use, and an old one used again signs the browser out.
+  const locks = (navigator as any).locks;
+  return locks?.request ? locks.request("kozu-web-resume", () => resumeNow()) : resumeNow();
+}
+async function resumeNow(): Promise<boolean> {
+  if (view.open) return true;
+  const k = kept();
+  if (!k || !api.HERE) return false;
+  try {
+    const r = await api.resume();
+    if (r.id !== k.id || r.vaultId !== k.vaultId) throw new Error("mismatch");
+    const secret = C.fromB64(r.secret.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (r.secret.length % 4)) % 4));
+    const b = C.decryptJson<{ key: string; token: string }>(secret, `web-keep/${k.id}`, k.blob);
+    secret.fill(0);
+    await open({ url: api.HERE, vaultId: k.vaultId, key: C.fromB64(b.key), token: b.token, info: undefined as any });
+    return true;
+  } catch (e: any) {
+    // Signed out (cookie gone, removed on the phone, expired): forget the sealed copy. A network error keeps it.
+    if (e?.status === 401 || e?.status === 403 || e?.message === "mismatch" || e?.name === "VaultError") localStorage.removeItem(KEEP_KEY);
+    return false;
+  }
+}
+/** Sign this browser out: the server forgets it and the sealed copy is removed. */
+export async function signOut() {
+  localStorage.removeItem(KEEP_KEY);
+  await api.forget().catch(() => {});
+  lock("Signed out on this browser.");
+}
+
+export async function open(l: Linked, opts: { keepDays?: number } = {}) {
   key = l.key;
   token = l.token;
   cursor = 0;
@@ -73,12 +127,15 @@ export async function open(l: Linked) {
   document.addEventListener("visibilitychange", onVisibility);
   timers = [
     setInterval(() => {
-      if (Date.now() - lastActive > idleMinutes() * 60_000) lock("Locked after a quiet while.");
+      const m = idleMinutes();
+      if (m && Date.now() - lastActive > m * 60_000) lock("Locked after a quiet while.");
     }, 10_000),
     // Pull often while the tab is in view, so changes from the phone show up within seconds.
     setInterval(() => !document.hidden && syncNow(), 12_000),
   ];
   await syncNow();
+  // Remember only after the first sync worked (the token is good), and only on a Kozu server's own web app.
+  if (opts.keepDays && api.HERE && key && !view.error) await keep(l, opts.keepDays).catch(() => {});
 }
 
 export function lock(reason?: string) {
@@ -121,7 +178,10 @@ async function doSync() {
     }
     emit({ syncing: false, lastSync: Date.now(), error: undefined });
   } catch (e: any) {
-    if (e?.status === 401) return lock("The phone turned sync off or changed the vault. Link again.");
+    if (e?.status === 401) {
+      localStorage.removeItem(KEEP_KEY);
+      return lock("The phone turned sync off or changed the vault. Link again.");
+    }
     emit({ syncing: false, error: String(e?.message || e) });
   }
 }

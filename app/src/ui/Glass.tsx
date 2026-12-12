@@ -46,20 +46,28 @@ export function Glass({ children, style, radius, strong, tint, live }: Props) {
   if (!g.on) {
     return <View style={[{ borderRadius: radius, backgroundColor: t.surface, borderWidth: 0.5, borderColor: t.sep, overflow: "hidden" }, style]}>{children}</View>;
   }
+  // Recipe from the liquid-glass reference (docs/plans/research-2026-12.md §2): a tight and a wide soft shadow on
+  // an unclipped wrapper, ~60% tint, a thin rim lit from above (not a bright ring), and a soft top sheen.
+  const shadow = t.dark ? "0 3px 10px rgba(0,0,0,0.30), 0 22px 55px rgba(0,0,0,0.34)" : "0 3px 10px rgba(20,20,40,0.045), 0 20px 48px rgba(20,20,40,0.105)";
   return (
-    <View style={[{ borderRadius: radius, overflow: "hidden", borderWidth: 0.5, borderColor: edge, boxShadow: t.dark ? "0 10px 30px rgba(0,0,0,0.55)" : "0 10px 30px rgba(20,20,40,0.14)" }, style]}>
-      {real ? (
-        // Keyed by the page: a new tab means a new blur view on that page (the target is read when it mounts).
-        <BlurView key={target?.id} pointerEvents="none" intensity={strong ? 60 : 40} tint={t.dark ? "dark" : "light"} blurMethod="dimezisBlurViewSdk31Plus" blurTarget={target?.ref as any}
-          style={{ position: "absolute", inset: 0 }} />
-      ) : null}
-      <View pointerEvents="none" style={{ position: "absolute", inset: 0, backgroundColor: body }} />
-      {/* Gloss: light falling on the top half of the glass */}
-      <LinearGradient pointerEvents="none" colors={t.dark ? ["rgba(255,255,255,0.10)", "rgba(255,255,255,0)"] : ["rgba(255,255,255,0.65)", "rgba(255,255,255,0)"]}
-        start={{ x: 0, y: 0 }} end={{ x: 0, y: 0.6 }} style={{ position: "absolute", left: 0, right: 0, top: 0, height: "60%" }} />
-      {/* Rim: a thin bright edge, brightest on top, like the lip of a glass */}
-      <View pointerEvents="none" style={{ position: "absolute", inset: 0, borderRadius: radius, borderWidth: 1, borderColor: rim, borderBottomColor: "transparent", opacity: t.dark ? 0.7 : 0.9 }} />
-      {children}
+    <View style={[{ borderRadius: radius, boxShadow: shadow }, style]}>
+      <View style={{ flex: 1, borderRadius: radius, overflow: "hidden", borderWidth: 0.5, borderColor: edge }}>
+        {real ? (
+          // Keyed by the page: a new tab means a new blur view on that page (the target is read when it mounts).
+          <BlurView key={target?.id} pointerEvents="none" intensity={strong ? 60 : 40} tint={t.dark ? "dark" : "light"} blurMethod="dimezisBlurViewSdk31Plus" blurTarget={target?.ref as any}
+            style={{ position: "absolute", inset: 0 }} />
+        ) : null}
+        <View pointerEvents="none" style={{ position: "absolute", inset: 0, backgroundColor: body }} />
+        {/* Sheen: light falling softly on the top of the glass */}
+        <LinearGradient pointerEvents="none" colors={t.dark ? ["rgba(255,255,255,0.07)", "rgba(255,255,255,0)"] : ["rgba(255,255,255,0.45)", "rgba(255,255,255,0)"]}
+          start={{ x: 0, y: 0 }} end={{ x: 0, y: 0.45 }} style={{ position: "absolute", left: 0, right: 0, top: 0, height: "50%" }} />
+        {/* Rim: a hairline, bright where the light hits the top edge, fading down the sides */}
+        <LinearGradient pointerEvents="none" colors={[rim, "rgba(255,255,255,0)"]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 0.5 }}
+          style={{ position: "absolute", inset: 0, borderRadius: radius, opacity: t.dark ? 0.5 : 0.8, padding: 1 }}>
+          <View style={{ flex: 1, borderRadius: Math.max(0, radius - 1), backgroundColor: "transparent" }} />
+        </LinearGradient>
+        {children}
+      </View>
     </View>
   );
 }

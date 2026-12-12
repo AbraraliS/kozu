@@ -32,3 +32,25 @@ CREATE TABLE IF NOT EXISTS shares (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS shares_vault ON shares (vault_id, expires_at);
+
+-- One-time slots for linking a browser from the phone's camera (QR). Ciphertext only, 3 minutes.
+CREATE TABLE IF NOT EXISTS pairs (
+  id TEXT PRIMARY KEY,
+  claim_hash TEXT NOT NULL, -- hash of the browser's claim secret (never in the QR)
+  blob TEXT,
+  expires_at INTEGER NOT NULL
+);
+
+-- Browsers that chose "Stay signed in". secret seals the browser's stored session; refresh_hash is the hash of the
+-- current sign-in cookie (it changes on every use).
+CREATE TABLE IF NOT EXISTS web_devices (
+  id TEXT PRIMARY KEY,
+  vault_id TEXT NOT NULL,
+  label TEXT NOT NULL,
+  secret TEXT NOT NULL,
+  refresh_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS web_devices_vault ON web_devices (vault_id, expires_at);

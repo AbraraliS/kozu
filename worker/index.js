@@ -85,7 +85,7 @@ app.use("/api/*", async (c, next) => {
     return c.body(null, 204, {
       "access-control-allow-origin": origin,
       "access-control-allow-methods": "GET, POST, DELETE",
-      "access-control-allow-headers": "content-type, authorization, x-join, x-otp",
+      "access-control-allow-headers": "content-type, authorization, x-join, x-otp, x-claim",
       "access-control-max-age": "600",
       vary: "Origin",
     });
@@ -270,7 +270,11 @@ app.post("/api/v1/delete", async (c) => {
   const vault = await auth(c, body.vaultId);
   if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
   await c.env.DB.batch([c.env.DB.prepare("DELETE FROM records WHERE vault_id = ?").bind(vault.id), c.env.DB.prepare("DELETE FROM vaults WHERE id = ?").bind(vault.id)]);
-  return json(c, 200, { ok: true });
+  // Shared notes and signed-in browsers go with the vault (older servers may not have these tables yet).
+  for (const t of ["shares", "web_devices"]) {
+    try { await c.env.DB.prepare(`DELETE FROM ${t} WHERE vault_id = ?`).bind(vault.id).run(); } catch (e) { if (!missingTable(e)) throw e; }
+  }
+  return json(c, 200, { ok: true, cleared: true });
 });
 
 // ---------- Shared notes (read-only links from the web app) ----------
@@ -351,10 +355,167 @@ app.delete("/api/v1/share/:id", async (c) => {
   return json(c, 200, { ok: true });
 });
 
+
+// ---------- Link a browser from the phone (QR) ----------
+// The browser makes a slot and shows a QR with the slot id and a fresh 32-byte key. The phone scans it, asks the
+// person, and puts the vault bundle in the slot, encrypted with that key (the key travels only through the camera,
+// never to this server). The browser takes the bundle once, and only with a claim secret it never shows (someone
+// who photographs the QR cannot collect it). Slots last 3 minutes.
+const PAIR_TTL = 3 * 60_000;
+const PAIR_MAX = 20_000;
+app.post("/api/v1/pair", async (c) => {
+  if (await limited(c, "REGISTER_LIMIT")) return json(c, 429, { error: "Too many requests. Try again in a minute." });
+  const { id, claimHash } = await readBody(c);
+  if (!SHARE_ID_RE.test(id || "") || typeof claimHash !== "string" || claimHash.length !== 44) return json(c, 400, { error: "Bad request" });
+  const now = Date.now();
+  await c.env.DB.prepare("DELETE FROM pairs WHERE expires_at < ?").bind(now).run();
+  const r = await c.env.DB.prepare("INSERT OR IGNORE INTO pairs (id, claim_hash, blob, expires_at) VALUES (?, ?, NULL, ?)").bind(id, claimHash, now + PAIR_TTL).run();
+  if (!r.meta?.changes) return json(c, 409, { error: "Try again." });
+  return json(c, 200, { ok: true, expiresAt: now + PAIR_TTL });
+});
+// The phone fills the slot: only a signed-in vault can, and only an empty, live slot.
+app.post("/api/v1/pair/:id", async (c) => {
+  const id = c.req.param("id");
+  const body = await readBody(c);
+  const vault = await auth(c, body.vaultId);
+  if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
+  if (!SHARE_ID_RE.test(id) || typeof body.blob !== "string" || !body.blob.startsWith("k1.") || body.blob.length > PAIR_MAX) return json(c, 400, { error: "Bad request" });
+  const r = await c.env.DB.prepare("UPDATE pairs SET blob = ? WHERE id = ? AND blob IS NULL AND expires_at >= ?").bind(body.blob, id, Date.now()).run();
+  if (!r.meta?.changes) return json(c, 410, { error: "That code has expired. Show a new one on the computer." });
+  return json(c, 200, { ok: true });
+});
+// The browser waits for the bundle; it is handed out once and the slot is gone.
+app.get("/api/v1/pair/:id", async (c) => {
+  const id = c.req.param("id");
+  const claim = c.req.header("x-claim") || "";
+  if (!SHARE_ID_RE.test(id) || !/^[A-Za-z0-9_-]{43}$/.test(claim)) return json(c, 404, { error: "Not found" });
+  const claimHash = await textHash(claim);
+  const row = await c.env.DB.prepare("DELETE FROM pairs WHERE id = ? AND claim_hash = ? AND blob IS NOT NULL AND expires_at >= ? RETURNING blob").bind(id, claimHash, Date.now()).first();
+  if (row) return json(c, 200, { blob: row.blob });
+  const waiting = await c.env.DB.prepare("SELECT expires_at AS e FROM pairs WHERE id = ? AND claim_hash = ? AND expires_at >= ?").bind(id, claimHash, Date.now()).first();
+  return waiting ? json(c, 202, { waiting: true }) : json(c, 410, { error: "This code has expired." });
+});
+
+// ---------- Stay signed in on this browser ----------
+// A browser that opened the vault may ask to be remembered. The server keeps a random secret for that browser and
+// gives it back only to a request carrying the browser's sign-in cookie (HttpOnly, Secure, SameSite=Strict, this
+// path only; scripts cannot read it). The browser keeps its session sealed with that secret, so the stored copy
+// alone opens nothing. The cookie changes on every use; an old one used again signs that browser out. The phone
+// can list and remove browsers.
+const COOKIE = "kz_web";
+const WEB_PATH = "/api/v1/web";
+const DEVICE_RE = /^[A-Za-z0-9_-]{22}$/;
+const rand = (n) => { const b = crypto.getRandomValues(new Uint8Array(n)); return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const sameOrigin = (c) => {
+  const origin = c.req.header("origin") || "";
+  return origin === new URL(c.req.url).origin;
+};
+const cookieOf = (c) => {
+  const m = (c.req.header("cookie") || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]{22})\\.([A-Za-z0-9_-]{43})`));
+  return m ? { id: m[1], refresh: m[2] } : null;
+};
+const setCookie = (c, value, maxAge) =>
+  c.header("set-cookie", `${COOKIE}=${value}; Path=${WEB_PATH}; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`);
+
+app.post("/api/v1/web/remember", async (c) => {
+  if (!sameOrigin(c)) return json(c, 403, { error: "Only the Kozu web app on this server can do this." });
+  const body = await readBody(c);
+  const vault = await auth(c, body.vaultId);
+  if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
+  const days = [1, 7, 30].includes(Number(body.days)) ? Number(body.days) : 30;
+  const id = rand(16), refresh = rand(32), secret = rand(32), now = Date.now();
+  const label = String(body.label || "Browser").slice(0, 60);
+  await c.env.DB.prepare("DELETE FROM web_devices WHERE expires_at < ?").bind(now).run();
+  const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM web_devices WHERE vault_id = ?").bind(vault.id).first();
+  if ((n?.n || 0) >= 20) return json(c, 429, { error: "Too many signed-in browsers. Remove some on the phone first." });
+  await c.env.DB.prepare("INSERT INTO web_devices (id, vault_id, label, secret, refresh_hash, created_at, last_seen, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, vault.id, label, secret, await textHash(refresh), now, now, now + days * 86400_000).run();
+  setCookie(c, `${id}.${refresh}`, days * 86400);
+  return json(c, 200, { id, secret, expiresAt: now + days * 86400_000 });
+});
+
+app.post("/api/v1/web/resume", async (c) => {
+  if (!sameOrigin(c)) return json(c, 403, { error: "Not allowed." });
+  const ck = cookieOf(c);
+  if (!ck) return json(c, 401, { error: "Not signed in on this browser." });
+  const row = await c.env.DB.prepare("SELECT * FROM web_devices WHERE id = ?").bind(ck.id).first();
+  if (!row || row.expires_at < Date.now()) { setCookie(c, "", 0); return json(c, 401, { error: "Signed out on this browser." }); }
+  const next = rand(32);
+  // Swap the cookie only if it is still the current one: an old cookie used again signs this browser out.
+  const swapped = await c.env.DB.prepare("UPDATE web_devices SET refresh_hash = ?, last_seen = ? WHERE id = ? AND refresh_hash = ? RETURNING secret, vault_id, expires_at")
+    .bind(await textHash(next), Date.now(), ck.id, await textHash(ck.refresh)).first();
+  if (!swapped) {
+    await c.env.DB.prepare("DELETE FROM web_devices WHERE id = ?").bind(ck.id).run();
+    setCookie(c, "", 0);
+    return json(c, 401, { error: "This browser was signed out for safety. Link it again." });
+  }
+  setCookie(c, `${ck.id}.${next}`, Math.max(1, Math.floor((swapped.expires_at - Date.now()) / 1000)));
+  return json(c, 200, { id: ck.id, secret: swapped.secret, vaultId: swapped.vault_id, expiresAt: swapped.expires_at });
+});
+
+app.post("/api/v1/web/forget", async (c) => {
+  if (!sameOrigin(c)) return json(c, 403, { error: "Not allowed." });
+  const ck = cookieOf(c);
+  if (ck) await c.env.DB.prepare("DELETE FROM web_devices WHERE id = ?").bind(ck.id).run();
+  setCookie(c, "", 0);
+  return json(c, 200, { ok: true });
+});
+
+// The phone (or the web app) sees the signed-in browsers and can remove any.
+app.post("/api/v1/web/devices", async (c) => {
+  const body = await readBody(c);
+  const vault = await auth(c, body.vaultId);
+  if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
+  try {
+    const { results } = await c.env.DB.prepare("SELECT id, label, created_at AS createdAt, last_seen AS lastSeen, expires_at AS expiresAt FROM web_devices WHERE vault_id = ? AND expires_at >= ? ORDER BY last_seen DESC")
+      .bind(vault.id, Date.now()).all();
+    return json(c, 200, { devices: results || [] });
+  } catch (e) {
+    if (missingTable(e)) return json(c, 200, { devices: [], off: true });
+    throw e;
+  }
+});
+app.delete("/api/v1/web/devices/:id", async (c) => {
+  const vault = await auth(c, c.req.query("vault") || "");
+  if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
+  const id = c.req.param("id");
+  if (id === "all") await c.env.DB.prepare("DELETE FROM web_devices WHERE vault_id = ?").bind(vault.id).run();
+  else if (DEVICE_RE.test(id)) await c.env.DB.prepare("DELETE FROM web_devices WHERE id = ? AND vault_id = ?").bind(id, vault.id).run();
+  return json(c, 200, { ok: true });
+});
+
 app.all("/api/*", (c) => json(c, 404, { error: "Not found" }));
 
-// AGPL-3.0 section 13: people using this server over the network can get its source.
-app.get("/", (c) => c.text("Kozu sync server. It stores only encrypted records; the Kozu app holds the keys.\nSource (AGPL-3.0): https://github.com/AbraraliS/kozu"));
+// The Kozu web app, served from this same Worker (wrangler.jsonc "assets"), so it never asks for a server address.
+// Set WEB_UI to "off" to run the sync server alone. AGPL-3.0 section 13: the source link is in the app and below.
+const webOn = (c) => c.env.ASSETS && String(c.env.WEB_UI || "on") !== "off";
+const SECURITY = {
+  "x-frame-options": "DENY",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "cross-origin-opener-policy": "same-origin",
+  "strict-transport-security": "max-age=31536000",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "x-robots-tag": "noindex, nofollow",
+  "content-security-policy": "frame-ancestors 'none'",
+};
+app.get("*", async (c) => {
+  if (!webOn(c)) {
+    if (new URL(c.req.url).pathname === "/") return c.text("Kozu sync server. It stores only encrypted records; the Kozu app holds the keys.\nSource (AGPL-3.0): https://github.com/AbraraliS/kozu");
+    return json(c, 404, { error: "Not found" });
+  }
+  const url = new URL(c.req.url);
+  // Known files as they are; the app's own page for "/" (its views live in the #fragment).
+  // Never follow the assets layer's own redirects (e.g. /index.html -> /): only real files are served.
+  const res = await c.env.ASSETS.fetch(new Request(new URL(url.pathname, url), { method: c.req.method, headers: c.req.raw.headers, redirect: "manual" }));
+  if (res.status >= 300 && res.status < 400) return json(c, 404, { error: "Not found" });
+  if (res.status === 404) return json(c, 404, { error: "Not found" });
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY)) out.headers.set(k, v);
+  if (url.pathname === "/" || url.pathname.endsWith(".html")) out.headers.set("cache-control", "no-cache");
+  else if (url.pathname.startsWith("/assets/")) out.headers.set("cache-control", "public, max-age=31536000, immutable");
+  return out;
+});
 app.all("*", (c) => json(c, 404, { error: "Not found" }));
 
 export default app;

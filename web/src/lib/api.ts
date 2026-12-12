@@ -9,17 +9,21 @@ export class ApiError extends Error {
   }
 }
 
-type Opts = { method?: string; body?: unknown; token?: string; headers?: Record<string, string> };
+type Opts = { method?: string; body?: unknown; token?: string; headers?: Record<string, string>; cookie?: boolean };
+
+/** This page's own server, when the web app is served by the Kozu Worker itself (no address to type). */
+export const HERE = typeof location !== "undefined" && /^https?:$/.test(location.protocol) ? location.origin : "";
 
 async function call<T = any>(url: string, path: string, o: Opts = {}): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url.replace(/\/$/, "") + path, {
+    res = await fetch((url || HERE).replace(/\/$/, "") + path, {
       method: o.method || (o.body ? "POST" : "GET"),
       headers: { ...(o.body ? { "content-type": "application/json" } : {}), ...(o.token ? { authorization: `Bearer ${o.token}` } : {}), ...(o.headers || {}) },
       body: o.body ? JSON.stringify(o.body) : undefined,
       cache: "no-store",
-      credentials: "omit",
+      // Only the sign-in routes on this same server use the browser's sign-in cookie.
+      credentials: o.cookie ? "same-origin" : "omit",
       referrerPolicy: "no-referrer",
     });
   } catch {
@@ -57,3 +61,16 @@ export const listShares = (url: string, token: string, vaultId: string) =>
 export const deleteShare = (url: string, token: string, vaultId: string, id: string) =>
   call(url, `/api/v1/share/${encodeURIComponent(id)}?vault=${encodeURIComponent(vaultId)}`, { method: "DELETE", token });
 export const getShare = (url: string, id: string) => call<{ blob: string; expiresAt: number }>(url, `/api/v1/share/${encodeURIComponent(id)}`);
+
+/** Is this page served by a Kozu server (same origin)? Then pairing and "stay signed in" work. */
+export const health = (url = HERE) => call<{ ok: boolean; app: string }>(url, "/api/v1/health");
+
+// Link from the phone: a one-time slot the phone fills after scanning the QR.
+export const pairSlot = (id: string, claimHash: string) => call<{ ok: boolean; expiresAt: number }>(HERE, "/api/v1/pair", { body: { id, claimHash } });
+export const pairTake = (id: string, claim: string) => call<{ blob?: string; waiting?: boolean }>(HERE, `/api/v1/pair/${encodeURIComponent(id)}`, { headers: { "x-claim": claim } });
+
+// Stay signed in on this browser.
+export const remember = (token: string, vaultId: string, days: number, label: string) =>
+  call<{ id: string; secret: string; expiresAt: number }>(HERE, "/api/v1/web/remember", { body: { vaultId, days, label }, token, cookie: true });
+export const resume = () => call<{ id: string; secret: string; vaultId: string; expiresAt: number }>(HERE, "/api/v1/web/resume", { body: {}, cookie: true });
+export const forget = () => call(HERE, "/api/v1/web/forget", { body: {}, cookie: true });

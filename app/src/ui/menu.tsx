@@ -69,7 +69,7 @@ export function MenuHost() {
           ) : null}
           <ScrollView style={{ maxHeight: height - head }} bounces={false} showsVerticalScrollIndicator={false}>
           {m.items.map((it, i) => (
-            <Pressable key={it.label} testID={it.testID} onPress={() => { closeMenu(); haptic.tap(); setTimeout(it.onPress, 60); }}
+            <Pressable key={`${i}:${it.label}`} testID={it.testID} onPress={() => { closeMenu(); haptic.tap(); setTimeout(it.onPress, 60); }}
               style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", height: 48, paddingHorizontal: 16, gap: 12, backgroundColor: pressed ? t.fill : "transparent", borderBottomWidth: i === m.items.length - 1 ? 0 : 0.5, borderColor: t.sep })}>
               <T v="callout" style={{ flex: 1, color: it.danger ? t.red : t.label }}>{it.label}</T>
               <Icon name={it.icon} size={20} color={it.danger ? t.red : t.label} />

@@ -35,22 +35,26 @@ jobs:
         env:
           KOZU_SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: npm run build
-      # The personal web app (web/) is published beside the site at /kozu/app/. It holds no data of its own: it
-      # talks to your sync server, and only ciphertext travels (see web/README.md).
-      - name: Install web app dependencies
-        working-directory: web
-        run: npm ci --no-audit --no-fund
-      - name: Test and build web app
+      # The web app moved into the Kozu server itself (https://k.kozuapp.workers.dev, see wrangler.jsonc), so it
+      # needs no server address. /kozu/app/ only sends visitors there, keeping any #fragment (share links).
+      - name: Test web app
         working-directory: web
         # The shared files in app/src/lib sit under app/tsconfig.json, which extends Expo's base config. The app's
         # packages are not installed here, so give Vite an empty stand-in for that one file.
         run: |
+          npm ci --no-audit --no-fund
           mkdir -p ../app/node_modules/expo
           [ -f ../app/node_modules/expo/tsconfig.base.json ] || echo '{"compilerOptions":{}}' > ../app/node_modules/expo/tsconfig.base.json
           npx vitest run
-          npm run build
-          mkdir -p ../site/dist/app
-          cp -r dist/. ../site/dist/app/
+      - name: Point /kozu/app/ at the web app's new home
+        run: |
+          mkdir -p site/dist/app
+          cat > site/dist/app/index.html <<'HTML'
+          <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+          <meta http-equiv="refresh" content="0; url=https://k.kozuapp.workers.dev/"><title>Kozu web moved</title>
+          <script>location.replace("https://k.kozuapp.workers.dev/" + location.hash)</script></head>
+          <body><p>Kozu on the web is now at <a href="https://k.kozuapp.workers.dev/">k.kozuapp.workers.dev</a>.</p></body></html>
+          HTML
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site/dist

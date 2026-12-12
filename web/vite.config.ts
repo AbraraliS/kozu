@@ -17,7 +17,8 @@ const CSP = [
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self' data: blob:",
-  "connect-src 'self' https:",
+  // Served by the Kozu Worker (KOZU_BASE=/): only its own server. GitHub Pages copy: any https sync server.
+  process.env.KOZU_BASE ? "connect-src 'self'" : "connect-src 'self' https:",
   "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -28,8 +29,9 @@ const csp = (): Plugin => ({
   transformIndexHtml: (html) => html.replace("<!--CSP-->", `<meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
 });
 
+// KOZU_BASE=/ when the Kozu Worker serves the app at its root (wrangler.jsonc "assets"); "./" for GitHub Pages.
 export default defineConfig({
-  base: "./",
+  base: process.env.KOZU_BASE || "./",
   plugins: [react(), csp()],
   resolve: {
     alias: [

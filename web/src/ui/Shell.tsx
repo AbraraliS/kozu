@@ -40,10 +40,11 @@ export function Shell() {
           </button>
           <select className="btn sm" style={{ appearance: "none" }} value={idle} aria-label="Lock after"
             onChange={(e) => { const n = Number(e.target.value); session.setIdleMinutes(n); setIdle(n); }}>
-            {session.IDLE_OPTIONS.map((n) => <option key={n} value={n}>Lock after {n} min</option>)}
+            {session.IDLE_OPTIONS.map((n) => <option key={n} value={n}>{n ? `Lock after ${n} min` : "Never lock"}</option>)}
           </select>
           <ThemeButton />
           <button className="btn ink sm" onClick={() => session.lock()}>Lock</button>
+          {session.isRemembered() ? <button className="btn sm" onClick={() => session.signOut()} title="Forget this browser">Sign out</button> : null}
         </div>
       </header>
       <main className="shell">
