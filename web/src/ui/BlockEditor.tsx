@@ -283,6 +283,8 @@ export default function BlockEditor({ blocks, onChange, onKind, photo, api }: { 
   useEffect(() => {
     const ed = new Editor({
       element: host.current!,
+      // No <style> tag at runtime: the CSP allows only our own stylesheet (base rules live in styles.css).
+      injectCSS: false,
       extensions: [Doc, Text, HardBreak, KBlock, makeAtom(photo), UndoRedo, Placeholder.configure({ placeholder: "Write…" })],
       content: blocksToDoc(blocks) as any,
       editorProps: { attributes: { class: "kz-doc", "aria-label": "Note", role: "textbox", "aria-multiline": "true" } },

@@ -111,6 +111,8 @@ run("web app in a real browser", () => {
     const page = await ctx.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e: any) => errors.push(String(e)));
+    // Anything the CSP blocks (e.g. an editor injecting a <style> tag) shows as a console error: fail on it.
+    page.on("console", (m: any) => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
     await page.goto(BASE + "/");
     await page.getByRole("tab", { name: "Link code" }).click();
     await page.getByLabel("Link code").fill(code);

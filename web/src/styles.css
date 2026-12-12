@@ -778,3 +778,13 @@ details > summary { min-block-size: 44px; cursor: pointer; align-content: center
   .calendar { gap: 2px; padding-inline: 5px; }
   .calendar-day { border-color: transparent; background: transparent; box-shadow: none; }
 }
+
+/* Tiptap/ProseMirror base rules (its injectCSS is off for the CSP). */
+.ProseMirror { position: relative; white-space: pre-wrap; word-wrap: break-word; font-variant-ligatures: none; font-feature-settings: "liga" 0; }
+.ProseMirror [contenteditable="false"] { white-space: normal; }
+.ProseMirror pre { white-space: pre-wrap; }
+.ProseMirror-hideselection *::selection { background: transparent; }
+.ProseMirror-hideselection { caret-color: transparent; }
+.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; }
+.ProseMirror-gapcursor { display: none; pointer-events: none; position: absolute; }
+img.ProseMirror-separator { display: inline !important; }
