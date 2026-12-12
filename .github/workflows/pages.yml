@@ -21,11 +21,11 @@ jobs:
       contents: read
       pages: read
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
         id: pages
       - name: Install website dependencies
         working-directory: site
@@ -55,7 +55,7 @@ jobs:
           <script>location.replace("https://k.kozuapp.workers.dev/" + location.hash)</script></head>
           <body><p>Kozu on the web is now at <a href="https://k.kozuapp.workers.dev/">k.kozuapp.workers.dev</a>.</p></body></html>
           HTML
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist
 
@@ -69,5 +69,5 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deployment
