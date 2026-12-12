@@ -55,6 +55,8 @@ export type Settings = {
   smsAlerts?: boolean;
   smsSince?: number;
   autoLockMin?: number;
+  /** Minutes one fingerprint/PIN check covers secrets (0 = 30 seconds). */
+  verifyGraceMin?: number;
   blockScreenshots?: boolean;
   name?: string;
   /** Nightly "close the book" reminder; on unless turned off. */

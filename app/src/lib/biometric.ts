@@ -4,7 +4,7 @@
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 import { fromB64, toB64 } from "./crypto";
-import { away, getVaultKey, useVault } from "./vault";
+import { SETTINGS_ID, away, getVaultKey, useVault } from "./vault";
 import { toast } from "../ui/toast";
 
 const KEY = "kosh.vaultkey.v1";
@@ -45,7 +45,9 @@ export const markVerified = () => { verifiedAt = Date.now(); };
 
 export async function verifyUser(reason = "Confirm it's you"): Promise<boolean> {
   if (__DEV__ && process.env.EXPO_PUBLIC_DEV_PASSWORD) return true; // emulator tests have no screen lock
-  if (Date.now() - verifiedAt < GRACE_MS) return true;
+  const mins = Number((useVault.getState().data.settings as any)?.[SETTINGS_ID]?.verifyGraceMin) || 0;
+  const grace = mins > 0 ? Math.min(60, mins) * 60_000 : GRACE_MS;
+  if (Date.now() - verifiedAt < grace) return true;
   const level = await LocalAuthentication.getEnrolledLevelAsync().catch(() => LocalAuthentication.SecurityLevel.NONE);
   if (level === LocalAuthentication.SecurityLevel.NONE) {
     toast("Set a screen lock on this phone first. Kozu asks for it before showing passwords.", { error: true });

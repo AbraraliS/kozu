@@ -191,7 +191,9 @@ function Security() {
   const [bio, setBio] = useState<{ can: boolean; on: boolean }>({ can: false, on: false });
   const refreshBio = async () => setBio({ can: await biometricAvailable(), on: await biometricEnabled() });
   useEffect(() => { refreshBio(); }, []);
-  const lockMins: [number, string][] = [[0, "At once"], [1, "1 min"], [5, "5 min"], [15, "15 min"]];
+  const lockMins: [number, string][] = [[0, "At once"], [1, "1 min"], [5, "5 min"], [10, "10 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"]];
+  // How long one fingerprint / PIN check covers opening passwords and cards (0 = 30 seconds, the old default).
+  const askMins: [number, string][] = [[0, "Every time"], [5, "5 min"], [10, "10 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"]];
   return (
     <>
       {bio.can ? (
@@ -209,6 +211,12 @@ function Security() {
         <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
           {lockMins.map(([m, l]) => <Chip key={m} label={l} active={(s.autoLockMin ?? DEFAULT_LOCK_MIN) === m} onPress={() => { haptic.tap(); saveSettings({ autoLockMin: m }); }} />)}
         </View>
+      </Section>
+      <Section title="Ask again for passwords after">
+        <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+          {askMins.map(([m, l]) => <Chip key={m} testID={`ask-${m}`} label={l} active={(s.verifyGraceMin ?? 0) === m} onPress={() => { haptic.tap(); saveSettings({ verifyGraceMin: m }); }} />)}
+        </View>
+        <T v="footnote" c="label3" style={{ marginTop: 6, marginHorizontal: 4 }}>Locking Kozu always asks again.</T>
       </Section>
       <Section title="Password">
         <Card pad={false}>
