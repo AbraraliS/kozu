@@ -7,55 +7,63 @@ const BlockEditor = lazy(() => import("./BlockEditor"));
 import { ofType, type Data, type Rec } from "../lib/records";
 import * as session from "../lib/session";
 import { when } from "./format";
+import { GlassChoices, GlassDialog, Loading } from "./GlassControls";
 
 type Note = Rec & { title: string; blocks: Block[]; labels?: string[]; color?: string; pinned?: boolean; archived?: boolean };
 
-export function Notes({ data, version }: { data: Data; version: number }) {
+export function Notes({ data, version, selected }: { data: Data; version: number; selected?: string }) {
   const notes = useMemo(() => ofType<Note>(data, "note").map((n) => ({ ...n, blocks: Array.isArray(n.blocks) ? n.blocks : [] })), [data, version]);
   const [q, setQ] = useState("");
   const [label, setLabel] = useState<string | null>(null);
   const [archived, setArchived] = useState(false);
-  const [editing, setEditing] = useState<string | "new" | null>(null);
+  const [editing, setEditing] = useState<string | "new" | null>(selected ?? null);
   const [showShares, setShowShares] = useState(false);
+  const editorTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!editing) editorTrigger.current?.focus();
+  }, [editing]);
   const labels = useMemo(() => allLabels(notes), [notes]);
   const list = useMemo(() => sortNotes(notes.filter((n) => matches(n, q) && (!label || n.labels?.includes(label))), archived), [notes, q, label, archived]);
 
-  if (editing) return <Editor key={editing} note={editing === "new" ? undefined : notes.find((n) => n.id === editing)} onClose={() => setEditing(null)} />;
   return (
-    <div>
-      <div className="toolbar">
-        <input className="field" type="search" placeholder="Search notes" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search notes" />
-        <button className="btn primary" onClick={() => setEditing("new")}>New note</button>
-      </div>
-      <div className="row" style={{ flexWrap: "wrap", marginBottom: 16, gap: 6 }}>
-        <button className={`chip ${!label && !archived ? "gold" : ""}`} style={{ border: 0 }} onClick={() => { setLabel(null); setArchived(false); }}>All</button>
-        {labels.map((l) => <button key={l} className={`chip ${label === l ? "gold" : ""}`} style={{ border: 0 }} onClick={() => setLabel(label === l ? null : l)}>{l}</button>)}
-        <button className={`chip ${archived ? "gold" : ""}`} style={{ border: 0 }} onClick={() => setArchived(!archived)}>Archived</button>
-        <span className="grow" />
-        <button className="btn ghost sm" onClick={() => setShowShares(true)}>Shared links</button>
-      </div>
-      {list.length ? (
-        <div className="notes-grid">
-          {list.map((n) => {
-            const body = n.blocks.filter((b) => b.k !== "p" && b.k !== "tb").map((b) => (b.k === "c" ? `${b.done ? "☑" : "☐"} ${b.text}` : b.k === "b" ? `• ${b.text}` : b.text)).join("\n");
-            const photos = n.blocks.filter((b) => b.k === "p").length;
-            return (
-              <button key={n.id} className="note-card" style={n.color ? { borderLeftColor: n.color } : undefined} onClick={() => setEditing(n.id)}>
-                {n.title ? <div className="t">{n.pinned ? "📌 " : ""}{n.title}</div> : null}
-                {body ? <div className="b">{body}</div> : null}
-                <div className="row small faint" style={{ marginTop: 10, gap: 6, flexWrap: "wrap" }}>
-                  {(n.labels || []).slice(0, 3).map((l) => <span key={l} className="chip">{l}</span>)}
-                  {photos ? <span className="chip">{photos} photo{photos > 1 ? "s" : ""}</span> : null}
-                  <span className="grow" />
-                  <span>{when(n.updatedAt)}</span>
-                </div>
-              </button>
-            );
-          })}
+    <div className={`notes-layout ${editing ? "has-editor" : ""}`}>
+      <section className="notes-browser" aria-label="Notes list">
+        <div className="toolbar">
+          <input className="field" type="search" placeholder="Search notes" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search notes" />
+          <button className="btn primary" onClick={(e) => { editorTrigger.current = e.currentTarget; setEditing("new"); }}>New note</button>
         </div>
-      ) : (
-        <div className="empty">{q || label ? "No notes match." : archived ? "Nothing archived." : "No notes yet."}</div>
-      )}
+        <div className="note-filters">
+          <button className="chip" aria-pressed={!label && !archived} onClick={() => { setLabel(null); setArchived(false); }}>All</button>
+          {labels.map((l) => <button key={l} className="chip" aria-pressed={label === l} onClick={() => setLabel(label === l ? null : l)}>{l}</button>)}
+          <button className="chip" aria-pressed={archived} onClick={() => setArchived(!archived)}>Archived</button>
+          <button className="btn ghost sm" onClick={(e) => { e.currentTarget.focus({ preventScroll: true }); setShowShares(true); }}>Shared links</button>
+        </div>
+        {list.length ? (
+          <div className="notes-grid">
+            {list.map((n) => {
+              const body = n.blocks.filter((b) => b.k !== "p" && b.k !== "tb").map((b) => (b.k === "c" ? `${b.done ? "☑" : "☐"} ${b.text}` : b.k === "b" ? `• ${b.text}` : b.text)).join("\n");
+              const photos = n.blocks.filter((b) => b.k === "p").length;
+              return (
+                <button key={n.id} className="note-card" aria-current={editing === n.id}
+                  style={n.color ? { borderLeftColor: n.color } : undefined}
+                  onClick={(e) => { editorTrigger.current = e.currentTarget; setEditing(n.id); }}>
+                  {n.title ? <div className="t">{n.pinned ? <span aria-hidden="true">📌 </span> : null}<span>{n.title}</span></div> : null}
+                  {body ? <div className="b">{body}</div> : null}
+                  <div className="row small faint" style={{ marginTop: 10, gap: 6, flexWrap: "wrap" }}>
+                    {(n.labels || []).slice(0, 3).map((l) => <span key={l} className="chip">{l}</span>)}
+                    {photos ? <span className="chip">{photos} photo{photos > 1 ? "s" : ""}</span> : null}
+                    <span className="grow" />
+                    <span>{when(n.updatedAt)}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="empty">{q || label ? "No notes match." : archived ? "Nothing archived." : "No notes yet."}</div>
+        )}
+      </section>
+      {editing ? <Editor key={editing} note={editing === "new" ? undefined : notes.find((n) => n.id === editing)} onClose={() => setEditing(null)} /> : null}
       {showShares ? <SharesDialog onClose={() => setShowShares(false)} /> : null}
     </div>
   );
@@ -75,6 +83,8 @@ const COLORS = ["", "#F4C95D", "#F28B82", "#A7D8A0", "#9EC9F5", "#C7B5F0", "#F6A
 
 function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
   const [id, setId] = useState(note?.id);
+  const stamp = useRef(note?.updatedAt);
+  const [saveError, setSaveError] = useState("");
   const [title, setTitle] = useState(note?.title || "");
   const [blocks, setBlocks] = useState<Block[]>(note?.blocks?.length ? note.blocks : [{ k: "t", text: "" }]);
   const [labels, setLabels] = useState((note?.labels || []).join(", "));
@@ -84,7 +94,9 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
   const [kind, setKind] = useState<BlockKind | null>(null);
   const [sharing, setSharing] = useState(false);
   const api = useRef<EditorApi | null>(null);
+  const editor = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
+  useEffect(() => { editor.current?.focus(); }, []);
 
   const fields = () => {
     const clean = blocks.filter((b, i) => b.k === "p" || b.k === "tb" || b.k === "hr" || b.text.trim() || i < blocks.length - 1);
@@ -100,10 +112,18 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
   const empty = () => !title.trim() && !blocks.some((b) => b.k === "p" || b.k === "tb" || b.text.trim());
 
   const save = () => {
-    if (!dirty.current || (empty() && !id)) return;
-    dirty.current = false;
-    const rec = session.saveNote(id, { ...fields(), ...(note && !id ? {} : {}) });
-    setId(rec.id);
+    if (!dirty.current || (empty() && !id) || !session.getView().open) return true;
+    try {
+      const rec = session.saveNote(id, fields(), stamp.current);
+      stamp.current = rec.updatedAt;
+      dirty.current = false;
+      setId(rec.id);
+      setSaveError("");
+      return true;
+    } catch (e) {
+      setSaveError((e as Error).message);
+      return false;
+    }
   };
   // Save shortly after typing stops, and when the editor closes.
   useEffect(() => {
@@ -112,51 +132,61 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
   });
   const latest = useRef(save);
   latest.current = save;
-  useEffect(() => () => latest.current(), []);
+  useEffect(() => () => { latest.current(); }, []);
   const touch = () => (dirty.current = true);
+  const close = () => { if (save() || saveError) onClose(); };
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) close();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  });
 
   const remove = () => {
     if (id && confirm("Delete this note? It goes to the recycle bin on your phone.")) {
-      dirty.current = false;
-      session.deleteNote(id);
-      onClose();
+      try {
+        session.deleteNote(id, stamp.current);
+        dirty.current = false;
+        onClose();
+      } catch (e) { setSaveError((e as Error).message); }
     }
   };
 
   return (
-    <div className="editor">
-      <div className="spread" style={{ marginBottom: 8 }}>
-        <button className="btn ghost sm" onClick={() => { save(); onClose(); }}>‹ Notes</button>
-        <div className="row" style={{ gap: 4 }}>
+    <div ref={editor} className="editor view-enter" tabIndex={-1}>
+      <div className="editor-actions">
+        <button className="btn ghost sm" onClick={close}>‹ Notes</button>
+        <div className="editor-tools">
           <button className="btn ghost sm" aria-pressed={pinned} onClick={() => { touch(); setPinned(!pinned); }}>{pinned ? "Unpin" : "Pin"}</button>
           <button className="btn ghost sm" onClick={() => { touch(); setArchived(!archived); }}>{archived ? "Unarchive" : "Archive"}</button>
-          <button className="btn ghost sm" disabled={empty()} onClick={() => { save(); setSharing(true); }}>Share</button>
+          <button className="btn ghost sm" disabled={empty()} onClick={(e) => { e.currentTarget.focus({ preventScroll: true }); if (save()) setSharing(true); }}>Share</button>
           {id ? <button className="btn ghost sm danger" onClick={remove}>Delete</button> : null}
         </div>
       </div>
-      <div className="card" style={color ? { borderTop: `4px solid ${color}` } : undefined}>
+      {saveError && <div className="error" role="alert">{saveError}</div>}
+      <div className="card editor-paper" style={color ? { borderTopColor: color } : undefined}>
         <input className="title" placeholder="Title" value={title} onChange={(e) => { touch(); setTitle(e.target.value); }} aria-label="Title" />
         <div className="kinds" style={{ margin: "4px 0 10px" }}>
           {KINDS.map((k) => (
-            <button key={k.k} className={`chip ${kind === k.k ? "gold" : ""}`} style={{ border: 0 }} aria-pressed={kind === k.k}
+            <button key={k.k} className="chip" aria-pressed={kind === k.k}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => api.current?.setKind(k.k)}>
               {k.label}
             </button>
           ))}
         </div>
-        <Suspense fallback={<div className="kz-editor faint">{blocks.map((b) => b.text).join("\n") || "Write…"}</div>}>
+        <Suspense fallback={<div className="kz-editor skeleton"><Loading>Loading…</Loading><i /><i /></div>}>
           <BlockEditor blocks={blocks} api={api} photo={(pid) => session.photo(pid) || undefined} onKind={setKind} onChange={(bs) => { touch(); setBlocks(bs); }} />
         </Suspense>
       </div>
       <div className="card" style={{ marginTop: 14 }}>
         <label className="lbl" htmlFor="labels" style={{ marginTop: 0 }}>Labels</label>
         <input id="labels" className="field" placeholder="work, home" value={labels} onChange={(e) => { touch(); setLabels(e.target.value); }} />
-        <div className="row" style={{ marginTop: 12, gap: 8 }}>
+        <div className="color-options">
           {COLORS.map((c) => (
             <button key={c || "none"} aria-label={c ? `Colour ${c}` : "No colour"} aria-pressed={color === c}
-              onClick={() => { touch(); setColor(c); }}
-              style={{ width: 30, height: 30, borderRadius: 15, background: c || "var(--surface2)", border: color === c ? "2.5px solid var(--accent)" : "1px solid var(--sep)" }} />
+              onClick={() => { touch(); setColor(c); }}><span style={{ background: c || "var(--surface2)" }} /></button>
           ))}
         </div>
         {note?.updatedAt ? <div className="faint small" style={{ marginTop: 12 }}>Edited {when(note.updatedAt)}</div> : null}
@@ -196,34 +226,29 @@ function ShareDialog({ note, onClose }: { note: Note; onClose: () => void }) {
     setCopied(what);
   };
   return (
-    <div className="scrim" onClick={onClose}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="Share note" onClick={(e) => e.stopPropagation()}>
+    <GlassDialog label="Share note" onClose={onClose}>
         <h2>Share a note</h2>
         {!made ? (
           <>
-            <div className="seg" role="radiogroup" aria-label="Who can open it" style={{ marginTop: 10 }}>
-              <button aria-pressed={mode === "public"} onClick={() => setMode("public")}>Link</button>
-              <button aria-pressed={mode === "private"} onClick={() => setMode("private")}>Password</button>
-            </div>
+            <GlassChoices<"public" | "private"> value={mode} onChange={setMode} label="Who can open it"
+              options={[{ value: "public", label: "Link" }, { value: "private", label: "Password" }]} />
             <p className="muted small" style={{ marginTop: 8 }}>
               {mode === "public"
                 ? "The key is inside the link. Send the link only to the person it is for."
                 : "The link alone does not open it. Send the password another way (say it, or a different app). Good for keys and .env files."}
             </p>
             {mode === "private" ? (
-              <label className="small" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+              <label className="check-row small">
                 <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} /> Use my own password
               </label>
             ) : null}
-            {mode === "private" && own ? <input className="field" type="password" autoComplete="new-password" placeholder="12+ characters" value={pw} onChange={(e) => setPw(e.target.value)} style={{ marginTop: 8 }} /> : null}
-            <label className="small" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+            {mode === "private" && own ? <input className="field" type="password" aria-label="Password" autoComplete="new-password" placeholder="12+ characters" value={pw} onChange={(e) => setPw(e.target.value)} /> : null}
+            <label className="check-row small">
               <input type="checkbox" checked={burn} onChange={(e) => setBurn(e.target.checked)} /> Open once, then delete
             </label>
-            <div className="seg" style={{ marginTop: 12 }}>
-              {session.SHARE_TTLS.map((t) => <button key={t.ms} aria-pressed={ttl === t.ms} onClick={() => setTtl(t.ms)}>{t.label}</button>)}
-            </div>
+            <GlassChoices value={ttl} onChange={setTtl} label="Link expiry" options={session.SHARE_TTLS.map((t) => ({ value: t.ms, label: t.label }))} />
             <p className="faint small" style={{ marginTop: 8 }}>Encrypted in this browser. Photos are left out.</p>
-            {error ? <div className="error">{error}</div> : null}
+            {error ? <div className="error" role="alert">{error}</div> : null}
             <div className="row" style={{ marginTop: 18, justifyContent: "flex-end" }}>
               <button className="btn ghost" onClick={onClose}>Cancel</button>
               <button className="btn primary" disabled={busy} onClick={make}>{busy ? "Encrypting…" : "Make link"}</button>
@@ -242,11 +267,10 @@ function ShareDialog({ note, onClose }: { note: Note; onClose: () => void }) {
               </div>
             ) : null}
             <p className="faint small">Kozu does not keep {made.password ? "this link or password" : "this link"}. Copy {made.password ? "them" : "it"} now.{burn ? " It opens once." : ""} Stop it any time in Shared links.</p>
-            <div className="row" style={{ marginTop: 10, justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Done</button></div>
+            <div className="row dialog-actions"><button className="btn" autoFocus onClick={onClose}>Done</button></div>
           </>
         )}
-      </div>
-    </div>
+    </GlassDialog>
   );
 }
 
@@ -264,12 +288,11 @@ function SharesDialog({ onClose }: { onClose: () => void }) {
     }
   };
   return (
-    <div className="scrim" onClick={onClose}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="Shared links" onClick={(e) => e.stopPropagation()}>
+    <GlassDialog label="Shared links" onClose={onClose}>
         <h2>Shared links</h2>
-        {error ? <div className="error">{error}</div> : null}
-        {list === null && !error ? <p className="muted">Loading…</p> : null}
-        {list && !list.length && !error ? <p className="muted">No links are open.</p> : null}
+        {error ? <div className="error" role="alert">{error}</div> : null}
+        {list === null && !error ? <Loading>Loading…</Loading> : null}
+        {list && !list.length && !error ? <p className="empty">No links are open.</p> : null}
         {list?.length ? (
           <div className="list" style={{ marginTop: 12, boxShadow: "none", border: "1px solid var(--sep)" }}>
             {list.map((s) => (
@@ -281,7 +304,6 @@ function SharesDialog({ onClose }: { onClose: () => void }) {
           </div>
         ) : null}
         <div className="row" style={{ marginTop: 16, justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Done</button></div>
-      </div>
-    </div>
+    </GlassDialog>
   );
 }

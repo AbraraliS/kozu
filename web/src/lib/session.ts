@@ -8,8 +8,11 @@ import { HERE } from "./api";
 import * as C from "@app/crypto";
 import { makeShare2, shareLink, shareLink2, type ShareMode } from "./share";
 import { kekInWorker } from "./unlock";
-import { applyRows, binRecord, emptyData, noteRecord, photoUrl, rowOf, tombstone, type Data, type NoteFields, type Rec, type Row } from "./records";
+import { applyRows, binRecord, emptyData, forgetKept, hiddenOnWeb, isWebBin, ofType, photoUrl, recordOf, rowOf, SETTINGS_ID, shareContent, tombstone, type Data, type NoteFields, type Rec, type Row } from "./records";
 import type { Linked } from "./unlock";
+import type { Account } from "@app/money";
+import type { DiaryRec } from "@app/diary";
+import { diaryFields, entryFields, newEntries, pageFields, settingsOf, type EntryFields, type PageFields, type SettingsFields } from "./workspace";
 
 export type View = {
   open: boolean;
@@ -26,7 +29,8 @@ export type View = {
 let key: Uint8Array | null = null;
 let token = "";
 let cursor = 0;
-let queue = new Map<string, Row>();
+type Pending = { row: Row; base?: number; guard?: string; previous?: Rec };
+let queue = new Map<string, Pending>();
 let photoCache = new Map<string, string | null>();
 let view: View = { open: false, url: "", vaultId: "", data: emptyData(), version: 0, syncing: false, lastSync: 0 };
 const subs = new Set<() => void>();
@@ -118,12 +122,14 @@ export async function signOut() {
 }
 
 export async function open(l: Linked, opts: { keepDays?: number } = {}) {
+  running = null;
   key = l.key;
   token = l.token;
   cursor = 0;
   queue = new Map();
   photoCache = new Map();
-  emit({ open: true, url: l.url, vaultId: l.vaultId, data: emptyData(), version: 0, error: undefined, lockedReason: undefined, lastSync: 0 });
+  forgetKept();
+  emit({ open: true, url: l.url, vaultId: l.vaultId, data: emptyData(), version: 0, error: undefined, lockedReason: undefined, lastSync: 0, syncing: false });
   lastActive = Date.now();
   ACTIVITY.forEach((e) => window.addEventListener(e, active, { passive: true }));
   document.addEventListener("visibilitychange", onVisibility);
@@ -137,7 +143,7 @@ export async function open(l: Linked, opts: { keepDays?: number } = {}) {
   ];
   await syncNow();
   // Remember only after the first sync worked (the token is good), and only on a Kozu server's own web app.
-  if (opts.keepDays && api.HERE && key && !view.error) await keep(l, opts.keepDays).catch(() => {});
+  if (opts.keepDays && api.HERE && key === l.key && !view.error) await keep(l, opts.keepDays).catch(() => {});
 }
 
 export function lock(reason?: string) {
@@ -151,35 +157,84 @@ export function lock(reason?: string) {
   token = "";
   queue = new Map();
   photoCache = new Map();
+  forgetKept();
   emit({ open: false, data: emptyData(), version: view.version + 1, syncing: false, lockedReason: reason, error: undefined });
+}
+
+export async function lockAfterSync() {
+  const activeKey = key;
+  if (queue.size) await syncNow();
+  if (key === activeKey && key) lock();
 }
 
 // ---------- Sync ----------
 let running: Promise<void> | null = null;
+const WRITE_CONFLICT = "This changed on another device. Reopen it and try again.";
+
 export function syncNow() {
   if (!key) return Promise.resolve();
-  running ||= doSync().finally(() => (running = null));
-  return running;
+  if (running) return running;
+  const activeKey = key;
+  const task = doSync(activeKey).finally(() => { if (running === task) running = null; });
+  return running = task;
 }
 
-async function doSync() {
+async function doSync(activeKey: Uint8Array) {
   emit({ syncing: true });
+  let conflict = false;
   try {
-    for (let guard = 0; guard < 500 && key; guard++) {
-      const push = [...queue.values()];
-      const res = await api.sync(view.url, token, { vaultId: view.vaultId, since: cursor, push });
-      if (!key) return;
-      for (const p of push) if (queue.get(p.id) === p) queue.delete(p.id);
-      const changed = applyRows(view.data, key, res.records || []);
+    let more = true;
+    for (let guard = 0; guard < 500 && key === activeKey; guard++) {
+      // Catch up before pushing, so a form saved offline cannot replace a change already on the server.
+      const push = more ? [] : [...queue.values()].filter((p) => !p.guard || !queue.has(p.guard)).slice(0, 100);
+      const res = await api.sync(view.url, token, { vaultId: view.vaultId, since: cursor, push: push.map((p) => p.row) });
+      if (key !== activeKey) return;
+      let changed = 0;
+      for (const row of res.records || []) {
+        const local = queue.get(row.id);
+        if (!local || row.updatedAt <= (local.base ?? -1)) {
+          if (!local) changed += applyRows(view.data, activeKey, [row]);
+          continue;
+        }
+        const sent = push.find((p) => p.row.id === row.id);
+        const matches = (pending?: Pending) => pending && pending.row.updatedAt === row.updatedAt
+          && (!!pending.row.deleted === !!row.deleted) && (row.deleted || pending.row.blob === row.blob);
+        if (matches(local)) {
+          queue.delete(row.id);
+          view.data.stamps.set(row.id, row.updatedAt);
+        } else if (matches(sent)) {
+          local.base = row.updatedAt;
+          view.data.stamps.set(row.id, row.updatedAt);
+        } else {
+          const remote = emptyData();
+          applyRows(remote, activeKey, [row]);
+          if (!remote.stamps.has(row.id)) continue;
+          conflict = true;
+          queue.delete(row.id);
+          for (const [id, p] of queue) {
+            if (p.guard !== row.id) continue;
+            queue.delete(id);
+            if (p.previous && p.previous.updatedAt === view.data.stamps.get(id)) view.data.recs.set(id, p.previous);
+            else view.data.recs.delete(id);
+            changed++;
+          }
+          changed += applyRows(view.data, activeKey, [row]);
+          changed++;
+        }
+      }
       cursor = res.cursor ?? cursor;
+      more = res.more;
       if (changed) {
         photoCache.clear();
         emit({ version: view.version + 1 });
       }
-      if (!res.more && !queue.size) break;
+      if (!more && !queue.size) break;
+      // A successful write may have been replaced in the server response by a concurrent edit.
+      if (!more && push.length && push.every((p) => queue.get(p.row.id) === p)) throw new Error("Could not confirm sync. Try again.");
     }
-    emit({ syncing: false, lastSync: Date.now(), error: undefined });
+    emit({ syncing: false, lastSync: Date.now(), error: conflict ? WRITE_CONFLICT : undefined });
   } catch (e: any) {
+    if (key !== activeKey) return;
     if (e?.status === 401) {
       localStorage.removeItem(KEEP_KEY);
       return lock("The phone turned sync off or changed the vault. Link again.");
@@ -188,37 +243,94 @@ async function doSync() {
   }
 }
 
-function queueRows(rows: Row[]) {
-  for (const r of rows) {
-    queue.set(r.id, r);
-    view.data.stamps.set(r.id, r.updatedAt);
+function write(recs: Rec[], deletes: Row[] = [], guard?: string) {
+  if (!key) throw new Error("Locked");
+  const rows = [...recs.map((rec) => rowOf(key!, rec)), ...deletes];
+  for (const row of rows) {
+    const previous = queue.get(row.id)?.previous ?? view.data.recs.get(row.id);
+    queue.set(row.id, { row, base: view.data.stamps.get(row.id), previous, guard: row.id === guard ? undefined : guard });
   }
+  for (const r of recs) view.data.recs.set(r.id, r);
+  for (const row of deletes) view.data.recs.delete(row.id);
+  photoCache.clear();
   clearTimeout(soon);
   soon = setTimeout(() => syncNow(), 600);
+  emit({ version: view.version + 1 });
 }
 
-// ---------- Notes ----------
-export function saveNote(id: string | undefined, fields: NoteFields) {
-  if (!key) throw new Error("Locked");
-  const prev = id ? view.data.recs.get(id) : undefined;
-  const rec = noteRecord(prev, fields);
-  view.data.recs.set(rec.id, rec);
-  queueRows([rowOf(key, rec)]);
-  emit({ version: view.version + 1 });
+function current(type: string, id: string, stamp?: number) {
+  const rec = view.data.recs.get(id);
+  if (!rec || rec.type !== type || hiddenOnWeb(rec) || rec.updatedAt !== stamp) throw new Error(WRITE_CONFLICT);
   return rec;
 }
 
-export function deleteNote(id: string) {
-  if (!key) throw new Error("Locked");
-  const note = view.data.recs.get(id);
-  if (!note || note.type !== "note") return;
-  const now = Date.now();
-  const bin = binRecord(note, now);
-  view.data.recs.delete(id);
-  queueRows([rowOf(key, bin), tombstone(id, now)]);
-  emit({ version: view.version + 1 });
+function accountList() { return ofType<Account>(view.data, "account"); }
+
+export function saveEntries(entries: Parameters<typeof newEntries>[1], useRules = false) {
+  const recs = newEntries(view.data, entries, useRules);
+  if (recs.length) write(recs);
+  return recs.filter((rec) => rec.type === "txn");
 }
 
+export function saveEntry(fields: EntryFields, original: Rec) {
+  const prev = current("txn", original.id, original.updatedAt);
+  const rec = recordOf("txn", prev, { ...entryFields(fields, accountList()), source: prev.source });
+  write([rec]);
+  return rec;
+}
+
+export function savePage(fields: PageFields, original?: Rec) {
+  const prev = original && current("account", original.id, original.updatedAt);
+  const rec = recordOf("account", prev, pageFields(fields));
+  write([rec]);
+  return rec;
+}
+
+export function saveDiary(fields: DiaryRec, original?: Rec) {
+  const existing = ofType<Rec>(view.data, "diary").find((rec) => rec.date === fields.date);
+  if (existing?.id !== original?.id) throw new Error(WRITE_CONFLICT);
+  const prev = original && current("diary", original.id, original.updatedAt);
+  const rec = recordOf("diary", prev, diaryFields(fields, accountList()));
+  write([rec]);
+  return rec;
+}
+
+export function saveSettings(fields: SettingsFields, stamp?: number) {
+  const prev = settingsOf(view.data);
+  if (prev?.updatedAt !== stamp) throw new Error(WRITE_CONFLICT);
+  const { categories, hiddenCats, rules, spendingPlans, budgetRollover } = fields;
+  const patch = Object.fromEntries(Object.entries({ categories, hiddenCats, rules, spendingPlans, budgetRollover }).filter(([, value]) => value !== undefined));
+  const rec = recordOf("settings", prev, patch, Math.max(Date.now(), (view.data.stamps.get(SETTINGS_ID) ?? 0) + 1));
+  write([rec]);
+  return rec;
+}
+
+export function saveNote(id: string | undefined, fields: NoteFields, stamp?: number) {
+  const prev = id ? current("note", id, stamp) : undefined;
+  const { title, blocks, labels, color, pinned, archived } = fields;
+  const rec = recordOf("note", prev, { title, blocks, labels, color, pinned, archived });
+  write([rec]);
+  return rec;
+}
+
+export function deleteRecord(original: Rec) {
+  const rec = current(original.type, original.id, original.updatedAt);
+  const now = Math.max(Date.now(), rec.updatedAt + 1);
+  const bin = binRecord(rec, now);
+  write([bin], [tombstone(rec.id, now)], rec.id);
+  return () => {
+    const stored = view.data.recs.get(bin.id);
+    const pending = queue.get(rec.id)?.row;
+    if (!isWebBin(stored) || stored?.updatedAt !== now || view.data.recs.has(rec.id)
+      || (pending?.updatedAt ?? view.data.stamps.get(rec.id)) !== now) throw new Error(WRITE_CONFLICT);
+    const at = Math.max(Date.now(), now + 1);
+    write([{ ...rec, updatedAt: at }], [tombstone(bin.id, at)], rec.id);
+  };
+}
+
+export function deleteNote(id: string, stamp?: number) {
+  return deleteRecord(current("note", id, stamp));
+}
 export function photo(id: string) {
   if (!key) return null;
   if (!photoCache.has(id)) photoCache.set(id, photoUrl(view.data, key, id));
@@ -234,7 +346,10 @@ export const SHARE_TTLS = [
 /** Share a note. Public: key in the link. Private: a password (made for you, or yours). Burn: opens once. */
 export async function shareNote(note: Rec, ttl: number, o: { mode: ShareMode; burn: boolean; password?: string } = { mode: "public", burn: false }) {
   if (!key) throw new Error("Locked");
-  const s = await makeShare2({ title: note.title, blocks: note.blocks }, { ...o, kek: kekInWorker });
+  const payload = shareContent(current("note", note.id, note.updatedAt));
+  const activeKey = key;
+  const s = await makeShare2(payload, { ...o, kek: kekInWorker });
+  if (key !== activeKey) throw new Error("Locked");
   const res = await api.createShare(view.url, token, view.vaultId, s.id, s.blob, ttl, { mode: s.mode, burn: s.burn, salt: s.salt, kdf: s.kdf, claimHash: s.claimHash });
   // Same-origin link when this page is the Kozu server; else the older #/s link form for public shares.
   const here = HERE && view.url.replace(/\/$/, "") === HERE;
@@ -243,3 +358,5 @@ export async function shareNote(note: Rec, ttl: number, o: { mode: ShareMode; bu
 }
 export const myShares = () => api.listShares(view.url, token, view.vaultId);
 export const stopShare = (id: string) => api.deleteShare(view.url, token, view.vaultId, id);
+
+export const linkedBrowsers = () => api.linkedBrowsers(view.url, token, view.vaultId);

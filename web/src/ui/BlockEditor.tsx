@@ -79,21 +79,26 @@ const KBlock = Node.create({
         for (const c of [...dom.classList]) if (/^(k-|lv\d)|^done$/.test(c)) dom.classList.remove(c);
         dom.classList.add("kb", `k-${a.k}`, ...(a.done ? ["done"] : []), ...(a.lv ? [`lv${a.lv}`] : []));
         dom.dataset.k = a.k;
-        dom.style.paddingLeft = a.ind ? `${a.ind * 24}px` : "";
+        dom.style.setProperty("--kb-indent", a.ind ? `${a.ind * 24}px` : "0px");
         dom.hidden = hidden;
         gutter.textContent = "";
         if (a.k === "c") {
+          const hit = document.createElement("label");
+          hit.className = "kb-check";
           const box = document.createElement("input");
           box.type = "checkbox";
           box.checked = !!a.done;
           box.setAttribute("aria-label", "Done");
-          box.addEventListener("mousedown", (e) => e.preventDefault());
+          hit.addEventListener("mousedown", (e) => e.preventDefault());
           box.addEventListener("click", () => {
             const pos = typeof getPos === "function" ? getPos() : undefined;
             if (pos == null) return;
+            const focused = document.activeElement === box;
             editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...cur.attrs, done: !cur.attrs.done }));
+            if (focused) gutter.querySelector("input")?.focus({ preventScroll: true });
           });
-          gutter.append(box);
+          hit.append(box);
+          gutter.append(hit);
         } else if (a.k === "b") gutter.textContent = "•";
         else if (a.k === "n") gutter.textContent = `${num || 1}.`;
         else if (a.k === "tg") {
@@ -221,8 +226,10 @@ function indent(editor: Editor, by: 1 | -1) {
   const b = blockAt(editor.state);
   if (!b) return false;
   const block = { k: b.node.attrs.k, text: "" } as Block;
-  if (!canIndent(block)) return true;
-  const next = Math.max(0, Math.min(MAX_IND, (b.node.attrs.ind || 0) + by));
+  if (!canIndent(block)) return false;
+  const current = b.node.attrs.ind || 0;
+  const next = Math.max(0, Math.min(MAX_IND, current + by));
+  if (next === current) return false;
   return editor.commands.command(({ tr }) => { tr.setNodeMarkup(b.pos, undefined, { ...b.node.attrs, ind: next || null }); return true; });
 }
 

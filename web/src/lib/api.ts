@@ -78,3 +78,7 @@ export const remember = (token: string, vaultId: string, days: number, label: st
   call<{ id: string; secret: string; expiresAt: number }>(HERE, "/api/v1/web/remember", { body: { vaultId, days, label }, token, cookie: true });
 export const resume = () => call<{ id: string; secret: string; vaultId: string; expiresAt: number }>(HERE, "/api/v1/web/resume", { body: {}, cookie: true });
 export const forget = () => call(HERE, "/api/v1/web/forget", { body: {}, cookie: true });
+
+export type LinkedBrowser = { id: string; label: string; createdAt: number; lastSeen: number; expiresAt: number };
+export const linkedBrowsers = (url: string, token: string, vaultId: string) =>
+  call<{ devices: LinkedBrowser[]; off?: boolean }>(url, "/api/v1/web/devices", { body: { vaultId }, token });

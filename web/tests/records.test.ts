@@ -67,6 +67,8 @@ describe("records from the sync server", () => {
     const dataUrl = "data:image/jpeg;base64,AAAA";
     applyRows(d, key, [{ id, updatedAt: 1, deleted: 0, blob: C.encryptJson(key, id, { type: "photo", id, dataUrl }) }]);
     expect(d.photos.get(id)).toMatch(/^k1\./);
+    expect(photoUrl(d, key, id)).toBeNull();
+    applyRows(d, key, [row(rec("note", { title: "Photo", blocks: [{ k: "p", text: id }] }))]);
     expect(photoUrl(d, key, id)).toBe(dataUrl);
   });
 });
@@ -101,5 +103,22 @@ describe("link codes", () => {
     const join = C.toB64url(C.randomBytes(32));
     expect(parseLinkCode(`kosh:https://sync.example.workers.dev#${id}.${join}`)).toEqual({ url: "https://sync.example.workers.dev", vaultId: id, join });
     expect(parseLinkCode("hello")).toBeNull();
+  });
+});
+
+describe("web saves keep phone fields the web hides", () => {
+  it("a page edited on the web keeps its last4 and other hidden fields", async () => {
+    const { applyRows: apply, emptyData: empty, recordOf: rec, rowOf: row, ofType: of } = await import("../src/lib/records");
+    const C = await import("@app/crypto");
+    const key = C.generateVaultKey();
+    const id = C.newId();
+    const raw = { id, type: "account", name: "SBI", kind: "bank", last4: "1234", createdAt: 1, updatedAt: 5 };
+    const d = empty();
+    apply(d, key, [{ id, updatedAt: 5, blob: C.encryptJson(key, id, raw) }]);
+    const shown = of<any>(d, "account")[0];
+    expect(shown.last4).toBeUndefined();
+    const saved = rec("account", shown, { name: "SBI Savings" }, 10);
+    const out = C.decryptJson<any>(key, id, row(key, saved).blob!);
+    expect(out).toMatchObject({ name: "SBI Savings", last4: "1234", kind: "bank" });
   });
 });

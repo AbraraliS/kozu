@@ -9,6 +9,7 @@ import { LinkScreen } from "./ui/LinkScreen";
 import { ShareView } from "./ui/ShareView";
 import { Shell } from "./ui/Shell";
 import { applyTheme } from "./ui/theme";
+import { Loading } from "./ui/GlassControls";
 
 applyTheme();
 
@@ -30,7 +31,7 @@ function App() {
   if (sharePath) return <ShareView server={HERE} id={sharePath.id} k={parseSharePath(location.pathname, hash)?.key} />;
   const share = parseShareHash(hash);
   if (share) return <ShareView server={share.server} id={share.id} k={share.key} />;
-  if (starting && !s.open) return <main className="gate"><div className="muted">Opening Kozu…</div></main>;
+  if (starting && !s.open) return <main className="gate"><div className="card"><Loading>Opening Kozu…</Loading></div></main>;
   return s.open ? <Shell /> : <LinkScreen reason={s.lockedReason} />;
 }
 

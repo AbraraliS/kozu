@@ -132,15 +132,16 @@ run("web app in a real browser", () => {
     await page.keyboard.type("second");
     await shot(page, "7b-editor");
     expect(await page.locator(".kz-doc .k-n .kb-g").allTextContents()).toEqual(["1.", "2."]);
-    await page.waitForTimeout(1500);
-    const back = await call("/api/v1/sync", { vaultId: vid, since: 0, push: [] });
-    const saved = back.records.map((r: any) => { try { return C.decryptJson(key, r.id, r.blob); } catch { return null; } }).find((x: any) => x?.type === "note");
-    expect(saved.blocks).toEqual([{ k: "t", text: "password: e2e-wifi" }, { k: "c", text: "buy router", done: true }, { k: "n", text: "first" }, { k: "n", text: "second" }]);
+    await expect.poll(async () => {
+      const back = await call("/api/v1/sync", { vaultId: vid, since: 0, push: [] });
+      const saved = back.records.map((r: any) => { try { return C.decryptJson(key, r.id, r.blob); } catch { return null; } }).find((x: any) => x?.type === "note");
+      return saved?.blocks;
+    }, { timeout: 10_000 }).toEqual([{ k: "t", text: "password: e2e-wifi" }, { k: "c", text: "buy router", done: true }, { k: "n", text: "first" }, { k: "n", text: "second" }]);
     await page.getByRole("button", { name: "Share" }).click();
     await page.getByRole("button", { name: "Password" }).click();
     await shot(page, "8-share-dialog");
     await page.getByRole("button", { name: "Make link" }).click();
-    const link = await page.getByLabel("Link").inputValue({ timeout: 60_000 });
+    const link = await page.getByLabel("Link", { exact: true }).inputValue({ timeout: 60_000 });
     const pass = await page.getByLabel("Password").inputValue();
     expect(link).toMatch(/\/s\/[A-Za-z0-9_-]{22}$/);
     expect(pass).toMatch(/^[A-Za-z0-9]{6}(-[A-Za-z0-9]{6}){3}$/);

@@ -5,6 +5,7 @@ import { claimOf, openShare, openShare2, shareRoot, type ShareMeta, type SharedN
 import { kekInWorker } from "../lib/unlock";
 import { when } from "./format";
 import { Logo } from "./Logo";
+import { Loading } from "./GlassControls";
 
 /** A shared note, for whoever has the link. Read-only; nothing of the owner's vault is loaded here.
  *  `k` set: a public link (key in the fragment). Else the server says what it needs: a password, or a tap to open a
@@ -52,8 +53,8 @@ export function ShareView({ server, id, k }: { server: string; id: string; k?: s
   const text = note ? [note.title, ...note.blocks.map((b) => (b.k === "c" ? `${b.done ? "[x]" : "[ ]"} ${b.text}` : b.k === "b" ? `- ${b.text}` : b.text))].filter(Boolean).join("\n") : "";
 
   if (!note && meta) return (
-    <main className="shared">
-      <form className="card" style={{ padding: 28, maxWidth: 420, margin: "0 auto" }} onSubmit={(e) => { e.preventDefault(); open(); }}>
+    <main className="shared shared-gate">
+      <form className="card share-gate-card view-enter" aria-busy={busy} onSubmit={(e) => { e.preventDefault(); open(); }}>
         <h1 style={{ marginBottom: 8 }}>{meta.mode === "private" ? "Protected note" : "Shared note"}</h1>
         <p className="muted small">{meta.burn ? "This note opens once. After you open it, the link stops working, so copy what you need." : "Someone shared an encrypted note with you."}</p>
         {meta.mode === "private" ? (
@@ -68,15 +69,18 @@ export function ShareView({ server, id, k }: { server: string; id: string; k?: s
 
   return (
     <main className="shared">
-      {error ? <div className="empty">{error}</div> : !note ? <div className="empty">Opening…</div> : (
-        <article className="card" style={{ padding: 28 }}>
+      {error ? <div className="error" role="alert">{error}</div> : !note ? <div className="card"><Loading>Opening…</Loading></div> : (
+        <article className="card share-paper view-enter">
           {note.title ? <h1 style={{ marginBottom: 14 }}>{note.title}</h1> : null}
           {note.blocks.map((b, i) =>
             b.k === "h" ? <h2 key={i} style={{ margin: "16px 0 6px" }}>{b.text}</h2>
             : b.k === "b" ? <div key={i} className="blk"><span className="glyph">•</span><p style={{ margin: "6px 0" }}>{b.text}</p></div>
             : b.k === "c" ? <div key={i} className={`blk c ${b.done ? "done" : ""}`}><input type="checkbox" checked={!!b.done} readOnly disabled aria-label={b.done ? "Done" : "Not done"} /><p style={{ margin: "6px 0", ...(b.done ? { textDecoration: "line-through", color: "var(--label3)" } : {}) }}>{b.text}</p></div>
             : b.k === "tb" ? <div key={i} style={{ overflowX: "auto" }}><table className="tb"><tbody>{parseTable(b.text).map((r, ri) => <tr key={ri}>{r.map((c, ci) => <td key={ci}>{c}</td>)}</tr>)}</tbody></table></div>
-            : <p key={i} style={{ margin: "6px 0", whiteSpace: "pre-wrap" }}>{b.text}</p>,
+            : b.k === "hr" ? <hr key={i} />
+            : b.k === "q" ? <blockquote key={i} className="share-block">{b.text}</blockquote>
+            : b.k === "cd" ? <pre key={i} className="share-block">{b.text}</pre>
+            : <p key={i} className="share-block" data-kind={b.k}>{b.text}</p>,
           )}
           <div className="row" style={{ marginTop: 18, justifyContent: "space-between" }}>
             <span className="faint small">Shared {when(note.sharedAt)}</span>

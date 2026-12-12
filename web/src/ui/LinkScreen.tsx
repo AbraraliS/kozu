@@ -6,6 +6,12 @@ import { startPairing, waitForPhone, type Pairing } from "../lib/pair";
 import * as session from "../lib/session";
 import { openKeyinfo } from "../lib/unlock";
 import { Logo } from "./Logo";
+import { GlassChoices, Loading } from "./GlassControls";
+
+const LINK_MODES = [
+  { value: "phone", label: "Scan with phone" },
+  { value: "code", label: "Link code" },
+] as const;
 
 /** Open Kozu on the web. On a Kozu server's own web app the default is "Scan with your phone" (nothing to type);
  *  the link code + master password (+ the code from the authenticator or the Kozu app) is the other way. */
@@ -32,32 +38,35 @@ export function LinkScreen({ reason }: { reason?: string }) {
           </div>
         </div>
 
-        {remembered && HERE ? (
-          <div className="card">
-            <button className="btn primary" style={{ width: "100%" }} disabled={reopening} onClick={reopen}>{reopening ? "Opening…" : "Open Kozu"}</button>
-            <button className="btn" style={{ width: "100%", marginTop: 10 }} onClick={() => session.signOut()}>Sign out of this browser</button>
-          </div>
-        ) : (
-          <>
-            {HERE ? (
-              <div className="tabs" role="tablist" style={{ marginBottom: 12 }}>
-                <button role="tab" aria-selected={mode === "phone"} onClick={() => setMode("phone")}>Scan with phone</button>
-                <button role="tab" aria-selected={mode === "code"} onClick={() => setMode("code")}>Link code</button>
+        <div className="gate-content">
+          {remembered && HERE ? (
+            <div className="card">
+              <button className="btn primary" style={{ width: "100%" }} disabled={reopening} onClick={reopen}>{reopening ? "Opening…" : "Open Kozu"}</button>
+              <button className="btn" style={{ width: "100%", marginTop: 10 }} onClick={() => session.signOut()}>Sign out of this browser</button>
+            </div>
+          ) : (
+            <>
+              {HERE ? (
+                <GlassChoices options={LINK_MODES} value={mode} onChange={setMode} panelId="link-panel" label="Sign-in method" />
+              ) : null}
+              <div id="link-panel" className="link-panel" role={HERE ? "tabpanel" : undefined}
+                aria-label={HERE ? (mode === "phone" ? "Phone pairing" : "Unlock form") : undefined}
+                tabIndex={HERE ? 0 : undefined}>
+                {mode === "phone" ? <PhonePair stay={stay} /> : <CodeForm stay={stay} />}
               </div>
-            ) : null}
-            {mode === "phone" ? <PhonePair stay={stay} /> : <CodeForm stay={stay} />}
-            {HERE ? (
-              <label className="note-small" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, cursor: "pointer" }}>
-                <input type="checkbox" checked={stay} onChange={(e) => setStay(e.target.checked)} />
-                Stay signed in on this browser for 30 days
-              </label>
-            ) : null}
-          </>
-        )}
-        <p className="note-small">
-          Cards and passwords stay on the phone. Your password and keys never leave this browser.{" "}
-          <a href="https://github.com/AbraraliS/kozu" target="_blank" rel="noreferrer">Source</a>
-        </p>
+              {HERE ? (
+                <label className="check-row note-small">
+                  <input type="checkbox" aria-label="Stay signed in" aria-describedby="stay-detail" checked={stay} onChange={(e) => setStay(e.target.checked)} />
+                  <span>Stay signed in <span id="stay-detail">on this browser for 30 days</span></span>
+                </label>
+              ) : null}
+            </>
+          )}
+          <p className="note-small">
+            Cards and passwords stay on the phone. Your password and keys never leave this browser.{" "}
+            <a href="https://github.com/AbraraliS/kozu" target="_blank" rel="noreferrer">Source</a>
+          </p>
+        </div>
       </div>
     </main>
   );
@@ -91,10 +100,10 @@ function PhonePair({ stay }: { stay: boolean }) {
   }, [round]);
 
   return (
-    <div className="card" style={{ textAlign: "center" }}>
+    <div className="card phone-pair view-enter">
       {state === "ready" && p ? (
         <>
-          <div className="qr" aria-label="Link code to scan with the Kozu app" style={{ width: 220, height: 220, margin: "4px auto 12px", background: "#fff", padding: 10, borderRadius: 16 }}
+          <div className="qr" aria-label="Link code to scan with the Kozu app"
             dangerouslySetInnerHTML={{ __html: renderSVG(p.text, { border: 1 }) }} />
           <div className="muted" style={{ fontSize: 14 }}>On your phone open <b>Kozu › Settings › Sync › Link a browser</b> and scan this.</div>
         </>
@@ -109,7 +118,10 @@ function PhonePair({ stay }: { stay: boolean }) {
           <button className="btn" style={{ marginTop: 12 }} onClick={() => setRound((n) => n + 1)}>Try again</button>
         </>
       ) : (
-        <div className="muted" style={{ margin: "40px 0" }}>{state === "opening" ? "Opening…" : "Getting a code…"}</div>
+        <div className="qr-wait">
+          <div className="qr-placeholder" aria-hidden="true" />
+          <Loading>{state === "opening" ? "Opening…" : "Getting a code…"}</Loading>
+        </div>
       )}
     </div>
   );
@@ -158,7 +170,7 @@ function CodeForm({ stay }: { stay: boolean }) {
   }
 
   return (
-    <form className="card" onSubmit={submit} autoComplete="on">
+    <form className="card code-form view-enter" onSubmit={submit} autoComplete="on" aria-busy={busy}>
       <label className="lbl" htmlFor="code">Link code</label>
       <input id="code" name="username" className="field" autoComplete="username" spellCheck={false} placeholder="kosh:https://…" value={code} onChange={(e) => setCode(e.target.value)} />
       <label className="lbl" htmlFor="pw">Master password</label>
