@@ -37,7 +37,9 @@ function withModelDownload(config) {
     const app = c.modResults.manifest.application?.[0];
     if (!app) return c;
     app["meta-data"] = (app["meta-data"] || []).filter((m) => m.$["android:name"] !== "com.google.mlkit.vision.DEPENDENCIES");
-    app["meta-data"].push({ $: { "android:name": "com.google.mlkit.vision.DEPENDENCIES", "android:value": "ocr,ocr_devanagari,barcode" } });
+    // expo-camera declares the same key ("barcode_ui"); keep its value too and tell the merger ours wins.
+    c.modResults.manifest.$["xmlns:tools"] = c.modResults.manifest.$["xmlns:tools"] || "http://schemas.android.com/tools";
+    app["meta-data"].push({ $: { "android:name": "com.google.mlkit.vision.DEPENDENCIES", "android:value": "ocr,ocr_devanagari,barcode,barcode_ui", "tools:replace": "android:value" } });
     return c;
   });
 }
