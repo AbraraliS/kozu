@@ -2,12 +2,12 @@
 import * as Haptics from "expo-haptics";
 import { ReactNode, createContext, forwardRef, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Pressable, PressableProps, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle, type TextInputInstance, type ViewInstance } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, interpolate, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { create } from "zustand";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { Icon, IconName } from "./Icon";
-import { font, motion, nums, radius, space, type, useTheme } from "./theme";
+import { font, motion, nums, radius, space, springs, type, useTheme } from "./theme";
 import { Logo } from "./Logo";
 import { formatMoney, hiddenMoney, homeCurrency, onHomeCurrency } from "../lib/currency";
 
@@ -59,7 +59,7 @@ export const Press = forwardRef<ViewInstance, PressableProps & { style?: StylePr
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        s.set(withTiming(1, { duration: motion.small, easing: EASE_OUT }));
+        s.set(reduced ? 1 : withSpring(1, springs.press));
         onPressOut?.(e);
       }}
       onPress={(e) => {
@@ -94,7 +94,13 @@ function splitStyle(style: StyleProp<ViewStyle>) {
 export const OnSurface = createContext(false);
 export function Card({ children, style, pad = true, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; pad?: boolean; testID?: string }) {
   const t = useTheme();
-  return <View testID={testID} style={[{ backgroundColor: t.surface, borderRadius: radius.l, borderCurve: "continuous", overflow: "hidden" }, pad && { padding: space.l }, style]}><OnSurface.Provider value>{children}</OnSurface.Provider></View>;
+  // Reference card: 28 corners, soft lift in light; a faint top-lit hairline in dark. One shadow layer (cheap).
+  return (
+    <View testID={testID} style={[{ backgroundColor: t.surface, borderRadius: radius.card, borderCurve: "continuous", overflow: "hidden" },
+      t.dark ? { borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(255,255,255,0.10)" } : { boxShadow: "0 10px 28px rgba(0,0,0,0.06)" }, pad && { padding: space.l }, style]}>
+      <OnSurface.Provider value>{children}</OnSurface.Provider>
+    </View>
+  );
 }
 
 export function Section({ title, action, onAction, children, style }: { title?: string; action?: string; onAction?: () => void; children?: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -160,22 +166,27 @@ export function Button({ title, onPress, kind = "primary", icon, disabled, loadi
   title: string; onPress?: () => void; kind?: "primary" | "secondary" | "plain" | "danger"; icon?: IconName; disabled?: boolean; loading?: boolean; style?: StyleProp<ViewStyle>; testID?: string; small?: boolean;
 }) {
   const t = useTheme();
-  const bg = kind === "primary" ? t.accent : kind === "secondary" ? t.fill : kind === "danger" ? t.red + "1F" : "transparent";
+  // Reference buttons: full pills, 48 (or 40) tall. Primary is tinted; secondary is clear glass with a hairline.
+  const bg = kind === "primary" ? t.accent : kind === "secondary" ? t.glassFill : kind === "danger" ? t.red + "1F" : "transparent";
   const fg = kind === "primary" ? t.accentInk : kind === "danger" ? t.red : kind === "plain" ? t.accent : t.label;
   return (
     <Press testID={testID} accessibilityRole="button" accessibilityLabel={title} disabled={disabled || loading} onPress={onPress} haptics={kind === "primary"}
-      style={[{ height: small ? 40 : 54, paddingHorizontal: small ? 16 : 22, borderRadius: small ? radius.pill : 16, borderCurve: "continuous", backgroundColor: bg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: disabled ? 0.4 : 1 }, style]}>
+      style={[{ height: small ? 40 : 50, paddingHorizontal: small ? 16 : 24, borderRadius: radius.pill, borderCurve: "continuous", backgroundColor: bg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: disabled ? 0.4 : 1 },
+        kind === "secondary" && { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: t.glassLine },
+        kind === "primary" && !t.dark && { boxShadow: "0 4px 14px rgba(50,145,255,0.28)" }, style]}>
       {loading ? <Logo size={small ? 22 : 28} loading shadow={false} /> : icon ? <Icon name={icon} size={small ? 18 : 20} color={fg} /> : null}
-      <Text style={[small ? type.label : type.headline, { color: fg, opacity: loading ? 0.7 : 1 }]}>{title}</Text>
+      <Text style={[small ? type.label : type.headline, { color: fg, opacity: loading ? 0.7 : 1, fontSize: small ? 14 : 16 }]}>{title}</Text>
     </Press>
   );
 }
 
+/** Round glass button. Swells a little under the finger and settles on a spring, like the reference's glass. */
 export function IconButton({ icon, onPress, label, tint, bg, size = 40, testID }: { icon: IconName; onPress?: () => void; label: string; tint?: string; bg?: string; size?: number; testID?: string }) {
   const t = useTheme();
   return (
-    <Press testID={testID} accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} scaleTo={0.9}
-      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg ?? t.fill, alignItems: "center", justifyContent: "center" }}>
+    <Press testID={testID} accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} scaleTo={1.08}
+      style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg ?? t.glassFill, alignItems: "center", justifyContent: "center" },
+        bg == null && { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: t.glassLine }]}>
       <Icon name={icon} size={size * 0.5} color={tint ?? t.label} />
     </Press>
   );
@@ -185,9 +196,10 @@ export function Chip({ label, active, onPress, onLongPress, icon, testID }: { la
   const t = useTheme();
   return (
     <Press testID={testID} onPress={() => { haptic.tap(); onPress?.(); }} onLongPress={onLongPress} accessibilityRole="button" accessibilityState={{ selected: !!active }}
-      style={{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: active ? (t.dark ? t.accent : t.label) : t.fill, flexDirection: "row", alignItems: "center", gap: 6 }}>
-      {icon ? <Icon name={icon} size={16} color={active ? (t.dark ? t.accentInk : t.bg) : t.label} /> : null}
-      <Text style={[type.label, { color: active ? (t.dark ? t.accentInk : t.bg) : t.label, fontFamily: active ? font.semibold : font.medium, fontSize: 14 }, scriptFix(label, 14)]}>{label}</Text>
+      style={[{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: active ? t.thumb : t.fill, flexDirection: "row", alignItems: "center", gap: 6 },
+        active && !t.dark && { boxShadow: "0 1px 4px rgba(0,0,0,0.10)" }]}>
+      {icon ? <Icon name={icon} size={16} color={active ? t.label : t.label2} /> : null}
+      <Text style={[type.label, { color: active ? t.label : t.label2, fontFamily: font.semibold, fontSize: 14 }, scriptFix(label, 14)]}>{label}</Text>
     </Press>
   );
 }
@@ -199,35 +211,39 @@ export function Segmented<K extends string>({ value, options, onChange }: { valu
   const t = useTheme();
   const [w, setW] = useState(0);
   const n = options.length;
-  const seg = w ? (w - 6) / n : 0;
+  const seg = w ? (w - 8) / n : 0;
   const idx = Math.max(0, options.findIndex(([k]) => k === value));
   const [hover, setHover] = useState<number | null>(null);
   const x = useSharedValue(0);
+  const lens = useSharedValue(0); // 0 = resting pill, 1 = lens under the finger
+  const reduced = useReducedMotion();
   const last = useRef(-1);
-  useEffect(() => { if (seg) x.set(withTiming(idx * seg, { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1) })); }, [idx, seg]);
-  const at = (px: number) => { "worklet"; return Math.max(0, Math.min(n - 1, Math.floor((px - 3) / (seg || 1)))); };
+  useEffect(() => { if (seg) x.set(reduced ? idx * seg : withSpring(idx * seg, springs.travel)); }, [idx, seg]);
+  const at = (px: number) => { "worklet"; return Math.max(0, Math.min(n - 1, Math.floor((px - 4) / (seg || 1)))); };
   const over = (i: number) => { if (i !== last.current) { last.current = i; haptic.tap(); setHover(i); } };
   const pick = (i: number) => { last.current = -1; setHover(null); if (options[i] && options[i][0] !== value) onChange(options[i][0]); };
   const pan = Gesture.Pan()
     .activeOffsetX([-4, 4])
     .failOffsetY([-12, 12])
-    .onStart((e) => { scheduleOnRN(over, at(e.x)); })
+    .onStart((e) => { lens.set(withSpring(1, springs.press)); scheduleOnRN(over, at(e.x)); })
     .onUpdate((e) => {
-      const px = Math.max(0, Math.min((n - 1) * seg, e.x - 3 - seg / 2));
-      x.set(px);
+      const px = Math.max(0, Math.min((n - 1) * seg, e.x - 4 - seg / 2));
+      x.set(withSpring(px, springs.follow));
       scheduleOnRN(over, at(e.x));
     })
-    .onEnd((e) => { const i = at(e.x); x.set(withTiming(i * seg, { duration: 180, easing: Easing.bezier(0.23, 1, 0.32, 1) })); scheduleOnRN(pick, i); })
-    .onFinalize(() => { scheduleOnRN(setHover, null); });
+    .onEnd((e) => { const i = at(e.x); x.set(withSpring(i * seg, springs.travel)); scheduleOnRN(pick, i); })
+    .onFinalize(() => { lens.set(withSpring(0, springs.travel)); scheduleOnRN(setHover, null); });
   const tap = Gesture.Tap().onEnd((e, ok) => { if (ok) scheduleOnRN(pick, at(e.x)); });
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  // The lens grows 12% wider and a little taller while it follows the finger, then settles back into the pill.
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { scaleX: 1 + 0.12 * lens.get() }, { scaleY: 1 + 0.2 * lens.get() }] }));
   const on = hover ?? idx;
   return (
     <GestureDetector gesture={Gesture.Race(pan, tap)}>
       <View accessibilityRole="tablist" onLayout={(e) => setW(e.nativeEvent.layout.width)}
-        style={{ flexDirection: "row", backgroundColor: t.fill, borderRadius: 12, padding: 3 }}>
+        style={{ flexDirection: "row", backgroundColor: t.fill, borderRadius: radius.pill, padding: 4 }}>
         {seg ? (
-          <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 3, left: 3, width: seg, height: 36, borderRadius: 9, borderCurve: "continuous", backgroundColor: t.elevated, boxShadow: t.dark ? "0 1px 4px rgba(0,0,0,0.5)" : "0 1px 4px rgba(0,0,0,0.12)" }, thumb]} />
+          <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 4, left: 4, width: seg, height: 36, borderRadius: radius.pill, borderCurve: "continuous", backgroundColor: t.thumb,
+            boxShadow: t.dark ? "0 2px 8px rgba(0,0,0,0.45)" : "0 2px 8px rgba(0,0,0,0.10), 0 0 0 0.5px rgba(0,0,0,0.04)" }, thumb]} />
         ) : null}
         {options.map(([k, l], i) => (
           <View key={k} accessibilityRole="tab" accessibilityLabel={l} accessibilityState={{ selected: value === k }}
@@ -255,6 +271,35 @@ export function SwipeTabs<K extends string>({ value, keys, onChange, children }:
   return <GestureDetector gesture={pan}><View collapsable={false} style={{ flex: 1 }}>{children}</View></GestureDetector>;
 }
 
+// ---------- Switch ----------
+/** The reference's glass switch: a pill track that fills with the accent, and a frosted thumb that stretches
+ *  while pressed and lands on a spring. Tap to toggle (or slide). Use instead of React Native's Switch. */
+export function Toggle({ value, onValueChange, disabled, testID, label }: { value: boolean; onValueChange?: (v: boolean) => void; disabled?: boolean; testID?: string; label?: string }) {
+  const t = useTheme();
+  const reduced = useReducedMotion();
+  const on = useSharedValue(value ? 1 : 0);
+  const held = useSharedValue(0);
+  useEffect(() => { on.set(reduced ? (value ? 1 : 0) : withSpring(value ? 1 : 0, springs.land)); }, [value]);
+  const W = 58, H = 30, TH = 26, TW = 32, PAD = 2;
+  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(on.get(), [0, 1], [t.dark ? "#34353B" : "#C6C5C9", t.accent]) }));
+  const thumb = useAnimatedStyle(() => {
+    const w = TW + 10 * held.get(); // stretches while held (reference: ×1.55 of a narrower thumb)
+    return { width: w, transform: [{ translateX: interpolate(on.get(), [0, 1], [PAD, W - PAD - w]) }] };
+  });
+  return (
+    <Pressable testID={testID} accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value, disabled }} disabled={disabled} hitSlop={8}
+      onPressIn={() => held.set(withSpring(1, springs.press))}
+      onPressOut={() => held.set(withSpring(0, springs.press))}
+      onPress={() => { haptic.tap(); onValueChange?.(!value); }}
+      style={{ opacity: disabled ? 0.4 : 1 }}>
+      <Animated.View style={[{ width: W, height: H, borderRadius: H / 2, justifyContent: "center" }, track]}>
+        <Animated.View style={[{ position: "absolute", left: 0, height: TH, borderRadius: TH / 2, backgroundColor: "#FFFFFF",
+          boxShadow: "0 2px 6px rgba(0,0,0,0.18), 0 0 0 0.5px rgba(0,0,0,0.04)" }, thumb]} />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 // ---------- Inputs ----------
 export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: string; right?: ReactNode; big?: boolean }>(function Field({ label, right, big, style, secureTextEntry, ...rest }, ref) {
   const onCard = useContext(OnSurface);
@@ -273,7 +318,8 @@ export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: st
   return (
     <View style={{ marginBottom: space.m }}>
       {label ? <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 4 }}>{label}</T> : null}
-      <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: onCard ? t.fill : t.surface, borderRadius: 14, borderCurve: "continuous", borderWidth: 1.5, borderColor: focus ? t.accent : "transparent", paddingHorizontal: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: onCard ? t.fill : t.glassFill, borderRadius: rest.multiline ? radius.m + 2 : 25, borderCurve: "continuous", borderWidth: 1.5,
+        borderColor: focus ? t.accent : onCard ? "transparent" : t.glassLine, paddingHorizontal: 16 }}>
         <TextInput
           ref={ref}
           placeholderTextColor={t.label3}

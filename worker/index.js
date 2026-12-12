@@ -277,33 +277,51 @@ app.post("/api/v1/delete", async (c) => {
   return json(c, 200, { ok: true, cleared: true });
 });
 
-// ---------- Shared notes (read-only links from the web app) ----------
-// The web app encrypts a note with a fresh random key that lives only in the link's #fragment (never sent to any
-// server), so this table holds ciphertext only. Only a signed-in vault can make or delete a share; anyone with the
-// link can fetch the ciphertext until it expires. Needs the `shares` table (worker/schema.sql).
+// ---------- Shared notes (read-only links) ----------
+// A note is encrypted on the device before it is shared; this table holds ciphertext only. Three kinds:
+//  - public:  the key is in the link's #fragment (never sent to a server); anyone with the link reads it.
+//  - private: the key comes from a password (Argon2id on the reader's device). The server hands out the ciphertext
+//             only to someone who proves the password (a claim token derived from it, stored here as a hash), so the
+//             password cannot be guessed offline; 10 wrong tries delete the share.
+//  - burn:    either kind, opened once: the ciphertext is handed out once, then deleted.
+// Needs the `shares` table (worker/schema.sql; older servers: worker/migrations/0002_shares_v2.sql).
 const SHARE_ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const SHARE_MAX = 200_000; // bytes of ciphertext (text notes; photos are not shared)
 const SHARE_PER_VAULT = 100;
 const SHARE_MAX_TTL = 30 * 24 * 3600_000;
+const SHARE_MAX_FAILS = 10;
+// The password key settings a private share may ask for (both clients cap to these).
+const SHARE_KDFS = ['{"alg":"argon2id","m":32768,"t":3,"p":1}', '{"alg":"argon2id","m":65536,"t":3,"p":4}'];
+const GONE = "This link has expired, was stopped, or was already opened.";
 const noShares = (c) => json(c, 501, { error: "Sharing is not set up on this server yet." });
-const missingTable = (e) => /no such table/i.test(String(e?.message || e));
+const missingTable = (e) => /no such (table|column)/i.test(String(e?.message || e));
+const B64_44 = /^[A-Za-z0-9+/]{43}=$/;
 
 app.post("/api/v1/share", async (c) => {
   const body = await readBody(c);
   const vault = await auth(c, body.vaultId);
   if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
   const ttl = Math.floor(Number(body.ttl) || 7 * 24 * 3600_000);
+  const mode = body.mode === "private" ? "private" : "public";
+  const burn = body.burn ? 1 : 0;
+  const kdf = mode === "private" ? JSON.stringify(body.kdf || null) : null;
   if (!SHARE_ID_RE.test(body.id || "") || typeof body.blob !== "string" || !body.blob.startsWith("k1.") || body.blob.length > SHARE_MAX || ttl < 60_000 || ttl > SHARE_MAX_TTL) {
     return json(c, 400, { error: "Bad request" });
   }
+  if (mode === "private" && (!/^[A-Za-z0-9_-]{22}$/.test(body.salt || "") || !SHARE_KDFS.includes(kdf))) return json(c, 400, { error: "Bad request" });
+  if ((mode === "private" || burn) && !B64_44.test(body.claimHash || "")) return json(c, 400, { error: "Bad request" });
   const now = Date.now();
   try {
     await c.env.DB.prepare("DELETE FROM shares WHERE expires_at < ?").bind(now).run();
-    const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM shares WHERE vault_id = ?").bind(vault.id).first();
-    if ((count?.n || 0) >= SHARE_PER_VAULT) return json(c, 429, { error: "Too many shared notes. Stop sharing some first." });
-    const taken = await c.env.DB.prepare("SELECT id FROM shares WHERE id = ?").bind(body.id).first();
-    if (taken) return json(c, 409, { error: "Try again." });
-    await c.env.DB.prepare("INSERT INTO shares (id, vault_id, blob, created_at, expires_at) VALUES (?, ?, ?, ?, ?)").bind(body.id, vault.id, body.blob, now, now + ttl).run();
+    // Count and insert in one statement, so two requests at once cannot pass the limit.
+    const r = await c.env.DB.prepare(
+      `INSERT OR IGNORE INTO shares (id, vault_id, blob, created_at, expires_at, mode, salt, kdf, burn, claim_hash, fails)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0 WHERE (SELECT COUNT(*) FROM shares WHERE vault_id = ?) < ?`,
+    ).bind(body.id, vault.id, body.blob, now, now + ttl, mode, mode === "private" ? body.salt : null, kdf, burn, body.claimHash || null, vault.id, SHARE_PER_VAULT).run();
+    if (!r.meta?.changes) {
+      const taken = await c.env.DB.prepare("SELECT 1 FROM shares WHERE id = ?").bind(body.id).first();
+      return taken ? json(c, 409, { error: "Try again." }) : json(c, 429, { error: "Too many shared notes. Stop sharing some first." });
+    }
   } catch (e) {
     if (missingTable(e)) return noShares(c);
     throw e;
@@ -311,34 +329,69 @@ app.post("/api/v1/share", async (c) => {
   return json(c, 200, { ok: true, id: body.id, expiresAt: now + ttl });
 });
 
-// The owner's shares (ids and dates only), to see and stop them.
+// The owner's shares (ids, kind and dates only), to see and stop them.
 app.post("/api/v1/shares", async (c) => {
   const body = await readBody(c);
   const vault = await auth(c, body.vaultId);
   if (!vault) return json(c, 401, { error: "Not signed in to this vault." });
   try {
-    const { results } = await c.env.DB.prepare("SELECT id, created_at AS createdAt, expires_at AS expiresAt FROM shares WHERE vault_id = ? AND expires_at >= ? ORDER BY created_at DESC")
+    const { results } = await c.env.DB.prepare("SELECT id, created_at AS createdAt, expires_at AS expiresAt, mode, burn FROM shares WHERE vault_id = ? AND expires_at >= ? ORDER BY created_at DESC")
       .bind(vault.id, Date.now())
       .all();
-    return json(c, 200, { shares: results || [] });
+    return json(c, 200, { shares: (results || []).map((r) => ({ ...r, burn: !!r.burn })) });
   } catch (e) {
     if (missingTable(e)) return json(c, 200, { shares: [], off: true });
     throw e;
   }
 });
 
+// Public, not one-time: the ciphertext. Otherwise only what the reader needs to make the claim (never the blob):
+// link previews and crawlers fetch this and cannot open or use up a share.
 app.get("/api/v1/share/:id", async (c) => {
   const id = c.req.param("id");
-  if (!SHARE_ID_RE.test(id)) return json(c, 404, { error: "Not found" });
+  if (!SHARE_ID_RE.test(id)) return json(c, 404, { error: GONE });
   let row;
   try {
-    row = await c.env.DB.prepare("SELECT blob, expires_at AS expiresAt FROM shares WHERE id = ?").bind(id).first();
+    row = await c.env.DB.prepare("SELECT blob, expires_at AS expiresAt, mode, salt, kdf, burn FROM shares WHERE id = ? AND expires_at >= ?").bind(id, Date.now()).first();
   } catch (e) {
-    if (missingTable(e)) return json(c, 404, { error: "Not found" });
+    if (missingTable(e)) return json(c, 404, { error: GONE });
     throw e;
   }
-  if (!row || row.expiresAt < Date.now()) return json(c, 404, { error: "This link has expired or was stopped." });
-  return json(c, 200, { blob: row.blob, expiresAt: row.expiresAt });
+  if (!row) return json(c, 404, { error: GONE });
+  const mode = row.mode || "public";
+  if (mode === "public" && !row.burn) return json(c, 200, { blob: row.blob, expiresAt: row.expiresAt, mode, burn: false });
+  return json(c, 200, { expiresAt: row.expiresAt, mode, burn: !!row.burn, salt: row.salt || undefined, kdf: row.kdf ? JSON.parse(row.kdf) : undefined });
+});
+
+// Open a private or one-time share with its claim token (x-claim). One-time shares are deleted in the same statement
+// that hands them out, so two readers can never both get one.
+app.post("/api/v1/share/:id/open", async (c) => {
+  const id = c.req.param("id");
+  const claim = c.req.header("x-claim") || "";
+  if (!SHARE_ID_RE.test(id) || !/^[A-Za-z0-9_-]{43}$/.test(claim)) return json(c, 404, { error: GONE });
+  if (c.env.REGISTER_LIMIT) {
+    const { success } = await c.env.REGISTER_LIMIT.limit({ key: `open:${c.req.header("cf-connecting-ip") || "?"}` });
+    if (!success) return json(c, 429, { error: "Too many tries. Wait a minute." });
+  }
+  const hash = await textHash(claim);
+  const now = Date.now();
+  try {
+    const row =
+      (await c.env.DB.prepare("DELETE FROM shares WHERE id = ? AND burn = 1 AND claim_hash = ? AND expires_at >= ? RETURNING blob, expires_at AS expiresAt").bind(id, hash, now).first()) ||
+      (await c.env.DB.prepare("SELECT blob, expires_at AS expiresAt FROM shares WHERE id = ? AND burn = 0 AND claim_hash = ? AND expires_at >= ?").bind(id, hash, now).first());
+    if (row) return json(c, 200, { blob: row.blob, expiresAt: row.expiresAt });
+    // Wrong password (or token): count it; too many and the share is gone for good.
+    const bad = await c.env.DB.prepare("UPDATE shares SET fails = fails + 1 WHERE id = ? AND expires_at >= ? RETURNING fails").bind(id, now).first();
+    if (!bad) return json(c, 404, { error: GONE });
+    if (bad.fails >= SHARE_MAX_FAILS) {
+      await c.env.DB.prepare("DELETE FROM shares WHERE id = ?").bind(id).run();
+      return json(c, 404, { error: "Too many wrong passwords. This link was deleted." });
+    }
+    return json(c, 403, { error: "Wrong password.", left: SHARE_MAX_FAILS - bad.fails });
+  } catch (e) {
+    if (missingTable(e)) return json(c, 404, { error: GONE });
+    throw e;
+  }
 });
 
 app.delete("/api/v1/share/:id", async (c) => {
@@ -507,12 +560,14 @@ app.get("*", async (c) => {
   const url = new URL(c.req.url);
   // Known files as they are; the app's own page for "/" (its views live in the #fragment).
   // Never follow the assets layer's own redirects (e.g. /index.html -> /): only real files are served.
-  const res = await c.env.ASSETS.fetch(new Request(new URL(url.pathname, url), { method: c.req.method, headers: c.req.raw.headers, redirect: "manual" }));
-  if (res.status >= 300 && res.status < 400) return json(c, 404, { error: "Not found" });
+  // /s/<id> is a share link: the web app's page reads it.
+  const path = /^\/s\/[A-Za-z0-9_-]{22}\/?$/.test(url.pathname) ? "/" : url.pathname;
+  const res = await c.env.ASSETS.fetch(new Request(new URL(path, url), { method: c.req.method, headers: c.req.raw.headers, redirect: "manual" }));
+  if ([301, 302, 303, 307, 308].includes(res.status)) return json(c, 404, { error: "Not found" }); // 304 (cached copy is fine) passes
   if (res.status === 404) return json(c, 404, { error: "Not found" });
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY)) out.headers.set(k, v);
-  if (url.pathname === "/" || url.pathname.endsWith(".html")) out.headers.set("cache-control", "no-cache");
+  if (path === "/" || url.pathname.endsWith(".html")) out.headers.set("cache-control", "no-cache");
   else if (url.pathname.startsWith("/assets/")) out.headers.set("cache-control", "public, max-age=31536000, immutable");
   return out;
 });

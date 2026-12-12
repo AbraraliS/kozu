@@ -2,12 +2,12 @@
 import { usePullRefresh } from "../../lib/refresh";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { Switch, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { saveSettings, useSettings, useBalances, useHoldings } from "../../lib/hooks";
 import { summary } from "../../lib/invest";
 import { Account, averageSpend, budgetLeft, budgetPace, coverOverspending, leftToPlan, savingsRate, planFor, categoriesFor, catOf, flows, isParty, kindOf, monthKey, periodSummary, today, totals } from "../../lib/money";
 import { catIcon, Icon, KIND_ICON } from "../../ui/Icon";
-import { Button, Chip, Field, Amount, Card, IconButton, Press, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
+import { Toggle, Button, Chip, Field, Amount, Card, IconButton, Press, Row, Section, Segmented, T, Empty, haptic, rupees, usePrivacy } from "../../ui/kit";
 import { formatMoney } from "../../lib/currency";
 import { toast } from "../../ui/toast";
 import { MovableRows } from "../../ui/MovableRows";
@@ -16,6 +16,7 @@ import { Fab, Screen } from "../../ui/Screen";
 import { DatePicker } from "../../ui/DatePicker";
 import { font, radius, space, useTheme } from "../../ui/theme";
 import { LinearGradient } from "expo-linear-gradient";
+import { moveBudget, tagTotals } from "../../lib/actual";
 
 /** "Bank" under "Bank" says nothing; "UPI / Wallet" under "UPI" neither. */
 const sameWord = (label: string, name: string) => label.toLowerCase().split(/[^a-z]+/).includes(name.toLowerCase().trim());
@@ -272,6 +273,19 @@ function SpendingPlan({ month, txns }: { month: string; txns: any[] }) {
   const [category, setCategory] = useState("Other");
   const [input, setInput] = useState("");
   const [saving, setSaving] = useState(false);
+  const [moving, setMoving] = useState<{ from: string; to: string; amount: string } | null>(null);
+  const tags = useMemo(() => tagTotals(txns, month).slice(0, 6), [txns, month]);
+  const doMove = async () => {
+    if (!moving) return;
+    const giver = rows.find((r) => r.name === moving.from);
+    try {
+      const next = moveBudget(plan, moving.from, moving.to, Number(moving.amount), giver?.left);
+      await saveSettings({ spendingPlans: { ...plans, [month]: next } });
+      setMoving(null);
+      haptic.success();
+      toast(`${rupees(Number(moving.amount))} ${moving.from} → ${moving.to}`, { action: { label: "Undo", run: () => { void saveSettings({ spendingPlans: { ...plans, [month]: plan } }); } } });
+    } catch (e: any) { toast(e?.message || "Could not move the money.", { error: true }); }
+  };
   const select = (name: string) => {
     setCategory(name);
     setInput(plan[name] == null ? "" : String(plan[name]));
@@ -336,6 +350,32 @@ function SpendingPlan({ month, txns }: { month: string; txns: any[] }) {
             } catch { toast("Could not move the money. Try again.", { error: true }); }
           }} />
         ) : null}
+        {rows.some((r) => r.left > 0) && rows.length > 1 && !moving ? (
+          <Button testID="move-budget" title="Move money" icon="move" kind="secondary" small style={{ marginTop: space.s, alignSelf: "flex-start" }}
+            onPress={() => { const from = [...rows].sort((a, b) => b.left - a.left)[0].name; setMoving({ from, to: rows.find((r) => r.name !== from)!.name, amount: "" }); }} />
+        ) : null}
+        {moving ? <View testID="move-form" style={{ gap: space.s, marginTop: space.s }}>
+          <T v="caption" c="label2">From</T>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {rows.filter((r) => r.left > 0).map((r) => <Chip key={r.name} label={`${r.name} · ${rupees(r.left)}`} active={moving.from === r.name} onPress={() => setMoving({ ...moving, from: r.name })} />)}
+          </View>
+          <T v="caption" c="label2">To</T>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {rows.filter((r) => r.name !== moving.from).map((r) => <Chip key={r.name} label={r.name} active={moving.to === r.name} onPress={() => setMoving({ ...moving, to: r.name })} />)}
+          </View>
+          <Field label="Amount" keyboardType="decimal-pad" value={moving.amount} onChangeText={(amount) => setMoving({ ...moving, amount })} />
+          <View style={{ flexDirection: "row", gap: space.s }}>
+            <Button title="Cancel" kind="secondary" style={{ flex: 1 }} onPress={() => setMoving(null)} />
+            <Button testID="move-save" title="Move" style={{ flex: 1 }} disabled={!(Number(moving.amount) > 0) || moving.from === moving.to} onPress={doMove} />
+          </View>
+        </View> : null}
+        {tags.length ? <View style={{ marginTop: space.s, paddingTop: space.s, borderTopWidth: 0.5, borderColor: t.sep, gap: 4 }}>
+          <T v="caption" c="label2">Tags this month</T>
+          {tags.map((g) => <View key={g.tag} style={{ flexDirection: "row", alignItems: "center", minHeight: 32 }}>
+            <T v="callout" style={{ flex: 1 }}>#{g.tag} <T v="caption" c="label2">· {g.count}</T></T>
+            <Amount value={g.spent} />
+          </View>)}
+        </View> : null}
         {Object.keys(avg).length && (!Object.keys(plan).length || editing) ? (
           <Button testID="fill-average" title="Fill from last 3 months" icon="bolt" kind="secondary" small style={{ marginTop: space.s, alignSelf: "flex-start" }} onPress={async () => {
             try {
@@ -347,7 +387,7 @@ function SpendingPlan({ month, txns }: { month: string; txns: any[] }) {
         {Object.keys(plan).length ? (
           <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, borderTopWidth: 0.5, borderColor: t.sep, marginTop: space.s }}>
             <T v="footnote" c="label2" style={{ flex: 1 }}>Carry unspent to next month</T>
-            <Switch accessibilityLabel="Carry unspent to next month" value={rollover} onValueChange={(on) => { void saveSettings({ budgetRollover: on }); }} />
+            <Toggle label="Carry unspent to next month" value={rollover} onValueChange={(on) => { void saveSettings({ budgetRollover: on }); }} />
           </View>
         ) : null}
         {!Object.keys(plan).length && !editing ? <T v="footnote" c="label2">Set a category target to track what is left this month.</T> : null}

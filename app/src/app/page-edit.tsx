@@ -2,7 +2,7 @@
 import { SheetScroll } from "../ui/SheetScroll";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
-import { Switch, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccounts, useTxns } from "../lib/hooks";
 import { Account, KINDS, Kind, today } from "../lib/money";
@@ -10,7 +10,7 @@ import { useVault } from "../lib/vault";
 import { cardForKind } from "../lib/link";
 import { useTabs } from "../lib/tabs";
 import { Icon, KIND_ICON } from "../ui/Icon";
-import { Button, Field, Press, T, haptic, useHomeCurrency } from "../ui/kit";
+import { Toggle, Button, Field, Press, T, haptic, useHomeCurrency } from "../ui/kit";
 import { CurrencyPicker } from "../features/CurrencyPicker";
 import { toast } from "../ui/toast";
 import { radius, space, useTheme } from "../ui/theme";
@@ -79,7 +79,7 @@ export default function PageEdit() {
             {([["hideOnToday", "Hide place on Today"], ["excludeFromTodayBalance", "Exclude from Today's in-hand balance"]] as const).map(([key, label]) => (
               <View key={key} style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}>
                 <T v="callout" style={{ flex: 1 }}>{label}</T>
-                <Switch accessibilityLabel={label} value={!!d[key]} onValueChange={(enabled) => set({ [key]: enabled })} />
+                <Toggle label={label} value={!!d[key]} onValueChange={(enabled) => set({ [key]: enabled })} />
               </View>
             ))}
           </View>

@@ -3,14 +3,15 @@
 // pushes away an Undo or an error: it waits its turn, and the same text twice just stays a little longer.
 import { Pressable, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { FadeInDown, FadeOutDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { FadeOut, ZoomIn, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { create } from "zustand";
 import { decideToast, toastMs } from "../lib/toastRules";
 import { Icon } from "./Icon";
 import { T } from "./kit";
-import { useTheme } from "./theme";
+import { Glass } from "./Glass";
+import { springs, useTheme } from "./theme";
 
 type Toast = { id: number; text: string; action?: { label: string; run: () => void }; error?: boolean; ms?: number };
 type Opts = { action?: Toast["action"]; error?: boolean; ms?: number };
@@ -62,15 +63,18 @@ export function ToastHost() {
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 96, alignItems: "center" }}>
       <GestureDetector gesture={pan}>
-        <Animated.View key={t.id} entering={FadeInDown.duration(220)} exiting={FadeOutDown.duration(160)} accessibilityLiveRegion="polite" accessibilityRole="alert"
-          style={[{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: th.dark ? "#2C2C2E" : "#1C1C1E", paddingLeft: 16, paddingRight: t.action ? 8 : 18, minHeight: 48, paddingVertical: 6, borderRadius: 24, maxWidth: "90%", boxShadow: "0 8px 24px rgba(0,0,0,0.25)" }, drag]}>
-          <Icon name={t.error ? "warn" : "checkCircle"} size={18} color={t.error ? th.red : "#3DDC84"} />
-          <T v="sub" style={{ color: "#fff", flexShrink: 1 }} lines={2}>{t.text}</T>
-          {t.action ? (
-            <Pressable onPress={() => { const run = t.action!.run; hideToast(); run(); }} hitSlop={8} style={{ paddingHorizontal: 12, height: 36, justifyContent: "center", borderRadius: 18, backgroundColor: "rgba(255,255,255,0.12)" }}>
-              <T v="label" style={{ color: "#E8C36A" }}>{t.action.label}</T>
-            </Pressable>
-          ) : null}
+        {/* Reference toast: glass, 22 corners; arrives from 0.8 scale on the press spring, leaves softly. */}
+        <Animated.View key={t.id} entering={ZoomIn.springify().mass(1).stiffness(springs.press.stiffness).damping(springs.press.damping).withInitialValues({ transform: [{ scale: 0.8 }] })}
+          exiting={FadeOut.duration(150)} accessibilityLiveRegion="polite" accessibilityRole="alert" style={[{ maxWidth: "90%" }, drag]}>
+          <Glass radius={22} strong style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 16, paddingRight: t.action ? 8 : 18, minHeight: 48, paddingVertical: 6 }}>
+            <Icon name={t.error ? "warn" : "checkCircle"} size={18} color={t.error ? th.red : th.green} />
+            <T v="sub" style={{ color: th.label, flexShrink: 1, fontFamily: undefined }} lines={2}>{t.text}</T>
+            {t.action ? (
+              <Pressable onPress={() => { const run = t.action!.run; hideToast(); run(); }} hitSlop={8} style={({ pressed }) => ({ paddingHorizontal: 14, height: 32, justifyContent: "center", borderRadius: 16, backgroundColor: pressed ? th.fill2 : th.fill, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+                <T v="label" style={{ color: th.accent }}>{t.action.label}</T>
+              </Pressable>
+            ) : null}
+          </Glass>
         </Animated.View>
       </GestureDetector>
     </View>

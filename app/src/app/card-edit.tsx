@@ -7,7 +7,7 @@ import { isParty } from "../lib/money";
 import { useAccounts } from "../lib/hooks";
 import { useEffect, useState } from "react";
 import { verifyUser } from "../lib/biometric";
-import { ScrollView, Switch, useWindowDimensions, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 import { SheetScroll } from "../ui/SheetScroll";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,7 +23,7 @@ import { loadPhoto, savePhoto, useVault, deletePhoto } from "../lib/vault";
 import { useCardDraft } from "./card-new";
 import { useQrResult } from "./qr";
 import { Icon } from "../ui/Icon";
-import { Button, Chip, Field, IconButton, Press, T, haptic } from "../ui/kit";
+import { Toggle, Button, Chip, Field, IconButton, Press, T, haptic } from "../ui/kit";
 import { toast } from "../ui/toast";
 import { radius, space, useTheme } from "../ui/theme";
 import { WalletCard } from "../ui/WalletCard";
@@ -176,7 +176,7 @@ function CardEdit() {
                 <T v="callout">Count in my money</T>
                 <T v="footnote" c="label2">{lk === "card" ? "Shows what you owe on Today and Khata" : "Adds it to what you hold"}</T>
               </View>
-              <Switch testID="count-switch" value={count} onValueChange={(v) => { haptic.tap(); setCount(v); }} trackColor={{ true: t.accent, false: t.fill }} thumbColor="#fff" />
+              <Toggle testID="count-switch" value={count} onValueChange={(v) => { haptic.tap(); setCount(v); }} />
             </View>
             {count ? (
               <>

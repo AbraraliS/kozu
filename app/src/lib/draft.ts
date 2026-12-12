@@ -9,7 +9,7 @@ type Draft = {
   proposals: Proposal[];
   words: string[];
   text: string;
-  source: "diary" | "voice" | "scan" | "sms";
+  source: "diary" | "voice" | "scan" | "sms" | "import";
   photo?: string; // base64 of a bill to keep with the entry
   pendingIds: string[];
   /** Kozu AI is still reading; its answer replaces the proposals when it comes. */

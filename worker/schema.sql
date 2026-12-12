@@ -29,7 +29,13 @@ CREATE TABLE IF NOT EXISTS shares (
   vault_id TEXT NOT NULL,
   blob TEXT NOT NULL,
   created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
+  expires_at INTEGER NOT NULL,
+  mode TEXT NOT NULL DEFAULT 'public', -- public (key in the link) or private (password)
+  salt TEXT,                           -- private: Argon2id salt (public value)
+  kdf TEXT,                            -- private: Argon2id settings (JSON)
+  burn INTEGER NOT NULL DEFAULT 0,     -- 1: opened once, then deleted
+  claim_hash TEXT,                     -- private/burn: hash of the claim token derived from the key
+  fails INTEGER NOT NULL DEFAULT 0     -- wrong passwords so far
 );
 CREATE INDEX IF NOT EXISTS shares_vault ON shares (vault_id, expires_at);
 

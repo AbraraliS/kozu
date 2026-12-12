@@ -23,6 +23,21 @@ function unwrapInWorker(record: KeyInfo["password"], password: string, onProgres
   });
 }
 
+/** Argon2id of a share password, off the page. */
+export function kekInWorker(password: string, salt: Uint8Array, kdf: C.Kdf, onProgress?: (p: number) => void) {
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const w = new Worker(new URL("./argon.worker.ts", import.meta.url), { type: "module" });
+    w.onmessage = (e) => {
+      if (e.data.progress != null) return onProgress?.(e.data.progress);
+      w.terminate();
+      if (e.data.key) resolve(new Uint8Array(e.data.key));
+      else reject(new Error("This browser could not check the password."));
+    };
+    w.onerror = () => { w.terminate(); reject(new Error("This browser could not check the password.")); };
+    w.postMessage({ password, kek: { salt, kdf } });
+  });
+}
+
 /** The key info and vault key after the password. Throws ApiError with needCode when 2FA asks for a code. */
 export async function link(code: string, password: string, otp: string | undefined, onProgress?: (p: number) => void): Promise<Linked> {
   const parsed = parseLinkCode(code);

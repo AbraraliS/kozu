@@ -558,6 +558,7 @@ export default function NoteEditor() {
                 {canIndent(blocks[focus]) ? <MenuRow icon="right" label="Indent line" onPress={() => { setPanel(null); shiftLine(1); }} /> : null}
                 {canIndent(blocks[focus]) && (blocks[focus]?.ind || 0) > 0 ? <MenuRow icon="left" label="Outdent line" onPress={() => { setPanel(null); shiftLine(-1); }} /> : null}
                 <MenuRow testID="note-select" icon="checklist" label="Select lines" onPress={() => { setPanel(null); Keyboard.dismiss(); setPicked(focus >= 0 && blocks[focus] ? [focus] : []); }} />
+                <MenuRow testID="note-share" icon="link" label="Share link" onPress={async () => { setPanel(null); await flush(); if (recId.current) router.push({ pathname: "/note-share", params: { id: recId.current } }); else toast("Write something first"); }} />
                 <MenuRow icon="find" label="Find in note" onPress={() => setPanel("find")} />
                 <MenuRow icon="star" label="Colour" onPress={() => setPanel("colour")} />
                 <MenuRow icon="tag" label="Labels" onPress={() => setPanel("labels")} />

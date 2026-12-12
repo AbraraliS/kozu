@@ -14,6 +14,7 @@ import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBalances, useSettings } from "../../lib/hooks";
 import { reminderText } from "../../lib/recurring";
+import { agingBuckets, openItems, simpleInterest } from "../../lib/actual";
 import { isLiquid, isParty, kindOf, nowTime, today, Txn } from "../../lib/money";
 import { useVault } from "../../lib/vault";
 import { currencyOf, formatMoney, hiddenMoney, homeCurrency, pageCurrency } from "../../lib/currency";
@@ -31,6 +32,7 @@ export default function Page() {
   const settings = useSettings();
   const a = accounts.find((x) => x.id === id);
   const [view, setView] = useState<"history" | "ledger">(firstView === "ledger" ? "ledger" : "history");
+  const [rate, setRate] = useState(12);
   const per = useMemo(() => periods(today()), []);
   const [pid, setPid] = useState("month");
   const period = per.find((x) => x.id === pid)!;
@@ -57,6 +59,9 @@ export default function Page() {
   const headline = party ? (v > 0 ? `${a.name} owes you` : v < 0 ? (a.kind === "business" ? `You hold ${a.name}'s` : `You owe ${a.name}`) : "All settled") : "Balance";
   const since = party && v ? oldestOpen(a.id, Number(a.opening) || 0, a.openingDate, txns as Txn[]) : null;
   const sinceDays = since ? Math.max(0, Math.round((Date.parse(today()) - Date.parse(since)) / 86400000)) : 0;
+  // Age of what is open (oldest advance settled first) and a simple-interest preview: shown, never booked.
+  const open = party && v && sinceDays > 30 ? openItems(a.id, txns as Txn[], Number(a.opening) || 0, a.openingDate || "0000-00-00") : [];
+  const age = open.length ? agingBuckets(open, today()) : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
@@ -90,6 +95,22 @@ export default function Page() {
               {party && v !== 0 ? <Button testID="settle" title="Settle" icon="checkCircle" kind="secondary" style={{ flex: 1 }} onPress={() => { haptic.tap(); setSettling(true); }} /> : null}
               <Button title="Add entry" icon="add" kind="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: "/entry", params: { kind: party ? "transfer" : "expense" } })} />
             </View>
+            {age && view === "history" ? (
+              <Card testID="debt-age" style={{ marginTop: space.l, gap: 8 }}>
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  {(["0-30", "31-60", "61-90", "90+"] as const).map((b) => (
+                    <View key={b} style={{ flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 14, backgroundColor: age[b] ? (b === "90+" || b === "61-90" ? t.orange + "1f" : t.fill) : "transparent" }}>
+                      <T v="caption" c="label2">{b} d</T>
+                      <T v="footnote" c={age[b] ? "label" : "label3"}>{hide ? "•••" : age[b] ? rupees(Math.abs(age[b])) : "-"}</T>
+                    </View>
+                  ))}
+                </View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <T v="footnote" c="label2" style={{ flex: 1 }}>Interest {rate}% a year{hide ? "" : ` · ${rupees(Math.abs(simpleInterest(open, rate, today())))}`}</T>
+                  {[12, 18, 24].map((r) => <Chip key={r} label={`${r}%`} active={rate === r} onPress={() => setRate(r)} />)}
+                </View>
+              </Card>
+            ) : null}
             <View style={{ marginTop: space.xl, marginBottom: space.m }}>
               <Segmented value={view} options={[["history", "History"], ["ledger", "Ledger"]]} onChange={(v) => { haptic.tap(); setView(v); }} />
             </View>

@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { allLabels, matches, nextKind, shortcut, sortNotes, type Block, type BlockKind } from "@app/notes";
-import { parseTable } from "@app/noteai";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { allLabels, matches, sortNotes, type Block, type BlockKind } from "@app/notes";
+import type { EditorApi } from "./BlockEditor";
+
+// The editor (Tiptap) loads only when a note opens.
+const BlockEditor = lazy(() => import("./BlockEditor"));
 import { ofType, type Data, type Rec } from "../lib/records";
 import * as session from "../lib/session";
-import { shareLink } from "../lib/share";
 import { when } from "./format";
 
 type Note = Rec & { title: string; blocks: Block[]; labels?: string[]; color?: string; pinned?: boolean; archived?: boolean };
@@ -65,6 +67,9 @@ const KINDS: { k: BlockKind; label: string }[] = [
   { k: "h", label: "Heading" },
   { k: "b", label: "Bullet" },
   { k: "c", label: "Checklist" },
+  { k: "n", label: "Numbered" },
+  { k: "q", label: "Quote" },
+  { k: "cd", label: "Code" },
 ];
 const COLORS = ["", "#F4C95D", "#F28B82", "#A7D8A0", "#9EC9F5", "#C7B5F0", "#F6AE7A"];
 
@@ -76,14 +81,13 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
   const [color, setColor] = useState(note?.color || "");
   const [pinned, setPinned] = useState(!!note?.pinned);
   const [archived, setArchived] = useState(!!note?.archived);
-  const [focus, setFocus] = useState(0);
+  const [kind, setKind] = useState<BlockKind | null>(null);
   const [sharing, setSharing] = useState(false);
-  const refs = useRef<(HTMLTextAreaElement | null)[]>([]);
+  const api = useRef<EditorApi | null>(null);
   const dirty = useRef(false);
-  const focusNext = useRef<{ i: number; at: "start" | "end" } | null>(null);
 
   const fields = () => {
-    const clean = blocks.filter((b, i) => b.k === "p" || b.k === "tb" || b.text.trim() || i < blocks.length - 1);
+    const clean = blocks.filter((b, i) => b.k === "p" || b.k === "tb" || b.k === "hr" || b.text.trim() || i < blocks.length - 1);
     return {
       title: title.trim(),
       blocks: clean.length ? clean : [],
@@ -111,66 +115,6 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
   useEffect(() => () => latest.current(), []);
   const touch = () => (dirty.current = true);
 
-  const setBlock = (i: number, patch: Partial<Block>) => {
-    touch();
-    setBlocks((bs) => bs.map((b, j) => (j === i ? { ...b, ...patch } : b)));
-  };
-  useLayoutEffect(() => {
-    refs.current.forEach((el) => {
-      if (!el) return;
-      el.style.height = "auto";
-      el.style.height = `${el.scrollHeight}px`;
-    });
-    const f = focusNext.current;
-    if (f) {
-      focusNext.current = null;
-      const el = refs.current[f.i];
-      if (el) {
-        el.focus();
-        const pos = f.at === "start" ? 0 : el.value.length;
-        el.setSelectionRange(pos, pos);
-      }
-    }
-  });
-
-  const onKey = (i: number, e: KeyboardEvent<HTMLTextAreaElement>) => {
-    const el = e.currentTarget;
-    const b = blocks[i];
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      touch();
-      if ((b.k === "c" || b.k === "b") && !b.text.trim()) return setBlock(i, { k: "t" });
-      const before = b.text.slice(0, el.selectionStart);
-      const after = b.text.slice(el.selectionEnd);
-      const nb: Block = { k: nextKind({ ...b, text: before || b.text }), text: after, ...(b.k === "c" ? { done: false } : {}) };
-      setBlocks((bs) => [...bs.slice(0, i), { ...b, text: before }, nb, ...bs.slice(i + 1)]);
-      focusNext.current = { i: i + 1, at: "start" };
-    } else if (e.key === "Backspace" && el.selectionStart === 0 && el.selectionEnd === 0) {
-      if (b.k !== "t") {
-        e.preventDefault();
-        return setBlock(i, { k: "t", done: undefined });
-      }
-      const prev = blocks[i - 1];
-      if (i > 0 && prev && prev.k !== "p" && prev.k !== "tb") {
-        e.preventDefault();
-        touch();
-        setBlocks((bs) => [...bs.slice(0, i - 1), { ...prev, text: prev.text + b.text }, ...bs.slice(i + 1)]);
-        focusNext.current = { i: i - 1, at: "end" };
-        // caret lands at the end of the joined text; fine for a short join
-      }
-    } else if (e.key === "ArrowUp" && el.selectionStart === 0 && i > 0) {
-      focusNext.current = { i: i - 1, at: "end" };
-      setFocus(i - 1);
-    }
-  };
-
-  const onText = (i: number, text: string) => {
-    const b = blocks[i];
-    const s = b.k === "t" ? shortcut(text) : null;
-    if (s) setBlock(i, s);
-    else setBlock(i, { text });
-  };
-
   const remove = () => {
     if (id && confirm("Delete this note? It goes to the recycle bin on your phone.")) {
       dirty.current = false;
@@ -179,7 +123,6 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
     }
   };
 
-  const current = blocks[focus];
   return (
     <div className="editor">
       <div className="spread" style={{ marginBottom: 8 }}>
@@ -195,41 +138,16 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
         <input className="title" placeholder="Title" value={title} onChange={(e) => { touch(); setTitle(e.target.value); }} aria-label="Title" />
         <div className="kinds" style={{ margin: "4px 0 10px" }}>
           {KINDS.map((k) => (
-            <button key={k.k} className={`chip ${current?.k === k.k ? "gold" : ""}`} style={{ border: 0 }}
+            <button key={k.k} className={`chip ${kind === k.k ? "gold" : ""}`} style={{ border: 0 }} aria-pressed={kind === k.k}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => current && current.k !== "p" && current.k !== "tb" && setBlock(focus, { k: k.k, ...(k.k === "c" ? { done: !!current.done } : { done: undefined }) })}>
+              onClick={() => api.current?.setKind(k.k)}>
               {k.label}
             </button>
           ))}
         </div>
-        {blocks.map((b, i) => {
-          if (b.k === "p") {
-            const url = session.photo(b.text);
-            return <div className="blk" key={i}>{url ? <img src={url} alt="" /> : <span className="faint small">Photo</span>}</div>;
-          }
-          if (b.k === "tb") {
-            const rows = parseTable(b.text);
-            return (
-              <div className="blk" key={i} style={{ overflowX: "auto" }}>
-                <table className="tb"><tbody>{rows.map((r, ri) => <tr key={ri}>{r.map((c, ci) => <td key={ci}>{c}</td>)}</tr>)}</tbody></table>
-              </div>
-            );
-          }
-          return (
-            <div key={i} className={`blk ${b.k} ${b.done ? "done" : ""}`}>
-              {b.k === "c" ? <input type="checkbox" checked={!!b.done} onChange={(e) => setBlock(i, { done: e.target.checked })} aria-label="Done" /> : b.k === "b" ? <span className="glyph">•</span> : null}
-              <textarea
-                ref={(el) => { refs.current[i] = el; }}
-                rows={1}
-                value={b.text}
-                placeholder={i === 0 && blocks.length === 1 ? "Write…" : ""}
-                onFocus={() => setFocus(i)}
-                onChange={(e) => onText(i, e.target.value)}
-                onKeyDown={(e) => onKey(i, e)}
-              />
-            </div>
-          );
-        })}
+        <Suspense fallback={<div className="kz-editor faint">{blocks.map((b) => b.text).join("\n") || "Write…"}</div>}>
+          <BlockEditor blocks={blocks} api={api} photo={(pid) => session.photo(pid) || undefined} onKind={setKind} onChange={(bs) => { touch(); setBlocks(bs); }} />
+        </Suspense>
       </div>
       <div className="card" style={{ marginTop: 14 }}>
         <label className="lbl" htmlFor="labels" style={{ marginTop: 0 }}>Labels</label>
@@ -251,49 +169,79 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
 // ---------- Sharing ----------
 function ShareDialog({ note, onClose }: { note: Note; onClose: () => void }) {
   const [ttl, setTtl] = useState(session.SHARE_TTLS[1].ms);
-  const [link, setLink] = useState("");
+  const [mode, setMode] = useState<"public" | "private">("public");
+  const [burn, setBurn] = useState(false);
+  const [own, setOwn] = useState(false);
+  const [pw, setPw] = useState("");
+  const [made, setMade] = useState<{ link: string; password?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState("");
   const make = async () => {
+    if (mode === "private" && own && pw.length < 12) return setError("Use 12 or more characters, or let Kozu make the password.");
     setBusy(true);
     setError("");
     try {
-      const s = await session.shareNote(note, ttl);
-      setLink(shareLink(location.href, session.getView().url, s.id, s.key));
+      const s = await session.shareNote(note, ttl, { mode, burn, password: mode === "private" && own ? pw : undefined });
+      setMade({ link: s.link, password: s.password });
+      setPw("");
     } catch (e: any) {
       setError(String(e?.message || e));
     } finally {
       setBusy(false);
     }
   };
-  const copy = async () => {
-    await navigator.clipboard.writeText(link);
-    setCopied(true);
+  const copy = async (what: string, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopied(what);
   };
   return (
     <div className="scrim" onClick={onClose}>
       <div className="dialog" role="dialog" aria-modal="true" aria-label="Share note" onClick={(e) => e.stopPropagation()}>
         <h2>Share a note</h2>
-        <p className="muted small">Anyone with the link can read this note until it expires. It is encrypted; the key is only in the link. Photos are left out.</p>
-        {!link ? (
+        {!made ? (
           <>
-            <div className="seg" style={{ marginTop: 10 }}>
+            <div className="seg" role="radiogroup" aria-label="Who can open it" style={{ marginTop: 10 }}>
+              <button aria-pressed={mode === "public"} onClick={() => setMode("public")}>Link</button>
+              <button aria-pressed={mode === "private"} onClick={() => setMode("private")}>Password</button>
+            </div>
+            <p className="muted small" style={{ marginTop: 8 }}>
+              {mode === "public"
+                ? "The key is inside the link. Send the link only to the person it is for."
+                : "The link alone does not open it. Send the password another way (say it, or a different app). Good for keys and .env files."}
+            </p>
+            {mode === "private" ? (
+              <label className="small" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} /> Use my own password
+              </label>
+            ) : null}
+            {mode === "private" && own ? <input className="field" type="password" autoComplete="new-password" placeholder="12+ characters" value={pw} onChange={(e) => setPw(e.target.value)} style={{ marginTop: 8 }} /> : null}
+            <label className="small" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+              <input type="checkbox" checked={burn} onChange={(e) => setBurn(e.target.checked)} /> Open once, then delete
+            </label>
+            <div className="seg" style={{ marginTop: 12 }}>
               {session.SHARE_TTLS.map((t) => <button key={t.ms} aria-pressed={ttl === t.ms} onClick={() => setTtl(t.ms)}>{t.label}</button>)}
             </div>
+            <p className="faint small" style={{ marginTop: 8 }}>Encrypted in this browser. Photos are left out.</p>
             {error ? <div className="error">{error}</div> : null}
             <div className="row" style={{ marginTop: 18, justifyContent: "flex-end" }}>
               <button className="btn ghost" onClick={onClose}>Cancel</button>
-              <button className="btn primary" disabled={busy} onClick={make}>{busy ? "Making…" : "Make link"}</button>
+              <button className="btn primary" disabled={busy} onClick={make}>{busy ? "Encrypting…" : "Make link"}</button>
             </div>
           </>
         ) : (
           <>
             <div className="copybox">
-              <input className="field" readOnly value={link} onFocus={(e) => e.target.select()} aria-label="Link" />
-              <button className="btn primary" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+              <input className="field" readOnly value={made.link} onFocus={(e) => e.target.select()} aria-label="Link" />
+              <button className="btn primary" onClick={() => copy("link", made.link)}>{copied === "link" ? "Copied" : "Copy"}</button>
             </div>
-            <p className="faint small">Kozu does not keep this link. Copy it now. Stop it any time in Shared links.</p>
+            {made.password ? (
+              <div className="copybox" style={{ marginTop: 8 }}>
+                <input className="field num" readOnly value={made.password} title="Password" onFocus={(e) => e.target.select()} aria-label="Password" />
+                <button className="btn" onClick={() => copy("pw", made.password!)}>{copied === "pw" ? "Copied" : "Copy"}</button>
+              </div>
+            ) : null}
+            <p className="faint small">Kozu does not keep {made.password ? "this link or password" : "this link"}. Copy {made.password ? "them" : "it"} now.{burn ? " It opens once." : ""} Stop it any time in Shared links.</p>
             <div className="row" style={{ marginTop: 10, justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Done</button></div>
           </>
         )}
@@ -303,7 +251,7 @@ function ShareDialog({ note, onClose }: { note: Note; onClose: () => void }) {
 }
 
 function SharesDialog({ onClose }: { onClose: () => void }) {
-  const [list, setList] = useState<{ id: string; createdAt: number; expiresAt: number }[] | null>(null);
+  const [list, setList] = useState<{ id: string; createdAt: number; expiresAt: number; mode?: string; burn?: boolean }[] | null>(null);
   const [error, setError] = useState("");
   const load = () => session.myShares().then((r) => { setList(r.shares); if (r.off) setError("Sharing is not set up on your sync server yet."); }).catch((e) => setError(String(e?.message || e)));
   useEffect(() => { load(); }, []);
@@ -326,7 +274,7 @@ function SharesDialog({ onClose }: { onClose: () => void }) {
           <div className="list" style={{ marginTop: 12, boxShadow: "none", border: "1px solid var(--sep)" }}>
             {list.map((s) => (
               <div className="item" key={s.id}>
-                <div className="grow"><div className="small">Made {when(s.createdAt)}</div><div className="faint small">Ends {when(s.expiresAt)}</div></div>
+                <div className="grow"><div className="small">{s.mode === "private" ? "Password" : "Link"}{s.burn ? " · opens once" : ""} · made {when(s.createdAt)}</div><div className="faint small">Ends {when(s.expiresAt)}</div></div>
                 <button className="btn sm danger" onClick={() => stop(s.id)}>Stop</button>
               </div>
             ))}

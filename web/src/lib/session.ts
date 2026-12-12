@@ -4,8 +4,10 @@
 // browser on the phone (or Sign out) ends it. Auto-lock after inactivity, and when the tab sits hidden a while.
 import { useSyncExternalStore } from "react";
 import * as api from "./api";
+import { HERE } from "./api";
 import * as C from "@app/crypto";
-import { makeShare } from "./share";
+import { makeShare2, shareLink, shareLink2, type ShareMode } from "./share";
+import { kekInWorker } from "./unlock";
 import { applyRows, binRecord, emptyData, noteRecord, photoUrl, rowOf, tombstone, type Data, type NoteFields, type Rec, type Row } from "./records";
 import type { Linked } from "./unlock";
 
@@ -229,11 +231,15 @@ export const SHARE_TTLS = [
   { label: "7 days", ms: 7 * 24 * 3600_000 },
   { label: "30 days", ms: 30 * 24 * 3600_000 },
 ];
-export async function shareNote(note: Rec, ttl: number) {
+/** Share a note. Public: key in the link. Private: a password (made for you, or yours). Burn: opens once. */
+export async function shareNote(note: Rec, ttl: number, o: { mode: ShareMode; burn: boolean; password?: string } = { mode: "public", burn: false }) {
   if (!key) throw new Error("Locked");
-  const s = makeShare({ title: note.title, blocks: note.blocks });
-  const res = await api.createShare(view.url, token, view.vaultId, s.id, s.blob, ttl);
-  return { ...s, expiresAt: res.expiresAt };
+  const s = await makeShare2({ title: note.title, blocks: note.blocks }, { ...o, kek: kekInWorker });
+  const res = await api.createShare(view.url, token, view.vaultId, s.id, s.blob, ttl, { mode: s.mode, burn: s.burn, salt: s.salt, kdf: s.kdf, claimHash: s.claimHash });
+  // Same-origin link when this page is the Kozu server; else the older #/s link form for public shares.
+  const here = HERE && view.url.replace(/\/$/, "") === HERE;
+  const link = here || o.mode === "private" || o.burn ? shareLink2(view.url, s.id, s.key) : shareLink(location.href, view.url, s.id, s.key!);
+  return { link, password: s.password, expiresAt: res.expiresAt };
 }
 export const myShares = () => api.listShares(view.url, token, view.vaultId);
 export const stopShare = (id: string) => api.deleteShare(view.url, token, view.vaultId, id);

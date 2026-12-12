@@ -1,41 +1,36 @@
 /* Kozu web: the phone app's tokens (app/src/ui/theme.ts) on Inter, light and dark. */
+/* Kozu web on the liquid-glass reference (docs/plans/liquid-glass-catalog.md): grey backdrop, glass surfaces with
+   real backdrop blur, pill controls, the reference blue; Kozu gold kept as --gold. */
 :root {
-  --bg: #f2f2f7;
-  --surface: #ffffff;
-  --surface2: #f2f2f7;
-  --label: #0b0b0f;
-  --label2: rgba(60, 60, 67, 0.66);
-  --label3: rgba(60, 60, 67, 0.36);
-  --sep: rgba(60, 60, 67, 0.14);
-  --fill: rgba(118, 118, 128, 0.12);
-  --fill2: rgba(118, 118, 128, 0.2);
-  --accent: #b8862b;
-  --accent-ink: #ffffff;
-  --accent-soft: rgba(184, 134, 43, 0.14);
-  --green: #1f9d55;
-  --red: #e5483f;
-  --ink: #121116;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
-  --r-s: 10px;
-  --r-m: 14px;
-  --r-l: 20px;
+  --bg: #e4e5e8; --surface: #fafafb; --surface2: #edeef1; --label: #1d1d1f; --label2: #6e6e75; --label3: rgba(110, 110, 117, 0.62);
+  --sep: rgba(0, 0, 0, 0.08); --fill: rgba(0, 0, 0, 0.055); --fill2: rgba(0, 0, 0, 0.08); --accent: #3291ff; --accent-ink: #ffffff;
+  --accent-soft: rgba(50, 145, 255, 0.14); --gold: #b8862b; --green: #1f9d55; --red: #ff383c; --ink: #1d1d1f;
+  --glass: rgba(255, 255, 255, 0.6); --glass-line: rgba(0, 0, 0, 0.1); --popup: rgba(255, 255, 255, 0.86); --popup-line: rgba(0, 0, 0, 0.1);
+  --thumb: #ffffff; --shadow: 0 10px 28px rgba(0, 0, 0, 0.06); --dialog: rgba(250, 250, 251, 0.97);
+  --shadow-pop: 0 20px 48px rgba(0, 0, 0, 0.105), 0 3px 10px rgba(0, 0, 0, 0.045);
+  --r-s: 12px; --r-m: 16px; --r-l: 24px; --r-card: 28px; --r-dialog: 38px;
+  --spring: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0e0e11; --surface: #1b1b1f; --surface2: #25252a; --label: #f4f4f6;
-    --label2: rgba(235, 235, 245, 0.66); --label3: rgba(235, 235, 245, 0.36); --sep: rgba(255, 255, 255, 0.09);
-    --fill: rgba(120, 120, 132, 0.22); --fill2: rgba(120, 120, 132, 0.32); --accent: #e6bf63; --accent-ink: #1a1407;
-    --accent-soft: rgba(230, 191, 99, 0.16); --green: #4ade80; --red: #ff6b63; --shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
+    --bg: #17181c; --surface: #222324; --surface2: #2a2c31; --label: #f5f5f7; --label2: #8d8d95; --label3: rgba(141, 141, 149, 0.62);
+    --sep: rgba(255, 255, 255, 0.08); --fill: rgba(255, 255, 255, 0.06); --fill2: rgba(255, 255, 255, 0.12); --accent: #3291ff; --accent-ink: #ffffff;
+    --accent-soft: rgba(50, 145, 255, 0.18); --gold: #e6bf63; --green: #4ade80; --red: #ff4245; --ink: #f5f5f7;
+    --glass: rgba(255, 255, 255, 0.1); --glass-line: rgba(255, 255, 255, 0.15); --popup: rgba(23, 23, 23, 0.86); --popup-line: rgba(255, 255, 255, 0.14);
+    --thumb: #404040; --shadow: 0 0 0 1px rgba(255, 255, 255, 0.06); --dialog: rgba(34, 35, 36, 0.97);
+    --shadow-pop: 0 22px 55px rgba(0, 0, 0, 0.34);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0e0e11; --surface: #1b1b1f; --surface2: #25252a; --label: #f4f4f6;
-  --label2: rgba(235, 235, 245, 0.66); --label3: rgba(235, 235, 245, 0.36); --sep: rgba(255, 255, 255, 0.09);
-  --fill: rgba(120, 120, 132, 0.22); --fill2: rgba(120, 120, 132, 0.32); --accent: #e6bf63; --accent-ink: #1a1407;
-  --accent-soft: rgba(230, 191, 99, 0.16); --green: #4ade80; --red: #ff6b63; --shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
-  color-scheme: dark;
+    --bg: #17181c; --surface: #222324; --surface2: #2a2c31; --label: #f5f5f7; --label2: #8d8d95; --label3: rgba(141, 141, 149, 0.62);
+    --sep: rgba(255, 255, 255, 0.08); --fill: rgba(255, 255, 255, 0.06); --fill2: rgba(255, 255, 255, 0.12); --accent: #3291ff; --accent-ink: #ffffff;
+    --accent-soft: rgba(50, 145, 255, 0.18); --gold: #e6bf63; --green: #4ade80; --red: #ff4245; --ink: #f5f5f7;
+    --glass: rgba(255, 255, 255, 0.1); --glass-line: rgba(255, 255, 255, 0.15); --popup: rgba(23, 23, 23, 0.86); --popup-line: rgba(255, 255, 255, 0.14);
+    --thumb: #404040; --shadow: 0 0 0 1px rgba(255, 255, 255, 0.06); --dialog: rgba(34, 35, 36, 0.97);
+    --shadow-pop: 0 22px 55px rgba(0, 0, 0, 0.34);
+    color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -184,3 +179,73 @@ table.tb tr:first-child td { font-weight: 600; background: var(--fill); }
 /* Shared note page */
 .shared { max-width: 720px; margin: 0 auto; padding: 40px 20px 80px; }
 .shared .foot { margin-top: 40px; font-size: 13px; color: var(--label3); display: flex; align-items: center; gap: 8px; }
+
+/* ---------- Liquid glass layer (reference recipes) ---------- */
+:focus-visible { outline: 2px solid #3291ff; outline-offset: 2px; }
+.btn { min-height: 44px; padding: 0 20px; background: var(--glass); border: 1px solid var(--glass-line);
+  backdrop-filter: blur(12px) saturate(1.4); -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  transition: transform 150ms var(--spring), background 160ms ease, box-shadow 160ms ease; }
+.btn:hover:not(:disabled) { background: var(--fill2); }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; box-shadow: 0 4px 14px rgba(50, 145, 255, 0.28); }
+.btn.primary:hover:not(:disabled) { background: #2a85f0; }
+.btn.ink { background: var(--ink); color: var(--bg); border-color: transparent; }
+.btn.ghost { background: transparent; border-color: transparent; backdrop-filter: none; }
+.btn.danger { color: var(--red); }
+.btn.sm { min-height: 32px; padding: 0 14px; font-size: 13px; }
+.btn, .tabs button, .seg button { white-space: nowrap; }
+.seg button { padding: 0 10px; }
+.field { border-radius: 999px; padding: 12px 18px; background: var(--glass); border: 1px solid var(--glass-line);
+  backdrop-filter: blur(12px) saturate(1.4); -webkit-backdrop-filter: blur(12px) saturate(1.4); transition: border-color 160ms ease, box-shadow 160ms ease; }
+textarea.field { border-radius: var(--r-m); }
+.field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.card, .list, .note-card { border-radius: var(--r-card); box-shadow: var(--shadow); }
+.note-card { transition: transform 200ms var(--spring), box-shadow 200ms ease; }
+.note-card:hover { transform: translateY(-2px) scale(1.01); box-shadow: var(--shadow-pop); }
+.item { border-top-color: var(--sep); }
+button.item { border-radius: 0; transition: background 120ms ease; }
+.top { background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: saturate(1.5) blur(20px); -webkit-backdrop-filter: saturate(1.5) blur(20px); }
+/* Tabs: rail black 5% / white 8%, 4px inset, a white / neutral-700 pill that springs between options. */
+.tabs, .seg { background: var(--fill); padding: 4px; gap: 4px; border-radius: 999px; }
+.tabs button, .seg button { min-height: 32px; transition: color 200ms ease, background 220ms var(--spring), box-shadow 220ms ease, transform 150ms var(--spring); }
+.tabs button:active, .seg button:active { transform: scale(0.96); }
+.tabs button[aria-selected="true"], .seg button[aria-pressed="true"] { background: var(--thumb); color: var(--label); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.04); }
+.chip { background: var(--fill); }
+.chip.gold { background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--gold); }
+/* Popup / dialog: 86% surface, 16px blur, hairline, two soft shadows; dialog 38 corners, scale .92 -> 1. */
+/* The scrim does the blurring; a dialog inside a blurred scrim cannot blur again, so it is nearly opaque. */
+.scrim { background: rgba(0, 0, 0, 0.3); backdrop-filter: blur(6px) saturate(1.2); -webkit-backdrop-filter: blur(6px) saturate(1.2); animation: fade 200ms ease; }
+.dialog { background: var(--dialog); border: 0.5px solid var(--popup-line); border-radius: var(--r-dialog); padding: 23px 22px 18px;
+  box-shadow: var(--shadow-pop), 0 28px 70px rgba(0, 0, 0, 0.16); animation: pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.12); }
+.dialog h2 { font-size: 17px; line-height: 22px; font-weight: 600; }
+@keyframes pop { from { opacity: 0; transform: scale(0.92); } 50% { opacity: 1; } }
+.gate-card .card { background: var(--popup); border: 0.5px solid var(--popup-line); backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5); }
+body { background: radial-gradient(1200px 600px at 10% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
+  radial-gradient(900px 500px at 110% 10%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 60%), var(--bg); background-attachment: fixed; }
+.blk input[type="checkbox"] { accent-color: var(--accent); }
+.progress > i, .dot.busy { background: var(--accent); }
+.daylist .item[aria-current="true"] { background: var(--accent-soft); }
+
+/* Notes editor (Tiptap, ui/BlockEditor.tsx): one row per Kozu block. */
+.kz-editor { min-height: 140px; white-space: pre-wrap; }
+.kz-doc { outline: none; min-height: 140px; line-height: 1.55; font-size: 16px; }
+.kz-doc .kb { display: flex; gap: 10px; align-items: flex-start; padding: 3px 0; }
+.kz-doc .kb-g { width: 22px; flex: none; text-align: center; color: var(--label2); padding-top: 1px; user-select: none; }
+.kz-doc .kb-g[hidden] { display: none; }
+.kz-doc .kb-t { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+.kz-doc .kb-g input[type="checkbox"] { width: 18px; height: 18px; margin: 3px 2px 0; accent-color: var(--accent); }
+.kz-doc .kb.done .kb-t { text-decoration: line-through; color: var(--label3); }
+.kz-doc .k-h .kb-t { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.kz-doc .k-h.lv2 .kb-t { font-size: 19px; }
+.kz-doc .k-h.lv3 .kb-t { font-size: 17px; }
+.kz-doc .k-q .kb-t { border-left: 3px solid var(--sep); padding-left: 12px; color: var(--label2); }
+.kz-doc .k-co .kb-t { background: var(--fill); border-radius: 14px; padding: 10px 14px; }
+.kz-doc .k-cd .kb-t { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; background: var(--fill); border-radius: 14px; padding: 10px 14px; }
+.kz-doc .k-n .kb-g { font-variant-numeric: tabular-nums; }
+.kz-doc .kb-fold { border: 0; background: none; color: var(--label2); padding: 0; width: 22px; cursor: pointer; }
+.kz-doc .ka { padding: 6px 0; }
+.kz-doc .ka img { max-width: 100%; border-radius: var(--r-m); }
+.kz-doc .ka hr { border: 0; border-top: 1px solid var(--sep); margin: 8px 0; }
+.kz-doc .ka.ProseMirror-selectednode { outline: 2px solid var(--accent); border-radius: 12px; }
+.kz-doc .kb.is-empty .kb-t::before { content: attr(data-placeholder); color: var(--label3); pointer-events: none; float: left; height: 0; }
+.kz-doc .is-empty[data-placeholder]::before { content: attr(data-placeholder); color: var(--label3); pointer-events: none; float: left; height: 0; }

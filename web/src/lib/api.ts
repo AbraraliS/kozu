@@ -54,13 +54,17 @@ export const getKeyinfo = (url: string, vaultId: string, join: string, code?: st
 export type SyncRes = { cursor: number; more: boolean; records: { id: string; updatedAt: number; deleted: number; blob: string }[]; keyinfo?: KeyInfo };
 export const sync = (url: string, token: string, body: { vaultId: string; since: number; push: unknown[] }) => call<SyncRes>(url, "/api/v1/sync", { body, token });
 
-export const createShare = (url: string, token: string, vaultId: string, id: string, blob: string, ttl: number) =>
-  call<{ id: string; expiresAt: number }>(url, "/api/v1/share", { body: { vaultId, id, blob, ttl }, token });
+export type ShareExtra = { mode?: "public" | "private"; burn?: boolean; salt?: string; kdf?: unknown; claimHash?: string };
+export const createShare = (url: string, token: string, vaultId: string, id: string, blob: string, ttl: number, extra: ShareExtra = {}) =>
+  call<{ id: string; expiresAt: number }>(url, "/api/v1/share", { body: { vaultId, id, blob, ttl, ...extra }, token });
+export type ShareInfo = { id: string; createdAt: number; expiresAt: number; mode?: "public" | "private"; burn?: boolean };
 export const listShares = (url: string, token: string, vaultId: string) =>
-  call<{ shares: { id: string; createdAt: number; expiresAt: number }[]; off?: boolean }>(url, "/api/v1/shares", { body: { vaultId }, token });
+  call<{ shares: ShareInfo[]; off?: boolean }>(url, "/api/v1/shares", { body: { vaultId }, token });
 export const deleteShare = (url: string, token: string, vaultId: string, id: string) =>
   call(url, `/api/v1/share/${encodeURIComponent(id)}?vault=${encodeURIComponent(vaultId)}`, { method: "DELETE", token });
-export const getShare = (url: string, id: string) => call<{ blob: string; expiresAt: number }>(url, `/api/v1/share/${encodeURIComponent(id)}`);
+export const getShare = (url: string, id: string) => call<{ blob?: string; expiresAt: number; mode?: "public" | "private"; burn?: boolean; salt?: string; kdf?: any }>(url, `/api/v1/share/${encodeURIComponent(id)}`);
+export const openShareClaim = (url: string, id: string, claim: string) =>
+  call<{ blob: string; expiresAt: number }>(url, `/api/v1/share/${encodeURIComponent(id)}/open`, { method: "POST", body: {}, headers: { "x-claim": claim } });
 
 /** Is this page served by a Kozu server (same origin)? Then pairing and "stay signed in" work. */
 export const health = (url = HERE) => call<{ ok: boolean; app: string }>(url, "/api/v1/health");

@@ -8,7 +8,7 @@ import { File, Paths } from "expo-file-system";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
-import { Linking, ScrollView, Switch, View } from "react-native";
+import { Linking, ScrollView, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DEFAULT_MODEL, testAi } from "../lib/ai";
@@ -21,7 +21,7 @@ import { browsers, DEFAULT_SERVER, disableSync, enableSync, linkCode, loginCode,
 import { getStore, integrity, keyInfo, twofaOn, useVault } from "../lib/vault";
 import { newTotpSecret } from "../lib/crypto";
 import { Barcode } from "../ui/Barcode";
-import { Button, Card, Chip, Field, IconButton, Press, Row, Section, Segmented, T, haptic, setHapticsOn } from "../ui/kit";
+import { Toggle, Button, Card, Chip, Field, IconButton, Press, Row, Section, Segmented, T, haptic, setHapticsOn } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { NavHeader } from "../ui/Screen";
 import { Logo } from "../ui/Logo";
@@ -41,7 +41,7 @@ const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.24.0";
+const VERSION = "1.25.0";
 type Sec = "security" | "money" | "categories" | "rules" | "ai" | "autofill" | "sync" | "data" | "look" | "about" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", money: "Money", categories: "Categories", rules: "Rules", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Backups & data", look: "Look & feel", about: "About Kozu", updates: "Updates" };
 
@@ -131,7 +131,7 @@ function Money() {
       <Section title="Budget">
         <Card pad={false}>
           <Row tile icon="repeat" tint={t.green} title="Carry unspent to next month" last right={
-            <Switch testID="rollover-switch" accessibilityLabel="Carry unspent to next month" value={!!s.budgetRollover}
+            <Toggle testID="rollover-switch" label="Carry unspent to next month" value={!!s.budgetRollover}
               onValueChange={(on) => { saveSettings({ budgetRollover: on }).catch(() => toast("Could not save. Try again.", { error: true })); }} />} />
         </Card>
         <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>Set the monthly plan in Khata, Month.</T>
@@ -154,9 +154,9 @@ function Look() {
       <Section title="">
         <Card pad={false}>
           <Row tile testID="set-glass" icon="sparkle" tint={t.blue} title="Glass effect" sub="Tab bar, menus and sheets. Off saves battery" right={
-            <Switch testID="glass-switch" value={s.glass !== "off"} onValueChange={(v) => { saveSettings({ glass: v ? "auto" : "off" }); }} />} />
+            <Toggle testID="glass-switch" value={s.glass !== "off"} onValueChange={(v) => { saveSettings({ glass: v ? "auto" : "off" }); }} />} />
           <Row tile testID="set-haptics" icon="bolt" tint={t.orange} title="Vibration" last right={
-            <Switch testID="haptics-switch" value={s.haptics !== false} onValueChange={(v) => { setHapticsOn(v); saveSettings({ haptics: v }); if (v) haptic.light(); }} />} />
+            <Toggle testID="haptics-switch" value={s.haptics !== false} onValueChange={(v) => { setHapticsOn(v); saveSettings({ haptics: v }); if (v) haptic.light(); }} />} />
         </Card>
       </Section>
     </>
@@ -198,7 +198,7 @@ function Security() {
         <Section title="">
           <Card pad={false}>
             <Row tile icon="fingerprint" tint={t.accent} title="Fingerprint unlock" last right={
-              <Switch testID="bio-switch" value={bio.on} onValueChange={async (v) => {
+              <Toggle testID="bio-switch" value={bio.on} onValueChange={async (v) => {
                 try { v ? await enableBiometric() : await disableBiometric(); haptic.light(); } catch (e: any) { toast(friendlyError(e, "Fingerprint did not change. Try again."), { error: true }); }
                 refreshBio();
               }} />} />
@@ -524,8 +524,8 @@ function Ai() {
 
       <Section title="">
         <Card pad={false}>
-          <Row icon="bolt" tint={t.purple} title="Tidy by itself" sub="Sorts uncategorised entries while Kozu is open" right={<Switch testID="ai-auto" value={!!s.aiAuto} onValueChange={(v) => { saveSettings({ aiAuto: v }); }} />} />
-          <Row icon="star" tint={t.orange} title="Think longer" sub="Better answers in Ask, a little slower" last right={<Switch value={!!s.aiThink} onValueChange={(v) => { saveSettings({ aiThink: v }); }} />} />
+          <Row icon="bolt" tint={t.purple} title="Tidy by itself" sub="Sorts uncategorised entries while Kozu is open" right={<Toggle testID="ai-auto" value={!!s.aiAuto} onValueChange={(v) => { saveSettings({ aiAuto: v }); }} />} />
+          <Row icon="star" tint={t.orange} title="Think longer" sub="Better answers in Ask, a little slower" last right={<Toggle value={!!s.aiThink} onValueChange={(v) => { saveSettings({ aiThink: v }); }} />} />
         </Card>
         {s.aiAuto ? <QueueRow /> : null}
       </Section>
@@ -552,7 +552,7 @@ function AutoFill() {
               onPress={() => { haptic.tap(); saveSettings({ autofillCardHidden: false }); away(async () => openAutofillSettings()); }} />
           ) : null}
           <Row icon="sms" tint={t.green} title={(s.currency || "INR") === "INR" ? "Bank and UPI messages" : "Indian bank SMS"} sub="On the phone only. OTPs ignored." right={
-            <Switch testID="sms-switch" value={!!s.smsOn} onValueChange={async (v) => {
+            <Toggle testID="sms-switch" value={!!s.smsOn} onValueChange={async (v) => {
               if (v && !(await smsPermission())) return toast("SMS permission is off for Kozu.", { error: true });
               saveSettings({ smsOn: v, smsSince: s.smsSince || Date.now() - 3 * 86400_000 });
               if (!v && s.smsAlerts) { saveSettings({ smsAlerts: false }); setSmsAlerts(false); }
@@ -560,7 +560,7 @@ function AutoFill() {
             }} />} />
           {s.smsOn ? (
             <Row icon="bell" tint={t.orange} title="Alert me for new ones" sub="Even when Kozu is closed. Amount only, hidden on the lock screen." right={
-              <Switch testID="sms-alert-switch" value={!!s.smsAlerts} onValueChange={async (v) => {
+              <Toggle testID="sms-alert-switch" value={!!s.smsAlerts} onValueChange={async (v) => {
                 if (v && !(await notifyAllowed(true))) return toast("Notifications are off for Kozu.", { error: true });
                 saveSettings({ smsAlerts: v });
                 setSmsAlerts(v);
@@ -574,21 +574,21 @@ function AutoFill() {
       </Section>
       <Section title="Reminders">
         <Card pad={false}>
-          <Row icon="bell" tint={t.orange} title="Close the book each night" right={<Switch testID="close-switch" value={s.remindClose !== false} onValueChange={reminderSwitch("remindClose")} />} />
+          <Row icon="bell" tint={t.orange} title="Close the book each night" right={<Toggle testID="close-switch" value={s.remindClose !== false} onValueChange={reminderSwitch("remindClose")} />} />
           {s.remindClose !== false ? (
             <Row icon="clock" tint={t.label2} title="At" right={
               <View style={{ flexDirection: "row", gap: 4 }}>
                 {["20:00", "21:00", "22:00", "23:00"].map((h) => <Chip key={h} label={String(Number(h.slice(0, 2)) - 12) + " pm"} active={(s.closeAt || "21:00") === h} onPress={() => saveSettings({ closeAt: h })} />)}
               </View>} />
           ) : null}
-          <Row icon="diary" tint={t.accent} title="Diary in the evening" sub="Write today? Off by default" right={<Switch testID="diary-remind" value={!!s.diaryRemind} onValueChange={reminderSwitch("diaryRemind")} />} />
+          <Row icon="diary" tint={t.accent} title="Diary in the evening" sub="Write today? Off by default" right={<Toggle testID="diary-remind" value={!!s.diaryRemind} onValueChange={reminderSwitch("diaryRemind")} />} />
           {s.diaryRemind ? (
             <Row icon="clock" tint={t.label2} title="At" right={
               <View style={{ flexDirection: "row", gap: 4 }}>
                 {["20:30", "21:30", "22:30"].map((h) => <Chip key={h} label={`${Number(h.slice(0, 2)) - 12}:${h.slice(3)} pm`} active={(s.diaryAt || "21:30") === h} onPress={() => saveSettings({ diaryAt: h })} />)}
               </View>} />
           ) : null}
-          <Row icon="calendar" tint={t.red} title="Cards and IDs expiring" sub="30 and 7 days before" last right={<Switch value={s.remindExpiry !== false} onValueChange={reminderSwitch("remindExpiry")} />} />
+          <Row icon="calendar" tint={t.red} title="Cards and IDs expiring" sub="30 and 7 days before" last right={<Toggle value={s.remindExpiry !== false} onValueChange={reminderSwitch("remindExpiry")} />} />
         </Card>
         <Field label="Your name (on reminders you send)" value={s.name || ""} onChangeText={(v) => saveSettings({ name: v })} style={{ marginTop: space.m }} />
       </Section>
@@ -693,6 +693,7 @@ function Data() {
     <Section title="">
       <Card pad={false}>
           <Row tile testID="set-bin" icon="trash" tint="#8E8E93" title="Recycle bin" right={binCount ? String(binCount) : undefined} rightColor="label3" chevron onPress={() => router.push("/bin")} />
+        <Row testID="set-import-statement" icon="download" tint={t.green} title="Import bank statement" sub="CSV from your bank" chevron onPress={() => router.push("/import-statement")} />
         <Row icon="download" tint={t.blue} title="Encrypted backup" sub="Opens only with your password" chevron onPress={async () => {
           // Only ciphertext and the password-wrapped key go in; there is no plain export of anything.
           if (!(await verifyUser("Make a backup"))) return;

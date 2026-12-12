@@ -2,49 +2,59 @@
 // (treasury gold), money colours, a type scale on Inter with tabular figures, and the spacing grid.
 import { useColorScheme } from "react-native";
 
+// Tokens follow the liquid-glass reference (docs/plans/liquid-glass-catalog.md): a soft grey backdrop so glass and
+// cards read as layers, near-black / near-white ink, the reference blue for controls. Kozu's gold stays as `gold`
+// (logo, money highlights).
 const light = {
-  bg: "#F2F2F7",
-  surface: "#FFFFFF",
-  surface2: "#F2F2F7",
+  bg: "#E4E5E8", // reference backdrop #dedfe2, a touch lighter for long reading
+  surface: "#FAFAFB", // card: white 85% over the backdrop
+  surface2: "#EDEEF1",
   elevated: "#FFFFFF",
-  label: "#0B0B0F",
-  label2: "rgba(60,60,67,0.66)",
-  label3: "rgba(60,60,67,0.36)",
-  sep: "rgba(60,60,67,0.14)",
-  fill: "rgba(118,118,128,0.12)",
-  fill2: "rgba(118,118,128,0.2)",
-  accent: "#B8862B",
+  label: "#1D1D1F",
+  label2: "#6E6E75",
+  label3: "rgba(110,110,117,0.62)",
+  sep: "rgba(0,0,0,0.08)",
+  fill: "rgba(0,0,0,0.055)", // recessed well
+  fill2: "rgba(0,0,0,0.08)", // highlighted row
+  accent: "#3291FF",
   accentInk: "#FFFFFF",
-  accentSoft: "rgba(184,134,43,0.14)",
+  accentSoft: "rgba(50,145,255,0.14)",
+  gold: "#B8862B",
   green: "#1F9D55",
-  red: "#E5483F",
-  blue: "#0A7AFF",
+  red: "#FF383C",
+  blue: "#0088FF",
   orange: "#E8850C",
   purple: "#8E4FE0",
-  scrim: "rgba(0,0,0,0.32)",
+  scrim: "rgba(0,0,0,0.30)",
+  glassFill: "rgba(255,255,255,0.60)", // clear glass (buttons, inputs on the page)
+  glassLine: "rgba(0,0,0,0.10)",
+  thumb: "#FFFFFF", // selected tab pill
   dark: false,
 };
 const dark: typeof light = {
-  // Not pure black: a soft graphite base so cards read as layers, still easy on OLED at night.
-  bg: "#0E0E11",
-  surface: "#1B1B1F",
-  surface2: "#25252A",
-  elevated: "#3A3A40",
-  label: "#F4F4F6",
-  label2: "rgba(235,235,245,0.66)",
-  label3: "rgba(235,235,245,0.36)",
-  sep: "rgba(255,255,255,0.09)",
-  fill: "rgba(120,120,132,0.22)",
-  fill2: "rgba(120,120,132,0.32)",
-  accent: "#E6BF63",
-  accentInk: "#1A1407",
-  accentSoft: "rgba(230,191,99,0.16)",
+  bg: "#17181C",
+  surface: "#222324", // card: #282828 at 62% over the backdrop
+  surface2: "#2A2C31",
+  elevated: "#34353B",
+  label: "#F5F5F7",
+  label2: "#8D8D95",
+  label3: "rgba(141,141,149,0.62)",
+  sep: "rgba(255,255,255,0.08)",
+  fill: "rgba(255,255,255,0.06)",
+  fill2: "rgba(255,255,255,0.12)",
+  accent: "#3291FF",
+  accentInk: "#FFFFFF",
+  accentSoft: "rgba(50,145,255,0.18)",
+  gold: "#E6BF63",
   green: "#4ADE80",
-  red: "#FF6B63",
-  blue: "#5AA9FF",
+  red: "#FF4245",
+  blue: "#0091FF",
   orange: "#FFB547",
   purple: "#C49BFF",
-  scrim: "rgba(0,0,0,0.62)",
+  scrim: "rgba(0,0,0,0.55)",
+  glassFill: "rgba(255,255,255,0.10)",
+  glassLine: "rgba(255,255,255,0.15)",
+  thumb: "#404040",
   dark: true,
 };
 export type Theme = typeof light;
@@ -78,7 +88,8 @@ export const type = {
 export const nums = { fontVariant: ["tabular-nums" as const] };
 
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 20, xxl: 28 };
-export const radius = { s: 10, m: 14, l: 20, xl: 26, card: 18, pill: 999 };
+// Corners from the reference: menu row 16, menu/select 24, card 28, dialog 38; controls are full pills.
+export const radius = { s: 12, m: 16, l: 24, xl: 28, card: 28, dialog: 38, pill: 999 };
 
 // Motion (see animate-expo): ease-out for UI, springs only under a finger.
 export const motion = {
@@ -86,4 +97,14 @@ export const motion = {
   small: 180,
   sheet: { duration: 300, dampingRatio: 0.8 },
   settle: { duration: 400, dampingRatio: 1 },
+};
+// Springs from the reference, as ω (rad/s) / ζ: stiffness = ω², damping = 2ζω (mass 1).
+const spring = (w: number, z: number) => ({ mass: 1, stiffness: w * w, damping: 2 * z * w });
+export const springs = {
+  press: spring(16, 0.6), // swell / settle of a pressed control
+  travel: spring(14, 0.75), // a lens or thumb travelling to its new place
+  follow: spring(40, 1), // following the finger
+  land: spring(15, 0.7), // switch thumb landing
+  menuOpen: spring((2 * Math.PI) / 0.94, 0.82),
+  menuClose: spring((2 * Math.PI) / 0.56, 0.9),
 };

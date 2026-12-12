@@ -59,6 +59,18 @@ tagging; CI publishes it (fallback: commits since the last tag). Versions: minor
   find, undo/redo and templates (`?tpl=`).
 - Budget helpers (Actual Budget-style) in `lib/money.ts`: `budgetLeft`, `leftToPlan`, `averageSpend`,
   `coverOverspending`, `budgetPace`; rules in `lib/rules.ts` with a screen in Settings › Money › Rules.
+- Ported from Actual Budget (MIT, written fresh) in `lib/actual.ts` (tested): `moveBudget`, #tags (`tagTotals`),
+  `distributeRemainder`, bank statement CSV import (`parseCsv`, `guessCsvMap`, `statementRows`, `duplicateLines`;
+  screen `app/import-statement.tsx` feeds the review screen), khata `openItems`/`agingBuckets`/`simpleInterest`.
+- Note shares v2 (`lib/share.ts`, shared with the web): public `/s/<id>#k=<key>` or password `/s/<id>`
+  (Argon2id), open-once burns via `DELETE…RETURNING`; the server keeps only a claim hash
+  (`POST /api/v1/share/:id/open`, 10 wrong tries delete). D1 migration `worker/migrations/0002_shares_v2.sql`.
+- Liquid-glass design (bilalgursen/liquid-glass, MIT; catalogue in `docs/plans/liquid-glass-catalog.md`): tokens
+  and `springs` in `ui/theme.ts`; use `Toggle` from `ui/kit.tsx`, never RN `Switch`.
+- Web notes editor: Tiptap (MIT) in `web/src/ui/BlockEditor.tsx`, lazy-loaded; `web/src/lib/noteAdapter.ts`
+  maps blocks to the document and back unchanged (tested).
+- Web e2e: `web/tests/browser.e2e.test.ts` (playwright-core, against `wrangler dev --local`; needs KOZU_E2E_URL,
+  KOZU_INVITE, PW_CORE, PW_CHROME) and `web/tests/live.e2e.test.ts` (KOZU_LIVE_URL). Both skip without them.
 
 ## Plans
 - Feature plans not yet built live in `docs/plans/` (web sync next steps: `docs/plans/web.md`; payment-app

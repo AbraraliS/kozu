@@ -3,15 +3,7 @@
 // any server. Photos are left out (they stay encrypted in the vault). Pure, so it is tested.
 import * as C from "@app/crypto";
 
-export type SharedBlock = { k: string; text: string; done?: boolean };
-export type SharedNote = { v: 1; title: string; blocks: SharedBlock[]; sharedAt: number };
-
 const aadId = (id: string) => `share/${id}`;
-
-export function shareable(note: { title?: string; blocks?: SharedBlock[] }, now = Date.now()): SharedNote {
-  const blocks = (note.blocks || []).filter((b) => b && b.k !== "p").map((b) => ({ k: String(b.k), text: String(b.text ?? ""), ...(b.k === "c" ? { done: !!b.done } : {}) }));
-  return { v: 1, title: String(note.title || ""), blocks, sharedAt: now };
-}
 
 export function makeShare(note: { title?: string; blocks?: SharedBlock[] }, now = Date.now()) {
   const id = C.toB64url(C.randomBytes(16)); // 22 characters
@@ -40,6 +32,10 @@ export function openShare(id: string, key: string, blob: string): SharedNote {
 export function shareLink(page: string, server: string, id: string, key: string) {
   return `${page.replace(/#.*$/, "")}#/s?u=${encodeURIComponent(server.replace(/\/$/, ""))}&i=${id}&k=${key}`;
 }
+
+export * from "@app/share";
+import { shareable, type SharedBlock, type SharedNote } from "@app/share";
+export type { SharedBlock, SharedNote };
 
 export function parseShareHash(hash: string) {
   const m = /^#\/s\?(.*)$/.exec(hash || "");

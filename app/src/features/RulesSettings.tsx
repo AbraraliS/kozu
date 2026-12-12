@@ -1,13 +1,13 @@
 // Rules (Settings › Money › Rules): "if the words contain X, set the category, page or note". Applied to every new
 // entry (typed, spoken, Kozu AI, bank SMS) before review, and on demand to old entries with no category.
 import { useState } from "react";
-import { Switch, View } from "react-native";
+import { View } from "react-native";
 import { newId } from "../lib/crypto";
 import { saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
 import { categoriseByRules, cleanRule, describeRule, type Rule, type RuleField } from "../lib/rules";
 import { useVault } from "../lib/vault";
 import { CategoryPicker } from "./CategoryPicker";
-import { Button, Card, Chip, Field, Press, Row, Section, T, haptic } from "../ui/kit";
+import { Toggle, Button, Card, Chip, Field, Press, Row, Section, T, haptic } from "../ui/kit";
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
 import { space, useTheme } from "../ui/theme";
@@ -48,7 +48,7 @@ export function RulesSettings() {
         <Card pad={false}>
           {rules.map((r, i) => (
             <Row key={r.id} testID={`rule-${i}`} icon="filter" tint={r.off ? t.label3 : t.accent} title={describeRule(r, accounts)} last={i === rules.length - 1}
-              right={<Switch value={!r.off} onValueChange={(on) => save(rules.map((x) => (x.id === r.id ? { ...x, off: !on || undefined } : x)))} />}
+              right={<Toggle value={!r.off} onValueChange={(on) => save(rules.map((x) => (x.id === r.id ? { ...x, off: !on || undefined } : x)))} />}
               onPress={() => openMenu({ title: describeRule(r, accounts), items: [
                 { label: "Edit", icon: "edit", onPress: () => setEdit({ ...r }) },
                 ...(i > 0 ? [{ label: "Move up", icon: "upload" as const, onPress: () => { const l = [...rules]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; void save(l); } }] : []),

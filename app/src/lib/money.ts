@@ -43,7 +43,7 @@ export type Txn = {
   time?: string;
   category?: string;
   note?: string;
-  source?: "manual" | "voice" | "sms" | "scan" | "ai" | "diary";
+  source?: "manual" | "voice" | "sms" | "scan" | "ai" | "diary" | "import";
   ref?: string;
   photoId?: string;
   createdAt?: number;

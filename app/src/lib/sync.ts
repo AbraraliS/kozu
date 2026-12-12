@@ -1,6 +1,7 @@
 // End-to-end encrypted sync with your own Kozu server (Cloudflare Worker + D1, see ../../worker).
 // Only ciphertext leaves the phone. Same protocol as the first version of Kozu.
 import * as C from "./crypto";
+import { makeShare2, shareLink2, type ShareMode } from "./share";
 import { getStore, getVaultKey, keyInfo, keyInfoForServer, phoneOnlyIds, serverForm, syncTokenB64, useVault, KeyInfo } from "./vault";
 
 export const DEFAULT_SERVER = "https://k.kozuapp.workers.dev";
@@ -220,4 +221,16 @@ export async function removeBrowser(id: string | "all") {
     headers: { authorization: `Bearer ${await syncTokenB64()}` },
   });
   if (!res.ok) throw new C.VaultError("server", "Could not remove it. Try again.");
+}
+
+// ---------- Share a note as a link (same links as the web app; lib/share.ts) ----------
+export type ShareOpts = { mode: ShareMode; burn: boolean; password?: string; ttl: number };
+/** Encrypts on the phone; the server gets ciphertext only (and, for password/once links, a claim token's hash). */
+export async function shareNoteLink(note: { title?: string; blocks?: any[] }, o: ShareOpts) {
+  const cfg = await syncConfig();
+  const info = await keyInfo();
+  if (!cfg?.enabled || !cfg.url || !info) throw new C.VaultError("server", "Turn on sync to share links.");
+  const s = await makeShare2(note, { mode: o.mode, burn: o.burn, password: o.password });
+  const r = await call(cfg.url, "/api/v1/share", { vaultId: info.vaultId, id: s.id, blob: s.blob, ttl: o.ttl, mode: s.mode, burn: s.burn, salt: s.salt, kdf: s.kdf, claimHash: s.claimHash }, await syncTokenB64());
+  return { link: shareLink2(cfg.url, s.id, s.key), password: s.password, expiresAt: r.expiresAt as number };
 }

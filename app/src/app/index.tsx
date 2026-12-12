@@ -24,7 +24,7 @@ import { InTabs } from "../ui/Screen";
 import { Glass, GlassTarget } from "../ui/Glass";
 import { BlurTargetView } from "expo-blur";
 import { Boundary, ErrorScreen } from "../ui/ErrorScreen";
-import { font, useTheme } from "../ui/theme";
+import { springs, font, useTheme } from "../ui/theme";
 
 type R = { key: string; title: string; icon: IconName; color: string };
 /** Each tab wears its own colour: Today gold, Khata green, Wallet blue, Notes amber. */
@@ -211,10 +211,12 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
   const pillW = Math.min(width - side * 2 - gap - ask, 460);
   const itemW = (pillW - inner * 2) / ROUTES.length;
   const x = position.interpolate({ inputRange: ROUTES.map((_, i) => i), outputRange: ROUTES.map((_, i) => inner + i * itemW) });
-  const capColor = position.interpolate({ inputRange: ROUTES.map((_, i) => i), outputRange: ROUTES.map((r) => r.color + "24") });
+  // Reference tabs: the resting capsule is neutral (white / dark grey); the route colour stays on the icon and label.
+  const capColor = t.dark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.92)";
   const [hover, setHover] = useState<number | null>(null);
   const hx = useSharedValue(0);
   const lift = useSharedValue(0);
+  const lastTab = useSharedValue(-1);
   const tick = (i: number) => { haptic.tap(); setHover(i); };
   const pick = (i: number) => { setHover(null); if (i !== index) onPick(i); };
   const at = (px: number) => { "worklet"; return Math.max(0, Math.min(ROUTES.length - 1, Math.floor((px - inner) / itemW))); };
@@ -223,16 +225,20 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
   const pan = Gesture.Pan()
     .activeOffsetX([-6, 6])
     .failOffsetY([-14, 14])
-    .onStart((e) => { const i = at(e.x); hx.set(inner + i * itemW); lift.set(withSpring(1, { duration: 220, dampingRatio: 0.7 })); scheduleOnRN(setHover, i); })
+    // The lens follows the finger itself (clamped to the bar), ticks as it crosses a tab, and on release travels
+    // to the nearest tab before melting back into the resting capsule (reference springs 40/1, 14/0.75).
+    .onStart((e) => { const i = at(e.x); hx.set(inner + i * itemW); lift.set(withSpring(1, springs.press)); scheduleOnRN(setHover, i); })
     .onUpdate((e) => {
+      const px = Math.max(inner, Math.min(inner + (ROUTES.length - 1) * itemW, e.x - itemW / 2));
+      hx.set(withSpring(px, springs.follow));
       const i = at(e.x);
-      const target = inner + i * itemW;
-      if (target !== hx.get()) { hx.set(withSpring(target, { duration: 260, dampingRatio: 0.8 })); scheduleOnRN(tick, i); }
+      if (i !== lastTab.get()) { lastTab.set(i); scheduleOnRN(tick, i); }
     })
-    .onEnd((e) => { scheduleOnRN(pick, at(e.x)); })
-    .onFinalize(() => { lift.set(withTiming(0, { duration: 160 })); scheduleOnRN(setHover, null); });
+    .onEnd((e) => { const i = at(e.x); hx.set(withSpring(inner + i * itemW, springs.travel)); scheduleOnRN(pick, i); })
+    .onFinalize(() => { lastTab.set(-1); lift.set(withSpring(0, springs.travel)); scheduleOnRN(setHover, null); });
   const gesture = Gesture.Race(pan, tap);
-  const lens = useAnimatedStyle(() => ({ opacity: lift.get(), transform: [{ translateX: hx.get() }, { scale: 1 + lift.get() * 0.06 }] }));
+  // Grows 12% wider and 35% taller at full lift, past the bar's edge, like the reference lens.
+  const lens = useAnimatedStyle(() => ({ opacity: Math.min(1, lift.get() * 1.4), transform: [{ translateX: hx.get() }, { scaleX: 1 + 0.12 * lift.get() }, { scaleY: 1 + 0.35 * lift.get() }] }));
   const shadow = t.dark ? "0 8px 28px rgba(0,0,0,0.6)" : "0 8px 28px rgba(0,0,0,0.12)";
   const focus = hover ?? index;
   return (
@@ -240,10 +246,11 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
       {/* Soft fade so content never ends hard against the floating bar */}
       <LinearGradient pointerEvents="none" colors={[t.bg + "00", t.bg + "F2"]} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: insets.bottom + 10 + TAB_BAR_H + 24 }} />
       <GestureDetector gesture={gesture}>
+        <View collapsable={false} style={{ width: pillW, height: TAB_BAR_H }}>
         <Glass live strong radius={TAB_BAR_H / 2} style={{ width: pillW, height: TAB_BAR_H }}>
         <View accessibilityRole="tablist" style={{ flex: 1, flexDirection: "row", paddingHorizontal: inner }}>
-          <RNAnimated.View pointerEvents="none" style={{ position: "absolute", top: inner, left: 0, width: itemW, height: TAB_BAR_H - inner * 2, borderRadius: (TAB_BAR_H - inner * 2) / 2, backgroundColor: capColor, opacity: hover === null ? 1 : 0, transform: [{ translateX: x }] }} />
-          <Animated.View pointerEvents="none" style={[{ position: "absolute", top: inner, left: 0, width: itemW, height: TAB_BAR_H - inner * 2, borderRadius: (TAB_BAR_H - inner * 2) / 2, backgroundColor: ROUTES[focus].color + "30" }, lens]} />
+          <RNAnimated.View pointerEvents="none" style={{ position: "absolute", top: inner, left: 0, width: itemW, height: TAB_BAR_H - inner * 2, borderRadius: (TAB_BAR_H - inner * 2) / 2, backgroundColor: capColor, opacity: hover === null ? 1 : 0, transform: [{ translateX: x }],
+            boxShadow: t.dark ? undefined : "0 2px 8px rgba(0,0,0,0.08)" }} />
           {ROUTES.map((r, i) => {
             const on = focus === i;
             return (
@@ -263,6 +270,11 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
           })}
         </View>
         </Glass>
+        {/* The lens rides above the glass so it can bulge past the bar's edge. */}
+        <Animated.View pointerEvents="none" style={[{ position: "absolute", top: inner, left: 0, width: itemW, height: TAB_BAR_H - inner * 2, borderRadius: (TAB_BAR_H - inner * 2) / 2,
+          backgroundColor: t.dark ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.30)", borderWidth: 1, borderColor: t.dark ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.85)",
+          boxShadow: t.dark ? "0 10px 26px rgba(0,0,0,0.5)" : "0 10px 26px rgba(20,20,40,0.16)" }, lens]} />
+        </View>
       </GestureDetector>
       <AskOrb size={ask} />
     </View>
