@@ -7,10 +7,10 @@
   <meta name="color-scheme" content="dark">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
-  <title>Kozu — Private money diary, khata book and password manager for Android</title>
-  <meta name="description" content="Kozu is a free, open source Android money diary and khata book with an encrypted wallet, password manager and notes. Works with any currency, offline first, self-hostable.">
+  <title>Kozu: Private Money Diary &amp; Khata Book App for Android (Free, Open Source)</title>
+  <meta name="description" content="Kozu is a free, open-source Android app: write your day in plain words (English, Hindi, Gujarati or Hinglish) and it keeps your khata, with an encrypted card wallet, passwords and notes. No ads.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Kozu — Private money diary, khata book and password manager for Android">
+  <meta property="og:title" content="Kozu: your money, written like a diary">
   <meta property="og:description" content="Write your day in plain words and Kozu turns it into khata entries. Encrypted vault for passwords, cards and notes. Free and open source.">
   <meta property="og:image" content="./assets/share.png">
   <meta name="twitter:card" content="summary">
@@ -98,6 +98,25 @@
             </div>
           </div>
         </div>
+      </div>
+    </section>
+    <section class="band" id="screens" aria-labelledby="screens-title">
+      <div class="frame content-section">
+        <div class="section-heading">
+          <p class="kicker">Real screens</p>
+          <h2 id="screens-title">One app instead of five.</h2>
+          <p>Kozu is an expense tracker, a khata book, a password manager, a card and ID wallet and a notes app, in one encrypted place. These are real screens from Kozu 1.25.0 with made-up demo data.</p>
+        </div>
+        <ul class="screen-strip">
+          <li><img src="./assets/screens/kozu-screen-1.webp" width="540" height="960" loading="lazy" decoding="async" alt="Kozu Today screen: write your day in plain words, with money in hand split across cash, bank and UPI (demo data)"></li>
+          <li><img src="./assets/screens/kozu-screen-2.webp" width="540" height="960" loading="lazy" decoding="async" alt="Kozu Khata screens: a page for every place money sits and every person (demo data)"></li>
+          <li><img src="./assets/screens/kozu-screen-3.webp" width="540" height="960" loading="lazy" decoding="async" alt="A person's khata page in Kozu showing who owes whom, with Remind and Settle buttons (demo data)"></li>
+          <li><img src="./assets/screens/kozu-screen-4.webp" width="540" height="960" loading="lazy" decoding="async" alt="Kozu wallet with demo bank cards and a demo PAN card, encrypted on the phone"></li>
+          <li><img src="./assets/screens/kozu-screen-5.webp" width="540" height="960" loading="lazy" decoding="async" alt="Kozu Notes with a checklist and a note (demo data)"></li>
+          <li><img src="./assets/screens/kozu-screen-6.webp" width="540" height="960" loading="lazy" decoding="async" alt="Kozu search finding entries, notes and diary days for one name (demo data)"></li>
+          <li><img src="./assets/screens/kozu-screen-7.webp" width="540" height="960" loading="lazy" decoding="async" alt="Kozu lock screen: the vault opens only with your master password or fingerprint"></li>
+          <li><img src="./assets/screens/kozu-screen-8.webp" width="540" height="960" loading="lazy" decoding="async" alt="Kozu settings: open source, no ads, no analytics and no accounts"></li>
+        </ul>
       </div>
     </section>
     <section class="band" id="how" aria-labelledby="how-title">
@@ -220,6 +239,13 @@
           <li><a href="https://github.com/AbraraliS/kozu/blob/main/SECURITY.md"><strong>Security policy</strong><span>Report a vulnerability privately</span></a></li>
           <li><a href="https://github.com/AbraraliS/kozu/blob/main/LICENSE"><strong>Licence</strong><span>GNU AGPL 3.0</span></a></li>
         </ul>
+        <div class="read-more">
+          <p class="kicker">Read more about Kozu</p>
+          <ul class="oss-links">
+            <li><a href="https://criza.dev/blog/kozu-private-money-diary-android"><strong>Why Kozu was built</strong><span>The story, the privacy design and what it does, on the Criza Labs blog</span></a></li>
+            <li><a href="https://criza.dev/portfolio/kozu"><strong>Kozu case study</strong><span>The problem, the approach and the stack, by AbrarAli S.</span></a></li>
+          </ul>
+        </div>
       </div>
     </section>
     <section class="band" id="faq" aria-labelledby="faq-title">
@@ -233,6 +259,8 @@
           <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Can it fill passwords?</summary><p>Yes. Enable Kozu as your Android autofill service to use saved logins in supported apps and browsers.</p></details>
           <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>What if I forget my vault password?</summary><p>Use the recovery code Kozu gave you during setup to reset it. Keep the code somewhere safe.</p></details>
           <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Which currencies does Kozu support?</summary><p>Any currency. Choose yours in Settings and Kozu shows balances, khata pages and reports in it.</p></details>
+          <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Is it safe to keep card numbers and passwords in Kozu?</summary><p>Every record is encrypted with AES-256-GCM on your phone before it is stored. Seeing or copying a password or card number needs a second check (fingerprint, face or PIN), screenshots are blocked, and card, ID and password numbers are never sent to AI.</p></details>
+          <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Who makes Kozu?</summary><p>Kozu is built by AbrarAli S., who also leads Criza Labs. The source code is public on GitHub, and anyone can read it or build the app.</p></details>
           <details name="faq"><summary><span class="glass-fx" data-glass="clear" data-glass-host aria-hidden="true"></span>Can I host the servers myself?</summary><p>Yes. Sync and Kozu AI are optional, and both can run on your own machine or free plan: a Cloudflare Worker for encrypted sync and Ollama for AI. The guides are in the deploy folder on GitHub.</p></details>
         </div>
       </div>

@@ -1,0 +1,23 @@
+# Kozu
+
+> Kozu is a free, open-source (GNU AGPL 3.0) Android app for Android 13 and newer: a private money diary and khata book, an encrypted card and ID wallet, a password manager and notes, in one app. Records are encrypted on the phone with AES-256-GCM. No ads, no analytics, no accounts. Built by AbrarAli S.
+
+## What it does
+- Write or speak your day in plain words ("salary 50,000 in bank, petrol 500 cash, Rahul ko 2000 udhar diye"); Kozu splits it into entries offline and books each one on the right khata page: cash, bank, UPI, cards, loans, investments, gold, and every person who owes you or whom you owe.
+- Understands English, Hindi, Gujarati and Hinglish. Works with any currency.
+- Reports: profit and loss, balance sheet and trial balance; monthly budgets and rules.
+- Card and ID wallet (bank cards, Aadhaar, PAN, licence, passport and more) and a password manager with Android autofill.
+- Notes with blocks and checklists, and a diary page for every day.
+- Optional: sync to your own Cloudflare Worker (stores only ciphertext) and Kozu AI on a server you choose (your own Ollama or a provider key). Card, ID and password numbers are never sent to AI.
+
+## Install
+- Download the signed APK from GitHub Releases: https://github.com/AbraraliS/kozu/releases/latest
+- Kozu is not on Google Play. Updates are offered inside the app (Settings > Updates) and must carry the same signature.
+
+## Links
+- Website: https://abraralis.github.io/kozu/
+- App guide: https://abraralis.github.io/kozu/guide/
+- Privacy: https://abraralis.github.io/kozu/privacy/
+- Source code: https://github.com/AbraraliS/kozu
+- Case study by Criza Labs: https://criza.dev/portfolio/kozu
+- Article: https://criza.dev/blog/kozu-private-money-diary-android
