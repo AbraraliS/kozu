@@ -7,6 +7,19 @@ import { enhanceDownloadLinks } from './release.mjs'
 
 void enhanceDownloadLinks()
 
+// The screen strip has no visible scrollbar, so a plain mouse wheel moves it sideways while it can still
+// move; at either end the wheel scrolls the page as usual. Touch, trackpads and keys already work.
+for (const strip of document.querySelectorAll<HTMLElement>('.screen-strip')) {
+  strip.addEventListener('wheel', (event) => {
+    if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
+    const max = strip.scrollWidth - strip.clientWidth
+    const next = strip.scrollLeft + event.deltaY
+    if ((event.deltaY < 0 && strip.scrollLeft <= 0) || (event.deltaY > 0 && strip.scrollLeft >= max - 1)) return
+    event.preventDefault()
+    strip.scrollLeft = Math.max(0, Math.min(max, next))
+  }, { passive: false })
+}
+
 if (document.querySelector('[data-download-action]')) {
   void import('./download-action').then(({ mountDownloadActions }) => mountDownloadActions()).catch(() => {
     // The plain download links stay in place.

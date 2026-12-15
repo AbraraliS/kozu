@@ -32,6 +32,9 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; overflow-x: clip; }
+/* No visible scrollbars anywhere: scrolling still works by touch, trackpad, wheel and keyboard. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
 body { margin: 0; overflow-x: clip; min-width: 0; -webkit-tap-highlight-color: transparent; }
 img { display: block; }
 button, input, select, textarea { font-family: inherit; }
@@ -302,7 +305,9 @@ h3 { font-weight: 750; font-size: 1.25rem; letter-spacing: -.035em; line-height:
   .oss-links { grid-template-columns: 1fr; }
 }
 
-.screen-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(11rem, 15rem); gap: 1rem; margin: 2rem calc(var(--gutter) * -1) 0; padding: 0 var(--gutter) 1rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--gutter); list-style: none; overscroll-behavior-x: contain; }
+.screen-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(11rem, 15rem); gap: 1rem; margin: 2rem calc(var(--gutter) * -1) 0; padding: 0 var(--gutter) 1rem; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--gutter); list-style: none; overscroll-behavior-x: contain; }
+/* Soft edges show there is more to swipe now that the scrollbar is hidden. */
+.screen-strip { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - var(--gutter) * 2), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - var(--gutter) * 2), transparent); }
 .screen-strip li { scroll-snap-align: start; }
 .screen-strip img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--stage); }
 .read-more { grid-column: 1 / -1; margin-top: 2rem; }

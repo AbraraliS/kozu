@@ -26,6 +26,27 @@ server you control.
 It is one app in place of several: an expense tracker, a khata (ledger) book, a password manager, a
 card and ID wallet, and a notes app.
 
+**Website:** [abraralis.github.io/kozu](https://abraralis.github.io/kozu/) · [Guide](https://abraralis.github.io/kozu/guide/) ·
+[Download page](https://abraralis.github.io/kozu/download/) · [Try the playground](https://abraralis.github.io/kozu/playground/) ·
+[Case study on criza.dev](https://criza.dev/portfolio/kozu)
+
+## Screenshots
+
+Real screens from Kozu 1.25.0 with made-up demo data.
+
+<p align="center">
+  <img src="site/public/assets/screens/kozu-screen-1.webp" width="190" alt="Kozu Today screen: write your day in plain words, with money split across cash, bank and UPI (demo data)">
+  <img src="site/public/assets/screens/kozu-screen-2.webp" width="190" alt="Kozu khata book: a page for every place money sits and every person (demo data)">
+  <img src="site/public/assets/screens/kozu-screen-3.webp" width="190" alt="A person's khata page in Kozu showing who owes whom, with Remind and Settle (demo data)">
+  <img src="site/public/assets/screens/kozu-screen-4.webp" width="190" alt="Kozu encrypted card and ID wallet with demo bank cards and a demo PAN card">
+</p>
+<p align="center">
+  <img src="site/public/assets/screens/kozu-screen-5.webp" width="190" alt="Kozu notes and checklists (demo data)">
+  <img src="site/public/assets/screens/kozu-screen-6.webp" width="190" alt="Search across Kozu entries, notes and diary days (demo data)">
+  <img src="site/public/assets/screens/kozu-screen-7.webp" width="190" alt="Kozu lock screen: encrypted on your phone and works offline">
+  <img src="site/public/assets/screens/kozu-screen-8.webp" width="190" alt="Kozu settings: open source, no ads, no analytics, no accounts">
+</p>
+
 **Contents:** [Download](#download) · [Features](#features) · [Privacy and security](#privacy-and-security) ·
 [Self-hosting](#self-hosting) · [Build from source](#build-from-source) · [Contributing](#contributing) ·
 [Licence](#licence-and-name)
@@ -171,6 +192,17 @@ makes a new code at any time; an old code cannot be shown again, because only a 
 **Which languages does it understand?** English, Hindi, Gujarati and mixed Hinglish, typed or spoken.
 
 **Is there an iPhone version?** Not yet. Kozu is Android only.
+
+**Is Kozu on Google Play?** Not yet. Download the signed APK from
+[GitHub Releases](https://github.com/AbraraliS/kozu/releases/latest) or the
+[download page](https://abraralis.github.io/kozu/download/), which shows each file's SHA-256.
+
+**Is Kozu a khata book app?** Yes. Every person, shop or business gets its own khata page with a running
+balance, and every place your money sits (cash, bank, UPI, cards, loans) gets one too. You can split bills,
+send a reminder and settle in part or in full.
+
+**Can I keep accounts in Gujarati or Hindi?** Yes. Write or speak entries in Gujarati, Hindi, English or
+Hinglish; Kozu's offline reader books them into the right khata without a connection.
 
 ## Self-hosting
 
