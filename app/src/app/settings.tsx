@@ -43,7 +43,7 @@ const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.26.1";
+const VERSION = "1.27.0";
 type Sec = "security" | "money" | "categories" | "rules" | "ai" | "autofill" | "sync" | "data" | "look" | "about" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", money: "Money", categories: "Categories", rules: "Rules", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Backups & data", look: "Look & feel", about: "About Kozu", updates: "Updates" };
 

@@ -1,5 +1,5 @@
 // Saving IPOs: the record, the holder's page, the "IPO shares" page and the khata entries, always in step.
-import { IPO_PAGE_ID, planTxns, reconcile, type Demat, type Ipo } from "./ipo";
+import { cleanIds, IPO_PAGE_ID, planTxns, reconcile, type Demat, type Ipo } from "./ipo";
 import type { IpoHint } from "./ipohints";
 import type { Account, Txn } from "./money";
 import { SETTINGS_ID, useVault, type Rec } from "./vault";
@@ -26,7 +26,7 @@ export async function saveDemat(d: Demat): Promise<Demat> {
   return inTurn(async () => {
     const s = (v().data.settings[SETTINGS_ID] || { id: SETTINGS_ID }) as Rec;
     const list: Demat[] = s.demats || [];
-    const next: Demat = { ...d, id: d.id || `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: d.name.trim(), page: d.mine ? undefined : await pageFor(d.name, d.page) };
+    const next: Demat = { ...d, id: d.id || `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: d.name.trim(), ids: cleanIds(d.ids), page: d.mine ? undefined : await pageFor(d.name, d.page) };
     await v().put("settings", { ...s, demats: list.some((x) => x.id === next.id) ? list.map((x) => (x.id === next.id ? next : x)) : [...list, next] });
     return next;
   });

@@ -19,10 +19,11 @@ export function clearClipboardLater(value: string, ms = CLEAR_AFTER_MS) {
   }, ms);
 }
 
-export async function copySecret(label: string, value: string, check = true) {
-  if (check && !(await verifyUser(`Copy ${label.toLowerCase()}`))) return;
+export async function copySecret(label: string, value: string, check = true): Promise<boolean> {
+  if (check && !(await verifyUser(`Copy ${label.toLowerCase()}`))) return false;
   await Clipboard.setStringAsync(value, { android: { isSensitive: true } }); // hidden from the keyboard's clipboard preview and history
   haptic.light();
   toast(`${label} copied. Clears in 45 s.`);
   clearClipboardLater(value);
+  return true;
 }

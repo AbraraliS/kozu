@@ -3,7 +3,7 @@
     "name": "Kozu",
     "slug": "kosh",
     "scheme": "kosh",
-    "version": "1.26.1",
+    "version": "1.27.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",

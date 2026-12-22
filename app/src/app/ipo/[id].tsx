@@ -4,8 +4,9 @@ import { Linking, View, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { STAGE, Stat, appLine, askFor, tintOf, useMoney } from "../../features/ipo";
 import { friendlyError } from "../../lib/errors";
-import { useAccounts } from "../../lib/hooks";
-import { calc, effects, ipoTotals, noBank, noneAllotted, patchApp, planTxns, setResult, stageOf, type Ipo, type IpoApp } from "../../lib/ipo";
+import { copySecret } from "../../lib/clip";
+import { useAccounts, useSettings } from "../../lib/hooks";
+import { DEMAT_IDS, calc, effects, ipoTotals, noBank, noneAllotted, patchApp, planTxns, setResult, stageOf, type Ipo, type IpoApp } from "../../lib/ipo";
 import { REGISTRARS, dropHint, liveHints, type IpoHint } from "../../lib/ipohints";
 import { removeIpo, saveIpo } from "../../lib/ipoStore";
 import { isLiquid, today } from "../../lib/money";
@@ -25,6 +26,7 @@ export default function IpoPage() {
   const ipo = useVault((s) => s.data.ipo[id] as unknown as Ipo | undefined);
 
   const accounts = useAccounts();
+  const demats = useSettings().demats || [];
 
   const bar = (title: string, right?: React.ReactNode) => (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
@@ -53,7 +55,9 @@ export default function IpoPage() {
       { label: "Another number", icon: "edit", onPress: () => step("allot", a) },
     ] });
   };
+  const idsOf = (a: IpoApp) => demats.find((d) => d.id === a.demat)?.ids;
   const more = (a: IpoApp) => openMenu({ title: a.name, sub: a.broker, items: [
+    ...DEMAT_IDS.filter((x) => idsOf(a)?.[x.key]).map((x) => ({ label: `Copy ${x.label}`, icon: "copy" as const, onPress: () => { copySecret(x.label, idsOf(a)![x.key]!).catch(() => {}); } })),
     ...(a.result ? [{ label: "Change the result", icon: "undo" as const, onPress: () => apply(patchApp(ipo, a.id, { result: undefined, shares: undefined, resultOn: undefined, sells: undefined }), "Waiting again") }] : []),
     ...(!a.mine ? [{ label: "Part of the money came", icon: "in" as const, onPress: () => step("got", a) }] : []),
     { label: "Edit", icon: "edit" as const, onPress: () => router.push({ pathname: "/ipo-edit", params: { id: ipo.id } }) },
@@ -74,6 +78,15 @@ export default function IpoPage() {
     away(() => Linking.openURL(r.url)).catch(() => toast("Could not open the page", { error: true }));
   };
   const pickPage = () => openMenu({ title: "Who is the registrar?", sub: "It is named in your application message.", items: REGISTRARS.map((r) => ({ label: r.name, icon: "globe" as const, onPress: () => openPage(r.id) })) });
+  const check = () => {
+    const go = () => (ipo.registrar ? openPage(ipo.registrar) : pickPage());
+    const withPan = ipo.apps.filter((a) => !a.result && idsOf(a)?.pan);
+    if (!withPan.length) return go();
+    openMenu({ title: "Copy whose PAN?", sub: "Paste it on the registrar's page.", items: [
+      ...withPan.map((a) => ({ label: a.name, icon: "copy" as const, onPress: () => { copySecret("PAN", idsOf(a)!.pan!).then((ok) => { if (ok) go(); }).catch(() => {}); } })),
+      { label: "Open without copying", icon: "globe" as const, onPress: go },
+    ] });
+  };
   const useHint = (h: IpoHint, a: IpoApp) => apply(dropHint(setResult(ipo, a.id, h.result === "yes" ? h.shares || ipo.lot * a.lots : 0, today()), h.id), h.result === "yes" ? `${a.name}: ${h.shares || ipo.lot * a.lots} shares` : `${a.name}: not allotted`);
   const takeHint = (h: IpoHint) => {
     const open = ipo.apps.filter((a) => !a.result);
@@ -133,7 +146,7 @@ export default function IpoPage() {
         ) : null}
         {waiting.length ? (
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button testID="ipo-check" title="Check allotment" icon="globe" kind="secondary" small style={{ flex: 1 }} onPress={() => (ipo.registrar ? openPage(ipo.registrar) : pickPage())} />
+            <Button testID="ipo-check" title="Check allotment" icon="globe" kind="secondary" small style={{ flex: 1 }} onPress={check} />
             {ipo.registrar ? <IconButton icon="edit" label="Change the registrar" size={44} onPress={pickPage} /> : null}
           </View>
         ) : null}

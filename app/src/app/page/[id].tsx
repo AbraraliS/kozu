@@ -91,6 +91,17 @@ export default function AccountPage() {
                 {party && v ? <IconButton testID="page-due" icon="calendar" label={a.due ? `Due ${dayText(a.due)}` : "Set a due date"} tint={a.due ? t.accent : undefined} size={44} onPress={() => (a.due ? openMenu({ title: `Due ${dayText(a.due)}`, items: [
                   { label: "Change", icon: "calendar", onPress: () => setDueOpen(true) }, { label: "Remove due date", icon: "trash", danger: true, onPress: () => setDue(undefined) },
                 ] }) : setDueOpen(true))} /> : null}
+                {party ? <IconButton testID="page-ipo" size={44} icon="invest" label="IPOs" onPress={() => {
+                  const theirs = (settings.demats || []).filter((d) => d.page === a.id);
+                  if (!theirs.length) return router.push({ pathname: "/demat", params: { page: a.id } });
+                  openMenu({ title: `${a.name}: IPOs`, items: theirs.flatMap((d) => {
+                    const more = theirs.length > 1 && d.broker ? ` (${d.broker})` : "";
+                    return [
+                      { label: `New IPO${more}`, icon: "add" as const, onPress: () => router.push({ pathname: "/ipo-edit", params: { demat: d.id } }) },
+                      { label: `PAN and details${more}`, icon: "person" as const, onPress: () => router.push({ pathname: "/demat", params: { id: d.id } }) },
+                    ];
+                  }) });
+                }} /> : null}
                 <IconButton size={44} icon="edit" label="Edit page" onPress={() => router.push({ pathname: "/page-edit", params: { id: a.id } })} />
               </View>
             </View>

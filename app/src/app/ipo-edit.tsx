@@ -23,7 +23,7 @@ export default function IpoEdit() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const money = useMoney();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, demat } = useLocalSearchParams<{ id?: string; demat?: string }>();
   const all = useIpos();
   const existing = all.find((i) => i.id === id);
   const demats = useSettings().demats || [];
@@ -31,8 +31,8 @@ export default function IpoEdit() {
   const [price, setPrice] = useState(String(existing?.price || ""));
   const [lot, setLot] = useState(String(existing?.lot || ""));
   const [nowPrice, setNow] = useState(String(existing?.now || ""));
-  // Lots per demat; none = not applied. A new IPO starts from the demats used last time.
-  const [lots, setLots] = useState<Record<string, number>>(() => Object.fromEntries((existing || all[0])?.apps.map((a) => [a.demat, existing ? a.lots : 1]) || []));
+  // Lots per demat; none = not applied. A new IPO starts from the demats used last time, and the person it was opened from.
+  const [lots, setLots] = useState<Record<string, number>>(() => ({ ...Object.fromEntries((existing || all[0])?.apps.map((a) => [a.demat, existing ? a.lots : 1]) || []), ...(demat && !existing ? { [demat]: 1 } : {}) }));
   // What the holder keeps, only for this IPO.
   const [cuts, setCuts] = useState<Record<string, { cut: string; cutIn: "percent" | "amount" }>>(() => Object.fromEntries((existing?.apps || []).filter((a) => !a.mine).map((a) => [a.demat, { cut: String(a.cut || ""), cutIn: a.cutIn || "percent" }])));
   const [busy, setBusy] = useState(false);

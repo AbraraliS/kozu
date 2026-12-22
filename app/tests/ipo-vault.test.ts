@@ -2,7 +2,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { memoryStore } from "../src/lib/store";
 import { getStore, setStore, useVault } from "../src/lib/vault";
-import { IPO_PAGE_ID, newApp, setResult, type Demat, type Ipo } from "../src/lib/ipo";
+import { IPO_PAGE_ID, idsProblem, ipoCsv, newApp, peopleFor, walletPan, setResult, type Demat, type Ipo } from "../src/lib/ipo";
 import { removeIpo, saveDemat, saveIpo } from "../src/lib/ipoStore";
 import { balances, type Account, type Txn } from "../src/lib/money";
 import { SETTINGS_ID } from "../src/lib/vault";
@@ -26,6 +26,46 @@ const start = async (p: Partial<Demat> = {}) => {
   const d = await saveDemat({ id: "", name: "Asha", mine: false, route: "send", bank: bank(), ...p });
   return saveIpo({ name: "Example Ltd", price: 100, lot: 150, apps: [{ ...newApp(d, 1, "2026-12-01"), id: "a1" }] } as Omit<Ipo, "id">);
 };
+
+describe("ID numbers of a demat's owner", () => {
+  it("are all optional: a name and a PAN are enough", async () => {
+    const d = await saveDemat({ id: "", name: "Asha", mine: false, route: "send", bank: bank(), ids: { pan: " abcde1234f ", demat: "", upi: " " } });
+    expect(d.ids).toEqual({ pan: "ABCDE1234F" });
+    expect((await saveDemat({ id: "", name: "Ravi", mine: false, route: "send", bank: bank(), ids: {} })).ids).toBeUndefined();
+    expect(idsProblem(undefined)).toBeUndefined();
+    expect(idsProblem({ pan: "ABCDE1234F", demat: "IN12345678901234", upi: "asha@bank" })).toBeUndefined();
+    expect(idsProblem({ pan: "ABCD1234F" })).toMatch(/PAN/);
+    expect(idsProblem({ demat: "123" })).toMatch(/demat/);
+    expect(idsProblem({ upi: "asha" })).toMatch(/UPI/);
+  });
+  it("stay with the person: not in an application, its entries or the export", async () => {
+    const ipo = await start({ ids: { pan: "ABCDE1234F", account: "000111222333" } });
+    const out = JSON.stringify([v().data.ipo, v().data.txn, v().data.account]) + ipoCsv([ipo]);
+    expect(out).not.toMatch(/ABCDE1234F|000111222333/);
+  });
+});
+
+describe("someone already in the khata", () => {
+  it("is offered until saved, and keeps the one page they have", async () => {
+    const zoya = await v().put("account", { name: "Zoya Khan", kind: "person", opening: 0 });
+    const list = () => peopleFor(accounts(), (v().data.settings[SETTINGS_ID] as any)?.demats || [], "zoy").map((a) => a.name);
+    expect(list()).toEqual(["Zoya Khan"]);
+    const before = accounts().length;
+    const d = await saveDemat({ id: "", name: "Zoya Khan", page: zoya.id, mine: false, route: "send", bank: bank(), ids: { pan: "ABCDE1234F" } });
+    expect(d.page).toBe(zoya.id);
+    expect(accounts()).toHaveLength(before);
+    expect(list()).toEqual([]);
+    await saveIpo({ name: "Example Two", price: 100, lot: 150, apps: [{ ...newApp(d, 1, "2026-12-01"), id: "z1" }] } as Omit<Ipo, "id">);
+    expect(bal()[zoya.id]).toBe(15000); // the money sent shows on the page that was there before
+  });
+  it("PAN from Wallet: only for the same name, and never a guess between two", () => {
+    const card = (holder: string, number: string) => ({ cardType: "pan", holder, number });
+    expect(walletPan([card("ZOYA  KHAN", "abcde1234f")], "Zoya Khan")).toBe("ABCDE1234F");
+    expect(walletPan([card("Zoya", "ABCDE1234F")], "Zoya Khan")).toBeUndefined();
+    expect(walletPan([card("Zoya Khan", "ABCDE1234F"), card("Zoya Khan", "FGHIJ5678K")], "Zoya Khan")).toBeUndefined();
+    expect(walletPan([card("", "ABCDE1234F")], "")).toBeUndefined();
+  });
+});
 
 describe("IPO tracker in the vault", () => {
   it("makes the holder's page and the shares page once, and moves the money", async () => {

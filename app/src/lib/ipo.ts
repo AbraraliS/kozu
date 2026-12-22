@@ -32,10 +32,49 @@ export type Demat = {
   /** What the holder keeps of the profit: a percent, or a fixed amount for the whole application. */
   cut?: number;
   cutIn?: "percent" | "amount";
+  /** Their ID numbers, all optional. Only here: never copied into an application, an export or an AI request. */
+  ids?: DematIds;
 };
+export type DematIds = { pan?: string; demat?: string; upi?: string; account?: string };
+export const DEMAT_IDS: { key: keyof DematIds; label: string; hint: string }[] = [
+  { key: "pan", label: "PAN", hint: "ABCDE1234F" },
+  { key: "demat", label: "Demat number", hint: "16 digits, or IN and 14 digits" },
+  { key: "upi", label: "UPI ID", hint: "name@bank" },
+  { key: "account", label: "Bank account", hint: "Account number" },
+];
+/** Trims and tidies the numbers; an empty one is left out. */
+export function cleanIds(ids?: DematIds): DematIds | undefined {
+  const out: DematIds = {};
+  for (const { key } of DEMAT_IDS) {
+    const x = (ids?.[key] || "").replace(/\s+/g, "");
+    if (x) out[key] = key === "pan" || key === "demat" ? x.toUpperCase() : x;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+const plain = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+/** People already in the khata who have no demat saved yet; what is typed narrows the list. */
+export function peopleFor<A extends { id: string; name: string; kind: string }>(accounts: A[], demats: Demat[], typed = ""): A[] {
+  const q = plain(typed);
+  const taken = new Set(demats.filter((d) => !d.mine).flatMap((d) => [d.page, plain(d.name)]));
+  return accounts.filter((a) => (a.kind === "person" || a.kind === "business") && !taken.has(a.id) && !taken.has(plain(a.name)) && plain(a.name).includes(q));
+}
+/** The PAN card saved in Wallet for this name, if there is exactly one number for it. */
+export function walletPan(cards: Record<string, any>[], name: string): string | undefined {
+  const q = plain(name);
+  if (!q) return;
+  const found = new Set(cards.filter((c) => c.cardType === "pan" && c.number && [c.owner, c.holder].some((x) => plain(x) === q)).map((c) => String(c.number).replace(/\s/g, "").toUpperCase()));
+  return found.size === 1 ? [...found][0] : undefined;
+}
+/** What looks mistyped, in words, or nothing. */
+export function idsProblem(ids?: DematIds): string | undefined {
+  const x = cleanIds(ids);
+  if (x?.pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(x.pan)) return "A PAN is 5 letters, 4 digits and a letter.";
+  if (x?.demat && !/^(\d{16}|IN\d{14})$/.test(x.demat)) return "A demat number is 16 digits, or IN and 14 digits.";
+  if (x?.upi && !/^[\w.-]+@[\w.-]+$/.test(x.upi)) return "A UPI ID looks like name@bank.";
+}
 export type Sell = { id: string; date: string; shares: number; price: number; charges?: number };
 export type Got = { id: string; date: string; amount: number };
-export type IpoApp = Omit<Demat, "id"> & {
+export type IpoApp = Omit<Demat, "id" | "ids"> & {
   id: string;
   demat: string;
   lots: number;
@@ -76,7 +115,7 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const sum = <T>(l: T[] | undefined, f: (x: T) => number) => r2((l || []).reduce((s, x) => s + (f(x) || 0), 0));
 
 export function newApp(d: Demat, lots: number, on: string): Omit<IpoApp, "id"> {
-  const { id, ...rest } = d;
+  const { id, ids: _private, ...rest } = d;
   return { ...rest, demat: id, lots, on };
 }
 
