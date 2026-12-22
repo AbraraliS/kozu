@@ -27,6 +27,7 @@ export default function EntrySheet() {
   const insets = useSafeAreaInsets();
   const { id, kind, note, amount } = useLocalSearchParams<{ id?: string; kind?: TxnKind; note?: string; amount?: string }>();
   const existing = useVault((s) => (id ? (s.data.txn[id] as unknown as Txn) : null));
+  const fromIpo = useVault((s) => (existing?.ipo ? s.data.ipo[existing.ipo] : undefined));
   const amountRef = useRef<any>(null);
   const accounts = useAccounts();
   const txns = useTxns();
@@ -87,6 +88,15 @@ export default function EntrySheet() {
     router.back();
   };
 
+  // The IPO tracker keeps this entry in step with its record: change it there, or the edit would be lost.
+  if (fromIpo) return (
+    <View style={{ flex: 1, padding: space.l, paddingTop: 28 }}>
+      <T v="hero" num>{formatMoney(existing!.amount, cur)}</T>
+      <T v="callout" style={{ marginTop: 4 }}>{existing!.note}</T>
+      <T v="footnote" c="label2" style={{ marginTop: 4, marginBottom: space.l }}>{dayTitle(existing!.date)} · Kept up to date by your IPO</T>
+      <Button testID="entry-ipo" title={`Open ${fromIpo.name}`} icon="invest" onPress={() => { router.back(); router.push({ pathname: "/ipo/[id]", params: { id: String(fromIpo.id) } }); }} />
+    </View>
+  );
   return (
     <View style={{ flex: 1 }}>
       <SheetScroll focus={!existing && amountRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: insets.bottom + 130 }}>

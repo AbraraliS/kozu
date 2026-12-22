@@ -24,6 +24,8 @@ export type Account = {
   limit?: number;
   phone?: string;
   createdAt?: number;
+  /** People: the day the open amount should be settled (YYYY-MM-DD). */
+  due?: string;
   /** Kept in its own currency (ISO 4217); missing means the home currency. Its entries are in this currency. */
   currency?: string;
 };
@@ -51,6 +53,9 @@ export type Txn = {
   splits?: Split[];
   /** A move between pages in different currencies: what arrived on `to`, in its currency (`amount` left `from`). */
   toAmount?: number;
+  /** Written by the IPO tracker (lib/ipo): the IPO it belongs to and which step of it. */
+  ipo?: string;
+  ipoKey?: string;
   /** Earlier versions of this entry, newest last: the audit trail (kept by vault.put). */
   rev?: Revision[];
 };

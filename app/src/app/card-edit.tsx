@@ -25,6 +25,7 @@ import { useQrResult } from "./qr";
 import { Icon } from "../ui/Icon";
 import { Toggle, Button, Chip, Field, IconButton, Press, T, haptic } from "../ui/kit";
 import { toast } from "../ui/toast";
+import { Page } from "../ui/Page";
 import { radius, space, useTheme } from "../ui/theme";
 import { WalletCard } from "../ui/WalletCard";
 
@@ -108,7 +109,7 @@ function CardEdit() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <View style={{ flexDirection: "row", alignItems: "center", paddingTop: insets.top + 8, paddingHorizontal: space.l, paddingBottom: 8, gap: 12 }}>
         <IconButton icon="close" label="Cancel" onPress={() => router.back()} />
         <T v="headline" style={{ flex: 1, textAlign: "center", marginRight: 40 }}>{existing ? "Edit" : ty.label}</T>
@@ -235,7 +236,7 @@ function CardEdit() {
         <PhotoViewer photos={[...oldPhotos.map((p) => p.uri), ...newPhotos.map((b) => `data:image/jpeg;base64,${b}`)]} start={viewing}
           title={c.bank || c.title || ty.label} onClose={() => setViewing(null)} />
       ) : null}
-    </View>
+    </Page>
   );
 }
 

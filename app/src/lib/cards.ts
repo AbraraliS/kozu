@@ -330,5 +330,5 @@ export const EXTRA_PRESETS: { label: string; secret?: boolean; numeric?: boolean
   { label: "T-PIN", secret: true, numeric: true }, { label: "MPIN", secret: true, numeric: true },
   { label: "UPI PIN", secret: true, numeric: true }, { label: "Customer ID" }, { label: "IFSC" }, { label: "Security answer", secret: true },
 ];
-/** Secrets never leave for the AI: whole password items are left out of what it sees (lib/context.ts). */
+/** Secrets never leave for the AI: whole password items are left out of what it sees (lib/askdata.ts). */
 export const isSecretType = (cardType?: string) => CARD_TYPES.find((x) => x.id === cardType)?.group === "secret";

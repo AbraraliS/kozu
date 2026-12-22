@@ -22,6 +22,7 @@ import { CARD_ICON, Icon } from "../ui/Icon";
 import { Button, Card as Box, Chip, Empty, Field, IconButton, Press, Segmented, T, haptic } from "../ui/kit";
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
+import { Page } from "../ui/Page";
 import { radius, space, useTheme } from "../ui/theme";
 import { Fab } from "../ui/Screen";
 
@@ -123,7 +124,7 @@ export default function Passwords() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
         <T v="headline" center style={{ flex: 1 }}>Passwords</T>
@@ -219,7 +220,7 @@ export default function Passwords() {
           { label: "Recovery phrase", icon: "shield", onPress: () => router.push({ pathname: "/card-edit", params: { type: "seed" } }) },
           { label: "Import passwords", icon: "download", onPress: doImport },
         ] })} />
-    </View>
+    </Page>
   );
 }
 

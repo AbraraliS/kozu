@@ -2,18 +2,22 @@
 // Every text block is one `kblock` node with the block's own fields as attributes; photos, tables, dividers and any
 // kind this version does not know are `katom` nodes that carry the whole block unchanged. Pure, so it is tested
 // (tests/noteAdapter.test.ts): a note that is opened and saved without edits comes back the same.
-import type { Block } from "@app/notes";
+import { markRuns, runsToMarks, type Block, type MarkCode } from "@app/notes";
 
 export const TEXT_KINDS = new Set(["t", "h", "c", "b", "n", "q", "co", "cd", "tg"]);
-const KNOWN = new Set(["k", "text", "done", "lv", "ind", "fold", "lang"]);
+const KNOWN = new Set(["k", "text", "done", "lv", "ind", "fold", "lang", "m", "mn"]);
+/** Editor mark name for each stored code. */
+export const MARKS: Record<MarkCode, string> = { b: "bold", i: "italic", u: "underline", s: "strike", h: "highlight" };
+const CODE = Object.fromEntries(Object.entries(MARKS).map(([c, n]) => [n, c])) as Record<string, MarkCode>;
 
-export type PMNode = { type: string; attrs?: Record<string, any>; content?: PMNode[]; text?: string };
+export type PMNode = { type: string; attrs?: Record<string, any>; content?: PMNode[]; text?: string; marks?: { type: string }[] };
 
-const inline = (text: string): PMNode[] => {
+const inline = (b: Block): PMNode[] => {
   const out: PMNode[] = [];
-  String(text || "").split("\n").forEach((part, i) => {
-    if (i) out.push({ type: "hardBreak" });
-    if (part) out.push({ type: "text", text: part });
+  for (const r of markRuns(b)) r.s.split("\n").forEach((part, i) => {
+    const marks = r.marks.length ? { marks: r.marks.map((c) => ({ type: MARKS[c] })) } : {};
+    if (i) out.push({ type: "hardBreak", ...marks });
+    if (part) out.push({ type: "text", text: part, ...marks });
   });
   return out;
 };
@@ -23,14 +27,14 @@ export function blocksToDoc(blocks: Block[]): PMNode {
   return {
     type: "doc",
     content: list.map((b) => {
-      if (!TEXT_KINDS.has(b.k)) return { type: "katom", attrs: { block: JSON.stringify(b) } };
+      if (!TEXT_KINDS.has(b.k) || b.au) return { type: "katom", attrs: { block: JSON.stringify(b) } };
       const extra: Record<string, unknown> = {};
       for (const [key, v] of Object.entries(b)) if (!KNOWN.has(key)) extra[key] = v;
       const node: PMNode = {
         type: "kblock",
         attrs: { k: b.k, done: b.done ?? null, lv: b.lv ?? null, ind: b.ind ?? null, fold: b.fold ?? null, lang: b.lang ?? null, extra: Object.keys(extra).length ? JSON.stringify(extra) : null },
       };
-      const c = inline(b.text);
+      const c = inline(b);
       if (c.length) node.content = c;
       return node;
     }),
@@ -51,6 +55,8 @@ export function docToBlocks(doc: PMNode): Block[] {
     if (a.extra) try { extra = JSON.parse(a.extra); } catch {}
     const b: any = { ...extra, k: TEXT_KINDS.has(a.k) ? a.k : "t", text };
     for (const key of ["done", "lv", "ind", "fold", "lang"]) if (a[key] != null) b[key] = a[key];
+    const m = b.k === "cd" ? [] : runsToMarks((n.content || []).map((c) => ({ s: c.type === "hardBreak" ? "\n" : c.text || "", marks: (c.marks || []).map((x) => CODE[x.type]).filter(Boolean) })));
+    if (m.length) { b.m = m; b.mn = text.length; }
     out.push(b);
   }
   return out;

@@ -27,10 +27,10 @@ export type Provider = {
 export const PROVIDERS: Provider[] = [
   { id: "groq", name: "Groq", wire: "openai", url: "https://api.groq.com/openai/v1", models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"], keyHint: "gsk_…", keyUrl: "https://console.groq.com/keys", note: "Very fast, free tier. Does not train on your data." },
   { id: "gemini", name: "Google Gemini", wire: "gemini", url: "https://generativelanguage.googleapis.com/v1beta", models: ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"], vision: "gemini-flash-latest", keyHint: "AQ.… or AIza…", keyUrl: "https://aistudio.google.com/apikey", note: "Fast, reads photos. Free tier may be used to train Google models." },
-  { id: "openai", name: "OpenAI (ChatGPT)", wire: "openai", url: "https://api.openai.com/v1", models: ["gpt-5-mini", "gpt-4.1-mini", "gpt-4o-mini"], vision: "gpt-4.1-mini", keyHint: "sk-…", keyUrl: "https://platform.openai.com/api-keys", note: "Paid per use." },
-  { id: "anthropic", name: "Anthropic (Claude)", wire: "anthropic", url: "https://api.anthropic.com/v1", models: ["claude-haiku-5-5", "claude-sonnet-5-5"], vision: "claude-haiku-5-5", keyHint: "sk-ant-…", keyUrl: "https://console.anthropic.com/settings/keys", note: "Paid per use." },
+  { id: "openai", name: "OpenAI (ChatGPT)", wire: "openai", url: "https://api.openai.com/v1", models: ["gpt-6-luna", "gpt-6.2-sol"], vision: "gpt-6-luna", keyHint: "sk-…", keyUrl: "https://platform.openai.com/api-keys", note: "Paid per use." },
+  { id: "anthropic", name: "Anthropic (Claude)", wire: "anthropic", url: "https://api.anthropic.com/v1", models: ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"], vision: "claude-haiku-5-5", keyHint: "sk-ant-…", keyUrl: "https://console.anthropic.com/settings/keys", note: "Paid per use." },
   { id: "openrouter", name: "OpenRouter", wire: "openai", url: "https://openrouter.ai/api/v1", models: ["openrouter/auto"], keyHint: "sk-or-…", keyUrl: "https://openrouter.ai/keys", note: "Many models, some free." },
-  { id: "mistral", name: "Mistral", wire: "openai", url: "https://api.mistral.ai/v1", models: ["mistral-small-latest", "pixtral-12b-latest"], vision: "pixtral-12b-latest", keyHint: "", keyUrl: "https://console.mistral.ai/api-keys", note: "Free tier." },
+  { id: "mistral", name: "Mistral", wire: "openai", url: "https://api.mistral.ai/v1", models: ["mistral-small-latest"], keyHint: "", keyUrl: "https://console.mistral.ai/api-keys", note: "Free tier." },
   { id: "ollama", name: "Own server (Ollama)", wire: "ollama", url: "", models: ["gemma4:e2b", "gemma4:e4b", "qwen3.5:9b"], keyHint: "token", note: "Private, on your machine. Slower; switching models reloads it (about a minute)." },
   { id: "custom", name: "Custom (OpenAI-compatible)", wire: "openai", url: "", models: [], keyHint: "key", note: "LM Studio, vLLM, Together, any /v1 server." },
 ];
@@ -59,19 +59,18 @@ export const MODEL_TIPS: Record<ProviderId, ModelTip[]> = {
   ],
   mistral: [
     { id: "mistral-small-latest", label: "Mistral Small", kind: "fast", tier: "free", note: "Free tier, quick" },
-    { id: "pixtral-12b-latest", label: "Pixtral 12B", kind: "photos", tier: "free", note: "Bills and screenshots" },
   ],
   openrouter: [
     { id: "openrouter/auto", label: "Auto", kind: "smart", tier: "paid", note: "Picks a model per question (paid)" },
   ],
   openai: [
-    { id: "gpt-5-mini", label: "GPT-5 mini", kind: "smart", tier: "paid", note: "Smart, low cost" },
-    { id: "gpt-4.1-mini", label: "GPT-4.1 mini", kind: "photos", tier: "paid", note: "Best with bills and screenshots" },
-    { id: "gpt-4o-mini", label: "GPT-4o mini", kind: "fast", tier: "paid", note: "Cheapest and quick" },
+    { id: "gpt-6-luna", label: "GPT-6 Luna", kind: "fast", tier: "paid", note: "Low cost, reads photos" },
+    { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", kind: "smart", tier: "paid", note: "Better answers" },
   ],
   anthropic: [
     { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", kind: "fast", tier: "paid", note: "Fast, reads photos" },
-    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", kind: "smart", tier: "paid", note: "Best answers" },
+    { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", kind: "smart", tier: "paid", note: "Quick and smart" },
+    { id: "claude-opus-5-6", label: "Claude Opus 5.6", kind: "smart", tier: "paid", note: "Best answers, costs more" },
   ],
   ollama: [
     { id: "gemma4:e2b", label: "Gemma 4 E2B", kind: "fast", tier: "own", note: "Light, fits small servers" },
@@ -92,7 +91,7 @@ export function modelKind(provider: ProviderId, id: string): ModelKind {
   const tip = MODEL_TIPS[provider]?.find((m) => m.id === id);
   if (tip) return tip.kind;
   if (/vision|scout|pixtral|-vl\b|llava/i.test(id)) return "photos";
-  if (/instant|lite|mini|small|8b|e2b|flash/i.test(id)) return "fast";
+  if (/instant|lite|mini|small|8b|e2b|flash|luna|haiku/i.test(id)) return "fast";
   return "smart";
 }
 
@@ -104,7 +103,7 @@ export const isChatModel = (id: string) => !!id && !NOT_CHAT.test(id);
 const PREFER: Partial<Record<ProviderId, RegExp[]>> = {
   groq: [/gpt-oss-120b/, /llama-3\.3-70b|kimi-k2|qwen3/, /gpt-oss-20b/, /llama-4|scout|maverick/, /8b-instant/, /compound/],
   gemini: [/^gemini-flash-latest$/, /^gemini-[\d.]+-flash$/, /^gemini-flash-lite-latest$/, /^gemini-[\d.]+-flash-lite$/, /^gemini-pro-latest$/, /^gemini-[\d.]+-pro$/, /flash/, /pro/],
-  openai: [/^gpt-5(\.\d+)?-mini$/, /^gpt-4\.1-mini$/, /^gpt-5(\.\d+)?$/, /^gpt-4o-mini$/, /^gpt-4\.1$/],
+  openai: [/^gpt-[\d.]+-luna$/, /^gpt-[\d.]+-terra$/, /^gpt-[\d.]+-sol$/, /^gpt-5(\.\d+)?-mini$/, /^gpt-4\.1-mini$/, /^gpt-5(\.\d+)?$/, /^gpt-4o-mini$/, /^gpt-4\.1$/],
   anthropic: [/haiku/, /sonnet/, /opus/],
   mistral: [/mistral-small-latest/, /mistral-medium-latest/, /pixtral|mistral-large-latest/],
   openrouter: [/:free$/],
@@ -181,11 +180,15 @@ export function buildRequest(cfg: AiConfig, raw: Msg[], o: ChatOpts = {}): { url
         ? [...m.images.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } })), { type: "text", text: m.content }]
         : m.content,
     }));
-    const max = o.maxTokens || (o.think ? 8000 : 2000);
+    // Claude 5 and newer decide themselves how much to think ("effort" sets how hard) and refuse a token budget or a
+    // temperature. Thinking counts toward max_tokens, so a short answer still gets room for it.
+    const now = /claude-[a-z]+-([5-9]|\d{2})(-|$)/.test(model);
+    const max = (o.maxTokens || (o.think ? 8000 : 2000)) + (now ? 3000 : 0);
+    const how = now ? { thinking: { type: "adaptive" }, output_config: { effort: o.think ? "high" : "low" } } : {};
     return {
       url: `${base}/messages`,
       headers: { "content-type": "application/json", "x-api-key": cfg.token, "anthropic-version": "2023-06-01" },
-      body: { model, max_tokens: max, system: system || undefined, messages: msgs, stream: true, ...(o.think ? { thinking: { type: "enabled", budget_tokens: Math.min(4000, max - 1000) } } : { temperature: o.json ? 0 : 0.4 }) },
+      body: { model, max_tokens: max, system: system || undefined, messages: msgs, stream: true, ...how },
     };
   }
   if (wire === "gemini") {
@@ -216,7 +219,7 @@ export function buildRequest(cfg: AiConfig, raw: Msg[], o: ChatOpts = {}): { url
   return {
     url: `${base}/chat/completions`,
     headers: { "content-type": "application/json", ...auth, ...(cfg.provider === "openrouter" ? { "x-title": "Kozu" } : {}) },
-    body: { model, messages: msgs, stream: true, ...(o.json ? { response_format: { type: "json_object" } } : {}), ...(o.think || /^(gpt-5|o\d)/.test(model) ? {} : { temperature: o.json ? 0 : 0.4 }) },
+    body: { model, messages: msgs, stream: true, ...(o.json ? { response_format: { type: "json_object" } } : {}), ...(/^(gpt-[5-9]|o\d)/.test(model) ? (cfg.provider === "openai" ? { reasoning_effort: o.think ? "high" : "low" } : {}) : o.think ? {} : { temperature: o.json ? 0 : 0.4 }) },
   };
 }
 
@@ -234,6 +237,7 @@ export function streamPiece(wire: Wire, line: string): string {
   if (!data || data === "[DONE]") return "";
   const j = JSON.parse(data);
   if (j.error) throw new Error(j.error.message || String(j.error));
+  if (wire === "anthropic" && j.type === "message_delta" && j.delta?.stop_reason === "refusal") throw new Error("The AI declined to answer this.");
   if (wire === "anthropic") return j.type === "content_block_delta" && j.delta?.type === "text_delta" ? j.delta.text || "" : "";
   if (wire === "gemini") return (j.candidates?.[0]?.content?.parts || []).filter((x: any) => !x.thought).map((x: any) => x.text || "").join("");
   return j.choices?.[0]?.delta?.content || "";

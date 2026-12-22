@@ -1,0 +1,97 @@
+/* The notes editor and drawing page (core.ts, draw.ts), for the web app and the phone's writing page. */
+.kz-editor { position: relative; }
+.kz-doc { outline: none; border-radius: var(--r-row); font-size: 16px; line-height: 1.6; caret-color: var(--accent); }
+.kz-doc .kb { display: flex; align-items: flex-start; gap: 8px; padding-block: 3px; padding-inline-start: min(var(--kb-indent, 0px), 30%); }
+.kz-doc .kb[hidden], .kz-doc .kb-g[hidden] { display: none; }
+.kb-check { display: grid; place-items: center; cursor: pointer; }
+.kz-doc .kb-g { order: -1; inline-size: 24px; flex: none; color: var(--accent-ink); text-align: center; user-select: none; }
+.kz-doc .kb-t { flex: 1; min-inline-size: 0; min-block-size: 1.6em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kz-doc .kb.done .kb-t { color: var(--label2); text-decoration: line-through; }
+.kz-doc .k-h .kb-t { font-size: 24px; font-weight: 690; letter-spacing: -.025em; line-height: 1.3; }
+.kz-doc .k-h.lv2 .kb-t { font-size: 20px; }
+.kz-doc .k-h.lv3 .kb-t { font-size: 17px; }
+.kz-doc .k-q .kb-t { border-inline-start: 3px solid var(--accent); padding-inline-start: 12px; color: var(--label2); }
+.kz-doc :is(.k-co, .k-cd) .kb-t { padding: 10px 14px; border: 1px solid var(--sep); border-radius: var(--r-row); background: var(--fill); }
+.kz-doc .k-cd .kb-t { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+.kz-doc .kb-fold { border: 0; background: var(--fill); color: inherit; padding: 0; inline-size: 100%; min-block-size: 24px; border-radius: 8px; }
+.kz-doc mark { color: inherit; background: light-dark(#ffe58a, #7a6212); border-radius: 4px; padding-inline: 1px; }
+.kz-doc .kb-link { color: var(--accent-ink); cursor: pointer; }
+.kz-doc .kb-hit { background: light-dark(#ffe9a8, #5c4b13); border-radius: 3px; }
+.kz-doc .kb-hit.on { background: #ffb020; color: #1d1d1f; }
+.kz-doc .kb.is-editor-empty { position: relative; }
+.kz-doc .kb.is-editor-empty:is(.k-c, .k-tg, .k-b, .k-n) { --ph: 44px; }
+.kz-doc .kb.is-editor-empty::before { content: attr(data-placeholder); position: absolute; inset-inline-start: var(--ph, 0px); color: var(--label2); pointer-events: none; }
+
+.kz-doc .ka { padding-block: 6px; overflow-wrap: anywhere; }
+.ka-frame { position: relative; inline-size: 100%; max-inline-size: 100%; }
+.ka-frame img { display: block; inline-size: 100%; border-radius: var(--r-row); user-select: none; -webkit-user-drag: none; }
+.ka-wait { color: var(--label2); font-size: 14px; }
+.ka-frame .ka-wait { display: grid; place-items: center; min-block-size: 120px; border-radius: var(--r-row); background: var(--fill); text-align: center; padding: 12px; }
+.ka-tools { position: absolute; inset-block-end: 8px; inset-inline-start: 8px; display: none; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 22px; background: var(--surface); box-shadow: 0 6px 22px rgb(0 0 0 / .22); }
+.ProseMirror-selectednode .ka-tools { display: flex; }
+.ka-tools button, .tb-tools button { min-block-size: 40px; padding: 0 13px; border: 0; border-radius: 20px; background: transparent; color: var(--label); font: 600 14px/1 inherit; font-family: inherit; }
+.ka-tools button:active, .tb-tools button:active { background: var(--fill2, var(--fill)); }
+.ka-tools .danger, .tb-tools .danger { color: #e5484d; }
+.ka-size { position: absolute; display: none; inset-block-end: -8px; inset-inline-end: -8px; inline-size: 44px; block-size: 44px; cursor: nwse-resize; touch-action: none; }
+.ka-size::after { content: ""; position: absolute; inset: 11px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 1px 5px rgb(0 0 0 / .35); }
+.ProseMirror-selectednode .ka-size { display: block; }
+.kz-doc .ProseMirror-selectednode:is(.ka-p) img { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kz-doc .ProseMirror-selectednode:not(.ka-p, .ka-tb) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-row); }
+.kz-doc .ka-au { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 12px; margin-block: 4px; border-radius: var(--r-row); background: var(--fill); }
+.ka-au audio { flex: 1 1 200px; min-inline-size: 0; block-size: 40px; }
+.ka-au .ka-name { font-weight: 600; font-size: 14px; }
+.ka-x { inline-size: 40px; block-size: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--label2); font-size: 20px; margin-inline-start: auto; }
+.tb-wrap { overflow-x: auto; }
+.kz-doc table.tb { border-collapse: separate; border-spacing: 0; margin: 4px 0; font-size: 15px; border: 1px solid var(--sep); border-radius: 12px; overflow: hidden; min-inline-size: 60%; }
+.kz-doc table.tb td { padding: 9px 11px; min-inline-size: 72px; border-inline-end: 1px solid var(--sep); border-block-end: 1px solid var(--sep); outline: none; }
+.kz-doc table.tb td:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.kz-doc table.tb td:last-child { border-inline-end: 0; }
+.kz-doc table.tb tr:last-child td { border-block-end: 0; }
+.kz-doc table.tb tr:first-child td { font-weight: 650; background: var(--fill); }
+.tb-tools { display: none; flex-wrap: wrap; }
+.on > .tb-tools { display: flex; }
+
+.kz-menu { position: absolute; z-index: 30; inline-size: 216px; max-block-size: 264px; overflow-y: auto; padding: 5px; border-radius: 18px; background: var(--surface); border: 1px solid var(--sep); box-shadow: 0 12px 36px rgb(0 0 0 / .2); }
+.kz-menu[hidden], .kz-grip[hidden], .kz-drop[hidden] { display: none; }
+.kz-menu button { display: block; inline-size: 100%; min-block-size: 42px; padding: 0 12px; border: 0; border-radius: 13px; background: transparent; color: var(--label); font: 500 15px/1.2 inherit; font-family: inherit; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kz-menu button.on { background: var(--accent-soft); color: var(--accent-ink); }
+.kz-grip { position: absolute; z-index: 5; inset-inline-end: -14px; inline-size: 32px; block-size: 34px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--label2); opacity: .6; font-size: 17px; cursor: grab; touch-action: none; }
+.kz-drop { position: absolute; z-index: 6; inset-inline: 0; block-size: 3px; margin-block-start: -1px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.kz-moving { opacity: .35; }
+
+.dr { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: light-dark(#d9dbe0, #0f1013); color: var(--label); user-select: none; -webkit-user-select: none; padding-block-start: var(--pad-t, env(safe-area-inset-top)); }
+.dr button { min-block-size: 44px; min-inline-size: 44px; padding: 0 13px; border: 0; border-radius: 22px; background: transparent; color: var(--label); font: 600 14px/1 inherit; font-family: inherit; }
+.dr button:disabled { opacity: .35; }
+.dr button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.dr .primary { background: var(--accent); color: #fff; }
+.dr-top { display: flex; align-items: center; gap: 2px; padding: 6px 10px; }
+.dr-top button { white-space: nowrap; }
+.dr-top .grow { flex: 1; }
+.dr-view { position: relative; flex: 1; min-block-size: 0; overflow: hidden; touch-action: none; cursor: crosshair; }
+.dr-sheet { position: absolute; inset-block-start: 0; inset-inline-start: 0; transform-origin: 0 0; background: #fff; box-shadow: 0 6px 30px rgb(0 0 0 / .2); }
+.dr-sheet canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.dr-tools { padding: 8px 10px calc(8px + var(--pad-b, env(safe-area-inset-bottom))); background: var(--surface); border-radius: 22px 22px 0 0; box-shadow: 0 -6px 24px rgb(0 0 0 / .1); }
+.dr-row { display: flex; align-items: center; }
+.dr-tools > .dr-row:last-child { overflow-x: auto; scrollbar-width: none; }
+.dr-tools > .dr-row:first-child button { flex: 1; }
+.dr-gap { flex: none; inline-size: 1px; block-size: 24px; margin-inline: 6px; background: var(--sep); }
+.dr button.dr-s, .dr button.dr-c { flex: none; inline-size: 40px; min-inline-size: 40px; padding: 0; display: grid; place-items: center; }
+.dr-s i { display: block; aspect-ratio: 1; border-radius: 50%; background: currentColor; }
+.dr-c::after { content: ""; inline-size: 26px; block-size: 26px; border-radius: 50%; background: var(--c); border: 1px solid light-dark(rgb(0 0 0 / .18), rgb(255 255 255 / .35)); }
+.dr button.dr-c[aria-pressed="true"] { background: transparent; box-shadow: inset 0 0 0 2.5px var(--accent); }
+@media (pointer: coarse) {
+  .kz-doc .kb:is(.k-c, .k-tg) .kb-g { inline-size: 36px; block-size: 40px; margin-block: -7px; display: grid; place-items: center; }
+  .kb-check { inline-size: 44px; min-block-size: 44px; }
+  .kz-doc .kb-fold { inline-size: 36px; min-block-size: 36px; }
+  .kz-doc .kb:is(.k-c, .k-tg) { padding-block: 7px; }
+}
+
+/* Tiptap/ProseMirror base rules (its injectCSS is off for the CSP). */
+.ProseMirror { position: relative; white-space: pre-wrap; word-wrap: break-word; font-variant-ligatures: none; font-feature-settings: "liga" 0; }
+.ProseMirror [contenteditable="false"] { white-space: normal; }
+.ProseMirror pre { white-space: pre-wrap; }
+.ProseMirror-hideselection *::selection { background: transparent; }
+.ProseMirror-hideselection { caret-color: transparent; }
+.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; }
+.ProseMirror-gapcursor { display: none; pointer-events: none; position: absolute; }
+img.ProseMirror-separator { display: inline !important; }

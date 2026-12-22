@@ -215,9 +215,8 @@ Kozu works fully offline. Every server is optional; run only the parts you want.
 - **AI server:** your own Ollama behind a token, with Docker Compose or a one-script Linux setup.
   Guide: [deploy/ai](deploy/ai/README.md), background in [docs/AI-SERVER.md](docs/AI-SERVER.md). You can
   also skip it and use a cloud provider with your own key.
-- **Web app:** read your days, khata and notes, edit and share notes from a browser, end-to-end encrypted.
-  Cards, IDs and passwords never reach it. Published at `/kozu/app/` with the website; see
-  [deploy/web](deploy/web/README.md) and [docs/plans/web.md](docs/plans/web.md).
+- **Web app:** days, entries, khata, diary, notes, budget and reports in a browser, end-to-end encrypted. Cards, IDs
+  and passwords never reach it. Your own server serves it too: see [web](web/README.md).
 
 ## Build from source
 

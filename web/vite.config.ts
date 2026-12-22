@@ -17,6 +17,7 @@ const CSP = [
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self' data: blob:",
+  "media-src data:", // voice notes
   // Served by the Kozu Worker (KOZU_BASE=/): only its own server. GitHub Pages copy: any https sync server.
   process.env.KOZU_BASE ? "connect-src 'self'" : "connect-src 'self' https:",
   "manifest-src 'self'",

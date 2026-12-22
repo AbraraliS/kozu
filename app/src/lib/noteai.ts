@@ -17,10 +17,19 @@ export const NOTE_TOOLS: NoteTool[] = [
   { id: "sum", label: "Summary", icon: "ask", group: "make", ask: "Write a 2-4 line summary under the heading '# Summary', then the original note unchanged." },
   { id: "more", label: "Continue writing", icon: "send", group: "make", ask: "Keep the note as it is and continue it naturally with a few more lines in the same style and language." },
   { id: "title", label: "Suggest a title", icon: "tag", group: "make", ask: "Reply with only a short title (max 6 words) for this note, nothing else." },
+  { id: "labels", label: "Suggest labels", icon: "tag", group: "make", ask: "Reply with only 1 to 4 short labels for this note, separated by commas, in lower case, nothing else." },
   { id: "en", label: "English", icon: "globe", group: "lang", ask: "Translate it to simple English. Keep the layout." },
   { id: "hi", label: "Hindi", icon: "globe", group: "lang", ask: "Translate it to simple Hindi (Devanagari). Keep the layout, names and numbers." },
   { id: "gu", label: "Gujarati", icon: "globe", group: "lang", ask: "Translate it to simple Gujarati script. Keep the layout, names and numbers." },
 ];
+
+/** Words read from the note's scans, for "Tidy the scan". */
+export const scanText = (blocks: Block[]) => blocks.map((b) => (b.k === "p" ? b.ocr?.trim() || "" : "")).filter(Boolean).join("\n\n");
+export const TIDY_SCAN = "This text was read from a scanned page and has reading mistakes and broken lines. Write it as a clean note: fix obvious misreadings, join broken lines, keep every number, name and date exactly, and add headings, bullets or a table only where the page had them.";
+export const TIDY_VOICE = "This was spoken aloud. Write it as a clean note: drop filler words and repeats, fix sentences, make to-dos of things to do. Keep every fact, number and name, and the language and script that was spoken.";
+export function readLabels(s: string) {
+  return [...new Set(s.split(/[,\n]/).map((x) => x.replace(/^[\s#*•-]+|[\s"'.]+$/g, "").trim().toLowerCase()).filter((x) => x && x.length <= 24))].slice(0, 4);
+}
 
 export const NOTE_SYSTEM =
   "You edit personal notes. Reply with ONLY the edited note in Markdown: '# ' for headings, '- ' for bullets, " +

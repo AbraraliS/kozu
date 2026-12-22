@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeUp, pasteLines, removeLines, turnLines, type Block } from "../src/lib/notes";
+import { enterAt, keepIds, mergeUp, pasteLines, removeLines, turnLines, type Block } from "../src/lib/notes";
 
 const b = (k: Block["k"], text: string, extra: Partial<Block> = {}): Block => ({ k, text, ...extra });
 
@@ -61,5 +61,42 @@ describe("diary plain-text lists", () => {
     expect(normaliseMarks("[] call\n- [] x")).toBe("[ ] call\n- [ ] x");
     expect(toggleTodoLine("a\n[] call", 1)).toBe("a\n[x] call");
     expect(toggleTodoLine("[x] call", 0)).toBe("[ ] call");
+  });
+});
+
+describe("Enter keeps structure", () => {
+  const B = (k: any, text: string, p = {}) => ({ k, text, ...p });
+  it("on a closed toggle the new line goes after its hidden lines", () => {
+    const b = [B("tg", "Trip", { fold: true }), B("t", "hidden", { ind: 1 }), B("t", "after")];
+    const r = enterAt(b, 0, "Trip", "");
+    expect(r.blocks.map((x) => [x.text, x.ind || 0])).toEqual([["Trip", 0], ["hidden", 1], ["", 0], ["after", 0]]);
+    expect(r.focus).toBe(2);
+  });
+  it("at the start of a list item, an empty item opens above and the text keeps its kind", () => {
+    const r = enterAt([B("c", "Milk", { done: false })], 0, "", "Milk");
+    expect(r.blocks).toMatchObject([{ k: "c", text: "" }, { k: "c", text: "Milk" }]);
+    expect(r).toMatchObject({ focus: 1, caret: 0 });
+  });
+  it("in the middle splits; a ticked item's new line starts open", () => {
+    expect(enterAt([B("c", "MilkEggs", { done: true })], 0, "Milk", "Eggs").blocks).toMatchObject([{ text: "Milk", done: true }, { k: "c", text: "Eggs" }]);
+    expect(enterAt([B("c", "MilkEggs", { done: true })], 0, "Milk", "Eggs").blocks[1].done).toBeFalsy();
+    expect(enterAt([B("h", "Title")], 0, "Title", "").blocks[1].k).toBe("t");
+  });
+});
+
+describe("lines keep their identity while editing", () => {
+  const a = { k: "t", text: "a" } as const, b = { k: "t", text: "b" } as const, c = { k: "t", text: "c" } as const;
+  let n = 10;
+  const mk = () => ++n;
+  it("typing, adding and removing only touch the lines that changed", () => {
+    expect(keepIds([a, b, c], [1, 2, 3], [a, { ...b, text: "bb" }, c], mk)).toEqual([1, 2, 3]);
+    expect(keepIds([a, b, c], [1, 2, 3], [a, c], mk)).toEqual([1, 3]);
+    const added = keepIds([a, c], [1, 3], [a, b, c], mk);
+    expect([added[0], added[2]]).toEqual([1, 3]);
+    expect(new Set(added).size).toBe(3);
+  });
+  it("moving a line keeps every id once", () => {
+    expect([...keepIds([a, b, c], [1, 2, 3], [b, a, c], mk)].sort()).toEqual([1, 2, 3]);
+    expect(keepIds([a, b, c], [1, 2, 3], [b, a, c], mk)).toEqual([2, 1, 3]);
   });
 });

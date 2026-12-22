@@ -129,8 +129,7 @@ function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => 
     ] },
     { testID: "new-note", icon: "edit", label: "New note", onPress: () => router.push("/note/new"), quick: [
       { icon: "checklist", label: "Checklist", run: () => router.push({ pathname: "/note/[id]", params: { id: "new", tpl: "check" } }) },
-      { icon: "people", label: "Meeting", run: () => router.push({ pathname: "/note/[id]", params: { id: "new", tpl: "meeting" } }) },
-      { icon: "diary", label: "Journal", run: () => router.push({ pathname: "/note/[id]", params: { id: "new", tpl: "journal" } }) },
+      { icon: "copy", label: "Templates", run: () => router.push("/note-new") },
       { icon: "cart", label: "Shopping", run: () => router.push({ pathname: "/note/[id]", params: { id: "new", tpl: "shop" } }) },
     ] },
   ];

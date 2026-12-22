@@ -493,7 +493,13 @@ app.post("/api/v1/web/resume", async (c) => {
   if (!ck) return json(c, 401, { error: "Not signed in on this browser." });
   const row = await c.env.DB.prepare("SELECT * FROM web_devices WHERE id = ?").bind(ck.id).first();
   if (!row || row.expires_at < Date.now()) { setCookie(c, "", 0); return json(c, 401, { error: "Signed out on this browser." }); }
-  const next = rand(32);
+  // The next cookie follows from this one and the browser's stored secret. When a reload is cut off before the new
+  // cookie arrives, the old one can ask again for a minute and gets the same next cookie. Later it signs out below.
+  const next = (await textHash(`${row.secret}.${ck.refresh}`)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  if (row.refresh_hash === await textHash(next) && Date.now() - row.last_seen < 60_000) {
+    setCookie(c, `${ck.id}.${next}`, Math.max(1, Math.floor((row.expires_at - Date.now()) / 1000)));
+    return json(c, 200, { id: ck.id, secret: row.secret, vaultId: row.vault_id, expiresAt: row.expires_at });
+  }
   // Swap the cookie only if it is still the current one: an old cookie used again signs this browser out.
   const swapped = await c.env.DB.prepare("UPDATE web_devices SET refresh_hash = ?, last_seen = ? WHERE id = ? AND refresh_hash = ? RETURNING secret, vault_id, expires_at")
     .bind(await textHash(next), Date.now(), ck.id, await textHash(ck.refresh)).first();

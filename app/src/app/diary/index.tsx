@@ -9,6 +9,7 @@ import { useAccounts, useDiaries } from "../../lib/hooks";
 import { today } from "../../lib/money";
 import { Icon, type IconName } from "../../ui/Icon";
 import { Chip, IconButton, Press, T, haptic } from "../../ui/kit";
+import { Page } from "../../ui/Page";
 import { font, radius, space, useTheme } from "../../ui/theme";
 
 const WEEK = ["M", "T", "W", "T", "F", "S", "S"];
@@ -104,7 +105,7 @@ export default function DiaryMonth() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <View style={{ flexDirection: "row", alignItems: "center", paddingTop: insets.top + 6, paddingHorizontal: space.m }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
       </View>
@@ -122,6 +123,6 @@ export default function DiaryMonth() {
           </Press>
         )}
       />
-    </View>
+    </Page>
   );
 }

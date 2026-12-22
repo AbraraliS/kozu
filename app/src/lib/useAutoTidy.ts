@@ -113,7 +113,7 @@ export function useAutoTidy(open: boolean, settings: Settings | undefined) {
     let job: AbortController | null = null;
     const pass = () => requestIdleCallback(async () => {
       const s = current();
-      const cfg = s && aiConfig(s);
+      const cfg = s && aiConfig(s, "fast");
       if (stop || busy || !active() || !cfg || !s?.aiAuto) return;
       busy = true;
       try {

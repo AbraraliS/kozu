@@ -9,6 +9,7 @@ import { CurrencyPicker } from "../features/CurrencyPicker";
 import { Button, Card, Field, Section, T, haptic } from "../ui/kit";
 import { NavHeader } from "../ui/Screen";
 import { toast } from "../ui/toast";
+import { Page } from "../ui/Page";
 import { space, useTheme } from "../ui/theme";
 
 export default function CurrencySettings() {
@@ -50,7 +51,7 @@ export default function CurrencySettings() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <KeyboardAwareScrollView bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60 }}>
         <NavHeader title="Currency" />
         {codes.length ? (
@@ -71,6 +72,6 @@ export default function CurrencySettings() {
           <CurrencyPicker value={home.code} onChange={setHome} testID="home-currency" />
         </Section>
       </KeyboardAwareScrollView>
-    </View>
+    </Page>
   );
 }

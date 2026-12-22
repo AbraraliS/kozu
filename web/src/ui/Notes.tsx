@@ -1,20 +1,24 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { allLabels, matches, sortNotes, type Block, type BlockKind } from "@app/notes";
+import { allFolders, allLabels, findNote, isBlank, matches, sortNotes, type Block, type BlockKind, type MarkCode } from "@app/notes";
+import type { EditorState2 } from "../editor/core";
+import { drawInto } from "./drawInto";
 import type { EditorApi } from "./BlockEditor";
 
 // The editor (Tiptap) loads only when a note opens.
 const BlockEditor = lazy(() => import("./BlockEditor"));
+import { FONTS, noteLook, PAPERS, SIZES, TINTS, tintOfColor, type NoteStyle } from "@app/notelook";
 import { ofType, type Data, type Rec } from "../lib/records";
 import * as session from "../lib/session";
 import { when } from "./format";
 import { GlassChoices, GlassDialog, Loading } from "./GlassControls";
 
-type Note = Rec & { title: string; blocks: Block[]; labels?: string[]; color?: string; pinned?: boolean; archived?: boolean };
+type Note = Rec & { title: string; blocks: Block[]; folder?: string; labels?: string[]; color?: string; pinned?: boolean; archived?: boolean; style?: NoteStyle; cover?: string; emoji?: string };
 
 export function Notes({ data, version, selected }: { data: Data; version: number; selected?: string }) {
   const notes = useMemo(() => ofType<Note>(data, "note").map((n) => ({ ...n, blocks: Array.isArray(n.blocks) ? n.blocks : [] })), [data, version]);
   const [q, setQ] = useState("");
   const [label, setLabel] = useState<string | null>(null);
+  const [folder, setFolder] = useState<string | null>(null);
   const [archived, setArchived] = useState(false);
   const [editing, setEditing] = useState<string | "new" | null>(selected ?? null);
   const [showShares, setShowShares] = useState(false);
@@ -23,7 +27,8 @@ export function Notes({ data, version, selected }: { data: Data; version: number
     if (!editing) editorTrigger.current?.focus();
   }, [editing]);
   const labels = useMemo(() => allLabels(notes), [notes]);
-  const list = useMemo(() => sortNotes(notes.filter((n) => matches(n, q) && (!label || n.labels?.includes(label))), archived), [notes, q, label, archived]);
+  const folders = useMemo(() => allFolders(notes), [notes]);
+  const list = useMemo(() => sortNotes(notes.filter((n) => matches(n, q) && (!label || n.labels?.includes(label)) && (!folder || n.folder?.trim() === folder)), archived), [notes, q, label, folder, archived]);
 
   return (
     <div className={`notes-layout ${editing ? "has-editor" : ""}`}>
@@ -33,7 +38,8 @@ export function Notes({ data, version, selected }: { data: Data; version: number
           <button className="btn primary" onClick={(e) => { editorTrigger.current = e.currentTarget; setEditing("new"); }}>New note</button>
         </div>
         <div className="note-filters">
-          <button className="chip" aria-pressed={!label && !archived} onClick={() => { setLabel(null); setArchived(false); }}>All</button>
+          <button className="chip" aria-pressed={!label && !folder && !archived} onClick={() => { setLabel(null); setFolder(null); setArchived(false); }}>All</button>
+          {folders.map((f) => <button key={`f:${f}`} className="chip" aria-label={`Folder ${f}`} aria-pressed={folder === f} onClick={() => setFolder(folder === f ? null : f)}>▸ {f}</button>)}
           {labels.map((l) => <button key={l} className="chip" aria-pressed={label === l} onClick={() => setLabel(label === l ? null : l)}>{l}</button>)}
           <button className="chip" aria-pressed={archived} onClick={() => setArchived(!archived)}>Archived</button>
           <button className="btn ghost sm" onClick={(e) => { e.currentTarget.focus({ preventScroll: true }); setShowShares(true); }}>Shared links</button>
@@ -47,7 +53,7 @@ export function Notes({ data, version, selected }: { data: Data; version: number
                 <button key={n.id} className="note-card" aria-current={editing === n.id}
                   style={n.color ? { borderLeftColor: n.color } : undefined}
                   onClick={(e) => { editorTrigger.current = e.currentTarget; setEditing(n.id); }}>
-                  {n.title ? <div className="t">{n.pinned ? <span aria-hidden="true">📌 </span> : null}<span>{n.title}</span></div> : null}
+                  {n.title ? <div className="t">{n.pinned ? <span aria-hidden="true">📌 </span> : null}<span>{n.emoji ? `${n.emoji} ` : ""}{n.title}</span></div> : null}
                   {body ? <div className="b">{body}</div> : null}
                   <div className="row small faint" style={{ marginTop: 10, gap: 6, flexWrap: "wrap" }}>
                     {(n.labels || []).slice(0, 3).map((l) => <span key={l} className="chip">{l}</span>)}
@@ -60,10 +66,10 @@ export function Notes({ data, version, selected }: { data: Data; version: number
             })}
           </div>
         ) : (
-          <div className="empty">{q || label ? "No notes match." : archived ? "Nothing archived." : "No notes yet."}</div>
+          <div className="empty">{q || label || folder ? "No notes match." : archived ? "Nothing archived." : "No notes yet."}</div>
         )}
       </section>
-      {editing ? <Editor key={editing} note={editing === "new" ? undefined : notes.find((n) => n.id === editing)} onClose={() => setEditing(null)} /> : null}
+      {editing ? <Editor key={editing} note={editing === "new" ? undefined : notes.find((n) => n.id === editing)} notes={notes} open={setEditing} onClose={() => setEditing(null)} /> : null}
       {showShares ? <SharesDialog onClose={() => setShowShares(false)} /> : null}
     </div>
   );
@@ -76,22 +82,37 @@ const KINDS: { k: BlockKind; label: string }[] = [
   { k: "b", label: "Bullet" },
   { k: "c", label: "Checklist" },
   { k: "n", label: "Numbered" },
+  { k: "tg", label: "Toggle" },
   { k: "q", label: "Quote" },
   { k: "cd", label: "Code" },
 ];
-const COLORS = ["", "#F4C95D", "#F28B82", "#A7D8A0", "#9EC9F5", "#C7B5F0", "#F6AE7A"];
+const STYLES: { c: MarkCode; label: string; name: string }[] = [
+  { c: "b", label: "B", name: "Bold" }, { c: "i", label: "I", name: "Italic" }, { c: "u", label: "U", name: "Underline" }, { c: "s", label: "S", name: "Strikethrough" }, { c: "h", label: "H", name: "Highlight" },
+];
+const DARK = window.matchMedia("(prefers-color-scheme: dark)");
+function useDark() {
+  const [dark, set] = useState(DARK.matches);
+  useEffect(() => { const on = () => set(DARK.matches); DARK.addEventListener("change", on); return () => DARK.removeEventListener("change", on); }, []);
+  return dark;
+}
 
-function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
+function Editor({ note, notes, open, onClose }: { note?: Note; notes: Note[]; open: (id: string) => void; onClose: () => void }) {
   const [id, setId] = useState(note?.id);
   const stamp = useRef(note?.updatedAt);
   const [saveError, setSaveError] = useState("");
   const [title, setTitle] = useState(note?.title || "");
   const [blocks, setBlocks] = useState<Block[]>(note?.blocks?.length ? note.blocks : [{ k: "t", text: "" }]);
+  const [folder, setFolder] = useState(note?.folder || "");
   const [labels, setLabels] = useState((note?.labels || []).join(", "));
   const [color, setColor] = useState(note?.color || "");
+  const [style, setStyle] = useState<NoteStyle | undefined>(note?.style);
   const [pinned, setPinned] = useState(!!note?.pinned);
   const [archived, setArchived] = useState(!!note?.archived);
-  const [kind, setKind] = useState<BlockKind | null>(null);
+  const [at, setAt] = useState<EditorState2 | null>(null);
+  const [find, setFind] = useState<string | null>(null);
+  const [hits, setHits] = useState({ n: 0, at: 0 });
+  const look = (q: string, n: number) => { setFind(q); setHits({ n: api.current?.find(q, n) || 0, at: n }); };
+  const fresh = useRef(new Map<string, string>()); // drawings made here, before the note that holds them is saved
   const [sharing, setSharing] = useState(false);
   const api = useRef<EditorApi | null>(null);
   const editor = useRef<HTMLDivElement>(null);
@@ -99,17 +120,19 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
   useEffect(() => { editor.current?.focus(); }, []);
 
   const fields = () => {
-    const clean = blocks.filter((b, i) => b.k === "p" || b.k === "tb" || b.k === "hr" || b.text.trim() || i < blocks.length - 1);
+    const clean = blocks.filter((b, i) => b.k === "p" || b.k === "tb" || b.k === "hr" || b.au || b.text.trim() || i < blocks.length - 1);
     return {
       title: title.trim(),
       blocks: clean.length ? clean : [],
+      folder: folder.trim() || undefined,
       labels: labels.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 12),
       color,
+      style,
       pinned,
       archived,
     };
   };
-  const empty = () => !title.trim() && !blocks.some((b) => b.k === "p" || b.k === "tb" || b.text.trim());
+  const empty = () => !title.trim() && isBlank(blocks);
 
   const save = () => {
     if (!dirty.current || (empty() && !id) || !session.getView().open) return true;
@@ -134,10 +157,11 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
   latest.current = save;
   useEffect(() => () => { latest.current(); }, []);
   const touch = () => (dirty.current = true);
+  const draw = (pid?: string) => drawInto(api, pid, pid ? fresh.current.get(pid) || session.photo(pid) : null, (key, url) => fresh.current.set(key, url), (m) => setSaveError(m));
   const close = () => { if (save() || saveError) onClose(); };
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) close();
+      if (e.key === "Escape" && !document.querySelector("dialog[open], .dr")) close();
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
@@ -153,6 +177,23 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
     }
   };
 
+  // The same look as on the phone: paper, colour or gradient, own photo, font and size (app/src/lib/notelook.ts).
+  const dark = useDark();
+  const all = (ofType(session.getView().data, "settings")[0] as any)?.noteStyle as NoteStyle | undefined;
+  const has = !!(style || color || all);
+  const theme = noteLook({ style, color }, all, dark, dark ? "#222324" : "#FAFAFB");
+  const photo = theme.photo ? session.photo(theme.photo) : null;
+  const cover = note?.cover ? session.photo(note.cover) : null;
+  const paper = has ? ({ ...theme.vars, colorScheme: theme.dark ? "dark" : "light", color: theme.label,
+    backgroundImage: photo ? `linear-gradient(${theme.vars["--veil"]}, ${theme.vars["--veil"]}), url("${photo}")` : `linear-gradient(${theme.bg}, ${theme.bg2 || theme.bg})`, backgroundSize: "cover" } as React.CSSProperties) : undefined;
+  const now: NoteStyle = style || (color ? { ...all, tint: tintOfColor(color) } : all) || {};
+  const setLook = (patch: NoteStyle) => {
+    touch();
+    const next = Object.fromEntries(Object.entries({ ...now, ...patch }).filter(([, v]) => v !== undefined)) as NoteStyle;
+    setStyle(next);
+    setColor(next.tint ? TINTS.find((x) => x.id === next.tint)?.light[0] || "" : ""); // for older Kozu versions
+  };
+
   return (
     <div ref={editor} className="editor view-enter" tabIndex={-1}>
       <div className="editor-actions">
@@ -165,30 +206,59 @@ function Editor({ note, onClose }: { note?: Note; onClose: () => void }) {
         </div>
       </div>
       {saveError && <div className="error" role="alert">{saveError}</div>}
-      <div className="card editor-paper" style={color ? { borderTopColor: color } : undefined}>
+      <div className={`card editor-paper ${has ? "themed" : ""}`} style={paper}>
+        {cover ? <div className="note-cover" role="img" aria-label="Cover" style={{ backgroundImage: `url("${cover}")` }} /> : null}
+        {note?.emoji ? <div className="note-emoji" aria-hidden="true">{note.emoji}</div> : null}
         <input className="title" placeholder="Title" value={title} onChange={(e) => { touch(); setTitle(e.target.value); }} aria-label="Title" />
         <div className="kinds" style={{ margin: "4px 0 10px" }}>
           {KINDS.map((k) => (
-            <button key={k.k} className="chip" aria-pressed={kind === k.k}
+            <button key={k.k} className="chip" aria-pressed={at?.k === k.k}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => api.current?.setKind(k.k)}>
               {k.label}
             </button>
           ))}
         </div>
+        <div className="kinds" style={{ margin: "0 0 10px" }}>
+          {STYLES.map((s) => (
+            <button key={s.c} className={`chip st-${s.c}`} aria-label={s.name} title={s.name} aria-pressed={!!at?.marks.includes(s.c)}
+              onMouseDown={(e) => e.preventDefault()} onClick={() => api.current?.mark(s.c)}>{s.label}</button>
+          ))}
+          <button className="chip" aria-label="Undo" disabled={!at?.undo} onMouseDown={(e) => e.preventDefault()} onClick={() => api.current?.undo()}>↶</button>
+          <button className="chip" aria-label="Redo" disabled={!at?.redo} onMouseDown={(e) => e.preventDefault()} onClick={() => api.current?.redo()}>↷</button>
+          <button className="chip" onClick={() => api.current?.insert({ k: "tb", text: "|  |  |\n| --- | --- |\n|  |  |" })}>Table</button>
+          <button className="chip" onClick={() => draw()}>Draw</button>
+          <button className="chip" aria-pressed={find !== null} onClick={() => { if (find === null) setFind(""); else { api.current?.find(""); setFind(null); } }}>Find</button>
+        </div>
+        {find !== null ? (
+          <div className="row" style={{ marginBottom: 10 }}>
+            <input className="field" autoFocus aria-label="Find in note" placeholder="Find in note" value={find} onChange={(e) => look(e.target.value, 0)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); look(find, hits.at + (e.shiftKey ? -1 : 1)); } }} />
+            <span className="faint small num" role="status">{find.trim() ? `${hits.n ? (((hits.at % hits.n) + hits.n) % hits.n) + 1 : 0}/${hits.n}` : ""}</span>
+          </div>
+        ) : null}
         <Suspense fallback={<div className="kz-editor skeleton"><Loading>Loading…</Loading><i /><i /></div>}>
-          <BlockEditor blocks={blocks} api={api} photo={(pid) => session.photo(pid) || undefined} onKind={setKind} onChange={(bs) => { touch(); setBlocks(bs); }} />
+          <BlockEditor blocks={blocks} api={api} file={(pid) => fresh.current.get(pid) || session.photo(pid)} onState={setAt} onChange={(bs) => { touch(); setBlocks(bs); }}
+            titles={() => notes.filter((n) => n.id !== id && n.title && !n.archived).map((n) => n.title)} onDraw={draw}
+            onLink={(name) => { const n = findNote(notes, name) as Note | undefined; if (n && n.id !== id && save()) open(n.id); }} />
         </Suspense>
       </div>
       <div className="card" style={{ marginTop: 14 }}>
-        <label className="lbl" htmlFor="labels" style={{ marginTop: 0 }}>Labels</label>
+        <label className="lbl" htmlFor="folder" style={{ marginTop: 0 }}>Folder</label>
+        <input id="folder" className="field" list="folders" placeholder="None" maxLength={40} value={folder} onChange={(e) => { touch(); setFolder(e.target.value); }} />
+        <datalist id="folders">{allFolders(notes).map((f) => <option key={f} value={f} />)}</datalist>
+        <label className="lbl" htmlFor="labels">Labels</label>
         <input id="labels" className="field" placeholder="work, home" value={labels} onChange={(e) => { touch(); setLabels(e.target.value); }} />
         <div className="color-options">
-          {COLORS.map((c) => (
-            <button key={c || "none"} aria-label={c ? `Colour ${c}` : "No colour"} aria-pressed={color === c}
-              onClick={() => { touch(); setColor(c); }}><span style={{ background: c || "var(--surface2)" }} /></button>
-          ))}
+          <button aria-label="No colour" aria-pressed={!now.tint} onClick={() => setLook({ tint: undefined })}><span style={{ background: "var(--surface2)" }} /></button>
+          {TINTS.map((c) => {
+            const [a, b] = dark ? c.dark : c.light;
+            return <button key={c.id} aria-label={c.label} title={c.label} aria-pressed={now.tint === c.id} onClick={() => setLook({ tint: c.id })}><span style={{ background: `linear-gradient(${a}, ${b || a})` }} /></button>;
+          })}
         </div>
+        <div className="kinds" role="group" aria-label="Paper">{PAPERS.map(([k, l]) => <button key={k} className="chip" aria-pressed={(now.paper || "plain") === k} onClick={() => setLook({ paper: k === "plain" ? undefined : k })}>{l}</button>)}</div>
+        <div className="kinds" role="group" aria-label="Font" style={{ marginTop: 8 }}>{FONTS.map(([k, l]) => <button key={k} className="chip" aria-pressed={(now.font || "sans") === k} onClick={() => setLook({ font: k === "sans" ? undefined : k })}>{l}</button>)}</div>
+        <div className="kinds" role="group" aria-label="Text size" style={{ marginTop: 8 }}>{SIZES.map((n, i) => <button key={n} className="chip" aria-pressed={(now.size || 100) === n} onClick={() => setLook({ size: n === 100 ? undefined : n })}>{["Small", "Normal", "Large", "Largest"][i]}</button>)}</div>
         {note?.updatedAt ? <div className="faint small" style={{ marginTop: 12 }}>Edited {when(note.updatedAt)}</div> : null}
       </div>
       {sharing && id ? <ShareDialog note={session.getView().data.recs.get(id) as Note} onClose={() => setSharing(false)} /> : null}

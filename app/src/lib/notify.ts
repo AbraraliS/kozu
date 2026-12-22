@@ -4,7 +4,10 @@ import { away } from "./vault";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { expiries, typeOf } from "./cards";
-import type { Card, Settings } from "./hooks";
+import type { Card, Note, Settings } from "./hooks";
+import { dueReminders, type Due } from "./khata";
+import { ipoReminders, type Ipo } from "./ipo";
+import { today } from "./money";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
@@ -19,8 +22,11 @@ export async function notifyAllowed(ask = false) {
 }
 
 /** Re-plan every reminder. Cheap; skipped when nothing relevant changed. */
-export async function planReminders(settings: Settings, cards: Card[]) {
-  const key = JSON.stringify([settings.diaryRemind, settings.diaryAt, settings.remindClose, settings.closeAt, settings.remindExpiry, cards.map((c) => [c.id, ...expiries(c).map((e) => e.value)])]);
+export async function planReminders(settings: Settings, cards: Card[], ipos: Ipo[] = [], notes: Note[] = [], owed: Due[] = []) {
+  const dueDays = dueReminders(owed, today()).slice(0, 60);
+  const noteDays = notes.filter((n) => n.remindAt && !n.archived && !n.tpl).sort((a, b) => a.remindAt! - b.remindAt!).slice(0, 100);
+  const ipoDays = ipoReminders(ipos, today());
+  const key = JSON.stringify([dueDays, noteDays.map((n) => [n.id, n.remindAt, n.locked ? "" : n.title]), settings.diaryRemind, settings.diaryAt, settings.remindClose, settings.closeAt, settings.remindExpiry, cards.map((c) => [c.id, ...expiries(c).map((e) => e.value)]), ipoDays]);
   if (key === lastKey) return;
   if (!(await notifyAllowed())) return;
   lastKey = key;
@@ -43,6 +49,32 @@ export async function planReminders(settings: Settings, cards: Card[]) {
     await Notifications.scheduleNotificationAsync({
       content: { title: "Write today?", body: "A few lines for your diary.", data: { url: "/diary/today" } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: h, minute: m, channelId: "reminders" },
+    });
+  }
+
+  for (const r of dueDays) {
+    const at = new Date(`${r.date}T10:00:00`);
+    if (at.getTime() <= Date.now()) continue;
+    await Notifications.scheduleNotificationAsync({
+      content: { title: r.title, body: r.body, data: { url: `/page/${r.page}` } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: "reminders" },
+    });
+  }
+
+  for (const n of noteDays) {
+    if (n.remindAt! <= Date.now()) continue;
+    await Notifications.scheduleNotificationAsync({
+      content: { title: (!n.locked && n.title) || "Note reminder", body: "Tap to open the note.", data: { url: `/note/${n.id}` } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(n.remindAt!), channelId: "reminders" },
+    });
+  }
+
+  for (const r of ipoDays) {
+    const at = new Date(`${r.date}T10:00:00`);
+    if (at.getTime() <= Date.now()) continue;
+    await Notifications.scheduleNotificationAsync({
+      content: { title: r.title, body: r.body, data: { url: `/ipo/${r.ipo}` } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: "reminders" },
     });
   }
 

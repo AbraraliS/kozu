@@ -1,6 +1,8 @@
 package dev.criza.kosh.sms
 
+import android.content.Intent
 import android.net.Uri
+import androidx.core.app.NotificationManagerCompat
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -8,6 +10,9 @@ import expo.modules.kotlin.modules.ModuleDefinition
 // Kozu uses it only to find bank and UPI messages; nothing is sent anywhere.
 class KoshSmsModule : Module() {
   companion object {
+    // Also in the manifest's <queries>. Bank apps that take UPI are found by themselves.
+    private val BANK_APPS = listOf("com.google.android.apps.nbu.paisa.user", "in.org.npci.upiapp", "com.sbi.lotusintouch", "com.sbi.SBIFreedomPlus", "com.snapwork.hdfc",
+      "com.csam.icici.bank.imobile", "com.axis.mobile", "com.msf.kbank.mobile", "com.bankofbaroda.mconnect", "com.canarabank.mobility")
     // Every money verb lib/sms.ts (readBankSms) needs; a message with none of them can never become an entry.
     private val MONEY = Regex("""(?i)\b(debited|spent|paid|withdrawn|sent|purchase|txn\s+of|transaction\s+of|transferred\s+to|deducted|dr\b|credited|received|deposited|refund|cr\b|added\s+to)""")
   }
@@ -21,6 +26,34 @@ class KoshSmsModule : Module() {
       ctx.getSharedPreferences(SmsAlertReceiver.PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean(SmsAlertReceiver.KEY_ALERTS, on).apply()
       null
     }
+
+    // ---- Payment app notifications (MoneyNoticeService) ----
+    Function("noticeAccess") {
+      val ctx = appContext.reactContext ?: return@Function false
+      ctx.packageName in NotificationManagerCompat.getEnabledListenerPackages(ctx)
+    }
+    /** Android's own screen for this one permission; the general list on phones without it. */
+    Function("openNoticeAccess") {
+      val ctx = appContext.reactContext ?: return@Function false
+      val one = Intent("android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS").putExtra("android.provider.extra.NOTIFICATION_LISTENER_COMPONENT_NAME", MoneyNoticeService.component(ctx).flattenToString())
+      listOf(one, Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")).any {
+        try { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
+      }
+    }
+    AsyncFunction("payApps") {
+      val ctx = appContext.reactContext ?: throw IllegalStateException("No context")
+      val pm = ctx.packageManager
+      val upi = pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")), 0).map { it.activityInfo.packageName }
+      (upi + BANK_APPS).distinct().filter { it != ctx.packageName }.mapNotNull { id ->
+        try { mapOf("id" to id, "name" to pm.getApplicationLabel(pm.getApplicationInfo(id, 0)).toString()) } catch (_: Exception) { null }
+      }.sortedBy { it["name"]?.lowercase() }
+    }
+    AsyncFunction("setNoticeApps") { list: List<String> ->
+      val ctx = appContext.reactContext ?: throw IllegalStateException("No context")
+      MoneyNoticeService.setApps(ctx, list)
+    }
+    AsyncFunction("notices") { MoneyNoticeService.list(appContext.reactContext ?: throw IllegalStateException("No context")) }
+    AsyncFunction("clearNotices") { upTo: Double -> MoneyNoticeService.clear(appContext.reactContext ?: throw IllegalStateException("No context"), upTo.toLong()) }
 
     AsyncFunction("list") { since: Double, max: Int ->
       val ctx = appContext.reactContext ?: throw IllegalStateException("No context")

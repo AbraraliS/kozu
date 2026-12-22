@@ -12,6 +12,7 @@ import { useTabs } from "../lib/tabs";
 import { Icon, KIND_ICON } from "../ui/Icon";
 import { Toggle, Button, Field, Press, T, haptic, useHomeCurrency } from "../ui/kit";
 import { CurrencyPicker } from "../features/CurrencyPicker";
+import { DateField } from "../ui/DateField";
 import { toast } from "../ui/toast";
 import { radius, space, useTheme } from "../ui/theme";
 
@@ -85,6 +86,7 @@ export default function PageEdit() {
           </View>
         ) : null}
         {!party ? <Field label="Held by (optional)" placeholder="Me, Ammi, shop counter" value={d.holder || ""} onChangeText={(s) => set({ holder: s })} /> : <Field label="Phone (optional)" keyboardType="phone-pad" value={d.phone || ""} onChangeText={(s) => set({ phone: s })} />}
+        {party ? <DateField testID="page-due-field" label="Due date (optional, Kozu reminds you)" value={d.due} onChange={(due) => set({ due: due || undefined })} /> : null}
         {existing ? (
           <View style={{ flexDirection: "row", gap: 10, marginTop: space.m }}>
             <Button title={d.archived ? "Unhide" : "Hide page"} kind="secondary" small onPress={() => set({ archived: !d.archived })} />

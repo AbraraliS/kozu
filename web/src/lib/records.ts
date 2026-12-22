@@ -18,7 +18,9 @@ export function isWebBin(rec: any): boolean {
 
 export function hiddenOnWeb(rec: any): boolean {
   return !rec || (rec.type === "bin" ? !isWebBin(rec) : !isWebType(rec.type))
-    || "cardType" in Object(rec) || (rec.type === "txn" && rec.source === "sms" && rec.action === "pending");
+    || "cardType" in Object(rec) || (rec.type === "txn" && rec.source === "sms" && rec.action === "pending")
+    // A locked note opens with the fingerprint on the phone, which a browser cannot ask for. Own templates are a phone thing too.
+    || (rec.type === "note" && (!!rec.locked || !!rec.tpl));
 }
 
 const secretField = /password|passwd|passphrase|passcode|autofill|card(number|holder|type|bin|fields|details|data|order|digits|no$|pin|expiry|expiration|ids?$|name)|(?:^|bank|credit|debit|visa|master)cards?$|aadhaar|aadhar|passport|licen[cs]e(number|no)|cvv|cvc|totp|(^pin(code|number)?$)|^last4$|^secret$|^otp$|^pan$|idnumber|documentnumber|logins?data|walletitems|securitycode|recoverycodes?/i;
@@ -106,7 +108,7 @@ export function ofType<T = Rec>(data: Data, type: WebType): T[] {
   return [...data.recs.values()].filter((rec) => rec.type === type && !hiddenOnWeb(rec)) as T[];
 }
 
-export type NoteFields = { title: string; blocks: { k: string; text: string; done?: boolean }[]; labels?: string[]; color?: string; pinned?: boolean; archived?: boolean };
+export type NoteFields = { title: string; blocks: { k: string; text: string; done?: boolean }[]; folder?: string; labels?: string[]; color?: string; pinned?: boolean; archived?: boolean };
 export const SETTINGS_ID = "00000000-0000-4000-8000-000000000001";
 
 export function recordOf(type: WebType, prev: Rec | undefined, fields: object, now = Date.now()): Rec {
@@ -140,10 +142,11 @@ export const tombstone = (id: string, now = Date.now()): Row => ({ id, updatedAt
 export function photoUrl(data: Data, key: Uint8Array, id: string): string | null {
   const blob = data.photos.get(id);
   if (!blob || ![...ofType(data, "note"), ...ofType(data, "diary")].some((rec) =>
-    Array.isArray(rec.blocks) && rec.blocks.some((block: any) => block?.k === "p" && block.text === id))) return null;
+    (rec as any).cover === id || (rec as any).style?.photo === id || (Array.isArray(rec.blocks) && rec.blocks.some((block: any) => (block?.k === "p" ? block.text : block?.au) === id)))
+    && !ofType(data, "settings").some((rec) => (rec as any).noteStyle?.photo === id)) return null;
   try {
     const rec = C.decryptJson<{ id: string; type: string; dataUrl?: string }>(key, id, blob);
-    return rec.id === id && rec.type === "photo" && typeof rec.dataUrl === "string" && rec.dataUrl.startsWith("data:image/") ? rec.dataUrl : null;
+    return rec.id === id && rec.type === "photo" && typeof rec.dataUrl === "string" && /^data:(image|audio)\//.test(rec.dataUrl) ? rec.dataUrl : null;
   } catch {
     return null;
   }
@@ -153,4 +156,17 @@ export function shareContent(note: Rec) {
   if (note?.type !== "note" || hiddenOnWeb(note)) throw new Error("Only notes can be shared.");
   return { title: typeof note.title === "string" ? note.title : "", blocks: Array.isArray(note.blocks)
     ? safeRecord(note).blocks.filter((block: any) => typeof block?.k === "string" && typeof block.text === "string") : [] };
+}
+
+/** A picture to sync: the same record the phone makes, with the pen strokes beside the finished image. */
+export function pictureRow(data: Data, key: Uint8Array, id: string | undefined, dataUrl: string, ink: unknown, now = Date.now()): Row & { blob: string } {
+  if (!dataUrl.startsWith("data:image/")) throw new Error("This is not a picture.");
+  const pid = id || `p_${C.newId()}`;
+  return { id: pid, updatedAt: Math.max(now, (data.stamps.get(pid) ?? 0) + 1), deleted: 0, blob: C.encryptJson(key, pid, { type: "photo", id: pid, dataUrl, ink }) };
+}
+/** The pen strokes of a drawing, if it was made in Kozu. */
+export function pictureInk(data: Data, key: Uint8Array, id: string): unknown {
+  const blob = data.photos.get(id);
+  if (!blob) return null;
+  try { const rec = C.decryptJson<any>(key, id, blob); return rec?.id === id && rec.type === "photo" ? rec.ink ?? null : null; } catch { return null; }
 }

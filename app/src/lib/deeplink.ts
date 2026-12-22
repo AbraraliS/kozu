@@ -4,8 +4,8 @@
 
 /** Screens another app may open with a kosh:// link: the home page and the bank-message inbox. */
 const SYSTEM = new Set(["", "inbox"]);
-/** Screens Kozu's own notifications open: the above, plus a wallet item's page (reminders). */
-const CARD = /^card\/[A-Za-z0-9_-]{1,64}$/;
+/** Screens Kozu's own notifications open: the above, plus a wallet item's an IPO's, a note's or a khata page (reminders). */
+const CARD = /^(card|ipo|note|page)\/[A-Za-z0-9_-]{1,64}$/;
 
 /** "kosh://inbox?x=1", "kosh:///inbox", "/inbox" -> "inbox" (no scheme, slashes, query or fragment), or null. */
 function pathOf(url: string) {

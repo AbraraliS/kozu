@@ -204,6 +204,24 @@ export async function loginCode() {
   return C.totp(C.decryptJson<{ secret: string }>(key, "totp", info.totp).secret);
 }
 
+/** The note links you made that still work. `off`: this server cannot share. */
+export type SharedLink = { id: string; createdAt: number; expiresAt: number; mode?: string; burn?: boolean };
+export async function sharedLinks(): Promise<{ shares: SharedLink[]; off?: boolean }> {
+  const cfg = await syncConfig();
+  const info = await keyInfo();
+  if (!cfg?.enabled || !cfg.url || !info) return { shares: [], off: true };
+  const r = await call(cfg.url, "/api/v1/shares", { vaultId: info.vaultId }, await syncTokenB64());
+  return { shares: r.shares || [], off: r.off };
+}
+/** The link stops opening at once; its encrypted copy is deleted from the server. */
+export async function stopSharedLink(id: string) {
+  const cfg = await syncConfig();
+  const info = await keyInfo();
+  if (!cfg?.enabled || !cfg.url || !info) return;
+  const res = await fetch(`${cfg.url.replace(/\/$/, "")}/api/v1/share/${encodeURIComponent(id)}?vault=${encodeURIComponent(info.vaultId)}`, { method: "DELETE", headers: { authorization: `Bearer ${await syncTokenB64()}` } });
+  if (!res.ok) throw new C.VaultError("server", "Could not stop it. Try again.");
+}
+
 export type Browser = { id: string; label: string; createdAt: number; lastSeen: number; expiresAt: number };
 export async function browsers(): Promise<Browser[]> {
   const cfg = await syncConfig();

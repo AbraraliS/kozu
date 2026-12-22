@@ -1,10 +1,8 @@
-// Liquid glass for a few floating surfaces only (tab bar, plus menu, menus, toasts, sheets' footers): a tinted,
-// see-through body with a bright rim and a soft gloss on top, and a press that swells a little.
-// Idea from bilalgursen/liquid-glass (MIT, WebGL for React on the web); this is our own React Native take, no code
-// copied: real blur only where it is cheap (Android 12+ through expo-blur, never inside a scrolling list), a static
+// Liquid glass for surfaces that float (tab bar, header buttons, menus, toasts, tool bars): a tinted, see-through body
+// with a lit rim. Cards and buttons in kit.tsx share the same rim and shadows (theme.ts) without the blur.
+// After bilalgursen/liquid-glass (MIT, WebGL for React on the web) and Glassy UI (MIT). Real blur only where it is cheap (Android 12+ through expo-blur, never inside a scrolling list), a static
 // frosted look everywhere else (older phones, Reduce motion, power saving, or Settings › Look & feel › Glass off).
 import { BlurView } from "expo-blur";
-import { LinearGradient } from "expo-linear-gradient";
 import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Platform, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSettings } from "../lib/hooks";
@@ -41,28 +39,20 @@ export function Glass({ children, style, radius, strong, tint, live }: Props) {
   const real = live && g.blur && (Platform.OS === "ios" || !!target);
   // Without real blur the body is nearly opaque, so text stays readable over anything.
   const body = tint || (t.dark ? (real ? "rgba(36,36,40,0.55)" : "rgba(38,38,42,0.94)") : real ? "rgba(255,255,255,0.58)" : "rgba(255,255,255,0.95)");
-  const rim = t.dark ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.9)";
-  const edge = t.dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
   if (!g.on) {
     return <View style={[{ borderRadius: radius, backgroundColor: t.surface, borderWidth: 0.5, borderColor: t.sep, overflow: "hidden" }, style]}>{children}</View>;
   }
-  // Recipe from the liquid-glass reference (docs/plans/research-2026-12.md §2): a tight and a wide soft shadow,
-  // ~60% tint, a thin rim lit from above, and a soft top sheen. One view only: the caller's style (size, padding,
-  // row layout) must apply to the view that holds the children, or content collapses and taps miss.
-  const shadow = t.dark ? "0 3px 10px rgba(0,0,0,0.30), 0 22px 55px rgba(0,0,0,0.34)" : "0 3px 10px rgba(20,20,40,0.045), 0 20px 48px rgba(20,20,40,0.105)";
+  // Motion and layout follow the liquid-glass reference (docs/plans/research-2026-12.md §2); the material (lit rim as
+  // an inset shadow, two-part soft shadow) is Glassy UI's React Native surface (MIT, src/vendor/GLASSYUI-LICENSE).
+  // One view holds the children: the caller's size, padding and row layout must apply to it, or taps miss.
   return (
-    <View style={[{ borderRadius: radius, overflow: "hidden", borderWidth: 0.5, borderColor: edge, boxShadow: shadow }, style]}>
+    <View style={[{ borderRadius: radius, borderCurve: "continuous", overflow: "hidden", boxShadow: t.liftHigh }, style]}>
       {real ? (
         // Keyed by the page: a new tab means a new blur view on that page (the target is read when it mounts).
-        <BlurView key={target?.id} pointerEvents="none" intensity={strong ? 60 : 40} tint={t.dark ? "dark" : "light"} blurMethod="dimezisBlurViewSdk31Plus" blurTarget={target?.ref as any}
+        <BlurView key={target?.id} pointerEvents="none" intensity={strong ? 70 : 50} tint={t.dark ? "dark" : "light"} blurMethod="dimezisBlurViewSdk31Plus" blurTarget={target?.ref as any}
           style={{ position: "absolute", inset: 0 }} />
       ) : null}
-      <View pointerEvents="none" style={{ position: "absolute", inset: 0, backgroundColor: body }} />
-      {/* Sheen: light falling softly on the top of the glass */}
-      <LinearGradient pointerEvents="none" colors={t.dark ? ["rgba(255,255,255,0.07)", "rgba(255,255,255,0)"] : ["rgba(255,255,255,0.45)", "rgba(255,255,255,0)"]}
-        start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ position: "absolute", left: 0, right: 0, top: 0, height: "50%" }} />
-      {/* Rim: a hairline, bright on the top edge where the light hits */}
-      <View pointerEvents="none" style={{ position: "absolute", inset: 0, borderRadius: radius, borderWidth: 1, borderColor: rim, borderBottomColor: "transparent", borderLeftColor: "transparent", borderRightColor: "transparent", opacity: t.dark ? 0.55 : 0.85 }} />
+      <View pointerEvents="none" style={{ position: "absolute", inset: 0, borderRadius: radius, borderCurve: "continuous", backgroundColor: body, boxShadow: t.rim }} />
       {children}
     </View>
   );

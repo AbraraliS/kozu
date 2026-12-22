@@ -1,14 +1,14 @@
 // Settings in two layers: the first page is a short list of groups (Security, Money, Kozu AI, Auto-fill, Sync,
 // Backups & data, Look & feel, About); each opens its own page (/settings?section=...). Lock now stays on top.
 import { friendlyError } from "../lib/errors";
-import { setSmsAlerts } from "../../modules/kosh-sms";
+import { setSmsAlerts, noticeAccess, noticesSupported, openNoticeAccess, payApps, setNoticeApps } from "../../modules/kosh-sms";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { away } from "../lib/vault";
 import { File, Paths } from "expo-file-system";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { AppState, Linking, ScrollView, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DEFAULT_MODEL, testAi } from "../lib/ai";
@@ -18,18 +18,19 @@ import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric
 import { checkSms, smsPermission } from "../lib/capture";
 import { aiConfig, DEFAULT_LOCK_MIN, saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
 import { browsers, DEFAULT_SERVER, disableSync, enableSync, linkCode, loginCode, removeBrowser, syncConfig, syncNow, SyncCfg, type Browser } from "../lib/sync";
-import { getStore, integrity, keyInfo, twofaOn, useVault } from "../lib/vault";
-import { newTotpSecret } from "../lib/crypto";
+import { getStore, integrity, keyInfo, twofaKind, useVault } from "../lib/vault";
+import { newTotpSecret, totp } from "../lib/crypto";
 import { Barcode } from "../ui/Barcode";
 import { Toggle, Button, Card, Chip, Field, IconButton, Press, Row, Section, Segmented, T, haptic, setHapticsOn } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { NavHeader } from "../ui/Screen";
 import { Logo } from "../ui/Logo";
 import { toast } from "../ui/toast";
+import { Page } from "../ui/Page";
 import { font, space, useTheme } from "../ui/theme";
 import { useLook } from "../lib/appearance";
 import { useUpdate } from "../lib/updateStore";
-import { BEST_START, detectProvider, MODEL_TIPS, modelKind, modelLabel, modelTier, pickVision, PROVIDERS, providerOf, rankModels, TIER, type ModelTip, type ProviderId } from "../lib/aiproviders";
+import { BEST_START, detectProvider, MODEL_TIPS, modelKind, modelLabel, modelTier, pickVision, PROVIDERS, providerOf, rankModels, TIER, type ModelTip, type ProviderId, quickModels } from "../lib/aiproviders";
 import { installUpdate } from "../lib/installer";
 import { queueStatus } from "../lib/aiqueue";
 import { kickAi } from "../lib/useAutoTidy";
@@ -41,7 +42,7 @@ const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.25.0";
+const VERSION = "1.26.0";
 type Sec = "security" | "money" | "categories" | "rules" | "ai" | "autofill" | "sync" | "data" | "look" | "about" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", money: "Money", categories: "Categories", rules: "Rules", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Backups & data", look: "Look & feel", about: "About Kozu", updates: "Updates" };
 
@@ -51,14 +52,14 @@ export default function Settings() {
   const { section } = useLocalSearchParams<{ section?: Sec }>();
   const sec = section && section in TITLES ? section : undefined;
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <KeyboardAwareScrollView bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 60 }}>
         <NavHeader title={sec ? TITLES[sec] : "Settings"} />
         <Animated.View entering={FadeIn.duration(180)}>
           {!sec ? <Home /> : sec === "security" ? <Security /> : sec === "money" ? <Money /> : sec === "categories" ? <CategoriesSettings /> : sec === "rules" ? <RulesSettings /> : sec === "ai" ? <Ai /> : sec === "autofill" ? <AutoFill /> : sec === "sync" ? <Sync /> : sec === "look" ? <Look /> : sec === "about" ? <About /> : sec === "updates" ? <Updates /> : <Data />}
         </Animated.View>
       </KeyboardAwareScrollView>
-    </View>
+    </Page>
   );
 }
 
@@ -185,9 +186,10 @@ function Security() {
   const t = useTheme();
   const s = useSettings();
   const [pw, setPw] = useState<{ open: boolean; old: string; new: string; busy: boolean }>({ open: false, old: "", new: "", busy: false });
-  const [otpOn, setOtpOn] = useState(false);
+  const [otpKind, setOtpKind] = useState<"off" | "app" | "own">("off");
+  const otpOn = otpKind === "app"; // Kozu's own codes are not asked for on this phone
   const [otp, setOtp] = useState("");
-  useEffect(() => { twofaOn().then(setOtpOn); }, []);
+  useEffect(() => { twofaKind().then(setOtpKind); }, []);
   const [bio, setBio] = useState<{ can: boolean; on: boolean }>({ can: false, on: false });
   const refreshBio = async () => setBio({ can: await biometricAvailable(), on: await biometricEnabled() });
   useEffect(() => { refreshBio(); }, []);
@@ -247,37 +249,48 @@ function Security() {
           ) : null}
         </Card>
       </Section>
-      <TwoStep on={otpOn} onChange={setOtpOn} />
+      <TwoStep kind={otpKind} onChange={setOtpKind} />
     </>
   );
 }
 
-/** Two-step login (2FA) with any authenticator app (Google Authenticator, Authy, Aegis, 2FAS...). Kozu asks for
- *  the code when it matters: a new phone, a password change, a new recovery key, turning it off, and a password
- *  unlock every 14 days. The recovery key resets it. */
-function TwoStep({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+/** Two-step login: a 6-digit code besides the password for a new phone or browser. Kozu can show the codes itself
+ *  (nothing else to install), or any authenticator app can. With an app, Kozu also asks on this phone for a password
+ *  change, a new recovery key, turning it off and a password unlock every 14 days. The recovery key resets it. */
+function TwoStep({ kind, onChange }: { kind: "off" | "app" | "own"; onChange: (v: "off" | "app" | "own") => void }) {
   const t = useTheme();
+  const on = kind !== "off";
   const [secret, setSecret] = useState<string | null>(null);
   const [off, setOff] = useState(false);
+  const [pick, setPick] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const uri = secret ? `otpauth://totp/Kozu?secret=${secret}&issuer=Kozu` : "";
-  const done = () => { setSecret(null); setOff(false); setCode(""); setBusy(false); };
-  const turnOn = async () => {
+  const done = () => { setSecret(null); setOff(false); setPick(false); setCode(""); setBusy(false); };
+  const run = async (work: () => Promise<void>, said: string, next: "off" | "app" | "own") => {
     setBusy(true);
-    try { await useVault.getState().enable2fa(secret!, code); haptic.success(); toast("Two-step login is on"); onChange(true); done(); }
+    try { await work(); haptic.success(); toast(said); onChange(next); done(); }
     catch (e: any) { haptic.error(); toast(friendlyError(e), { error: true }); setBusy(false); }
   };
-  const turnOff = async () => {
-    setBusy(true);
-    try { await useVault.getState().disable2fa(code); toast("Two-step login is off"); onChange(false); done(); }
-    catch (e: any) { haptic.error(); toast(friendlyError(e), { error: true }); setBusy(false); }
+  const turnOn = () => run(() => useVault.getState().enable2fa(secret!, code), "Two-step login is on", "app");
+  const useOwn = () => { const s = newTotpSecret(); return run(() => useVault.getState().enable2fa(s, totp(s).code, true), "Two-step login is on. Kozu shows the codes.", "own"); };
+  const turnOff = () => run(() => useVault.getState().disable2fa(code), "Two-step login is off", "off");
+  const press = async () => {
+    haptic.tap();
+    if (secret || pick || off) return done();
+    if (!(await verifyUser(on ? "Turn off two-step login" : "Set up two-step login"))) return;
+    if (on) setOff(true); else setPick(true);
   };
   return (
     <Section title="Two-step login">
       <Card pad={false}>
-        <Row testID="twofa" icon="shield" tint={on ? t.green : t.label2} title="Authenticator code" sub={on ? "On" : "Off"} chevron last={!secret && !off}
-          onPress={async () => { haptic.tap(); if (on) setOff((x) => !x); else if (secret) setSecret(null); else if (await verifyUser("Set up two-step login")) setSecret(newTotpSecret()); }} />
+        <Row testID="twofa" icon="shield" tint={on ? t.green : t.label2} title="Code for new phones and browsers" sub={kind === "own" ? "On · Kozu shows the codes" : on ? "On · authenticator app" : "Off"} chevron last={!secret && !off && !pick} onPress={press} />
+        {pick && !secret ? (
+          <View style={{ padding: space.l, paddingTop: 0, gap: space.s }}>
+            <Button testID="twofa-own" title="Let Kozu show the codes" icon="lock" loading={busy} onPress={useOwn} />
+            <Button testID="twofa-app" title="Use an authenticator app" kind="secondary" onPress={() => setSecret(newTotpSecret())} />
+          </View>
+        ) : null}
         {secret ? (
           <View style={{ padding: space.l, paddingTop: 0, gap: space.m }}>
             <T v="footnote" c="label2">Add Kozu to your authenticator app: scan this, or tap Open, or type the key. Then enter the 6-digit code it shows.</T>
@@ -290,13 +303,14 @@ function TwoStep({ on, onChange }: { on: boolean; onChange: (v: boolean) => void
         ) : null}
         {off ? (
           <View style={{ padding: space.l, paddingTop: 0, gap: space.m }}>
-            <Field testID="twofa-off-code" label="Code from the app" placeholder="000000" keyboardType="number-pad" maxLength={6} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ""))} />
-            <Button testID="twofa-off" title="Turn off" kind="secondary" loading={busy} disabled={code.length < 6} onPress={turnOff} />
+            {kind === "own" ? null : <Field testID="twofa-off-code" label="Code from the app" placeholder="000000" keyboardType="number-pad" maxLength={6} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ""))} />}
+            <Button testID="twofa-off" title="Turn off" kind="secondary" loading={busy} disabled={kind === "app" && code.length < 6} onPress={turnOff} />
           </View>
         ) : null}
       </Card>
       <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>
-        Kozu asks for the code when it matters: linking a new phone, changing the password, a new recovery key, and a password unlock every 14 days. Fingerprint unlock does not ask. Lost the app? Your recovery key turns it off.
+        {kind === "own" ? "To sign in on a new phone or browser, read the code in Settings › Sync › Login code. Lost this phone? Your recovery key turns it off."
+          : "Someone who learns your password still cannot open your vault elsewhere without this code. With an authenticator app, Kozu also asks for it on this phone now and then. Lost it? Your recovery key turns it off."}
       </T>
     </Section>
   );
@@ -442,6 +456,8 @@ function Ai() {
     }
   };
 
+  // Up to four: the fast ones first. A provider with one model has nothing to choose.
+  const ids4fast = quickModels(prov, undefined, (s.aiLive || {})[prov], 8).sort((a, b) => Number(modelKind(prov, b) === "fast") - Number(modelKind(prov, a) === "fast")).slice(0, 4);
   const groups: [string, ProviderId[]][] = [
     ["Free to start", PROVIDERS.filter((x) => TIER[x.id] === "free").map((x) => x.id)],
     ["Paid", PROVIDERS.filter((x) => TIER[x.id] === "paid").map((x) => x.id)],
@@ -513,6 +529,18 @@ function Ai() {
         </View>
       </Section>
 
+      {ids4fast.length > 1 ? (
+        <Section title="Quick jobs">
+          <Card>
+            <T v="footnote" c="label2" style={{ marginBottom: 8 }}>Choosing what to look up and sorting entries. A fast model saves time and limits.</T>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              <Chip testID="ai-fast-same" label="Same model" active={!(s.aiFast || {})[prov]} onPress={() => { haptic.tap(); saveSettings({ aiFast: { ...(s.aiFast || {}), [prov]: "" } }); }} />
+              {ids4fast.map((m) => <Chip key={m} testID={`ai-fast-${m}`} label={modelLabel(prov, m)} active={(s.aiFast || {})[prov] === m} onPress={() => { haptic.tap(); saveSettings({ aiFast: { ...(s.aiFast || {}), [prov]: m } }); }} />)}
+            </View>
+          </Card>
+        </Section>
+      ) : null}
+
       {groups.map(([title, ids]) => (
         <Section key={title} title={title}>
           <Card pad={false}>
@@ -580,6 +608,7 @@ function AutoFill() {
             </View>} />
         </Card>
       </Section>
+      <PayApps />
       <Section title="Reminders">
         <Card pad={false}>
           <Row icon="bell" tint={t.orange} title="Close the book each night" right={<Toggle testID="close-switch" value={s.remindClose !== false} onValueChange={reminderSwitch("remindClose")} />} />
@@ -601,6 +630,40 @@ function AutoFill() {
         <Field label="Your name (on reminders you send)" value={s.name || ""} onChangeText={(v) => saveSettings({ name: v })} style={{ marginTop: space.m }} />
       </Section>
     </>
+  );
+}
+
+/** Payment app notifications: pick the apps, then Android's own permission. */
+function PayApps() {
+  const t = useTheme();
+  const s = useSettings();
+  const [apps, setApps] = useState<{ id: string; name: string }[]>([]);
+  const [ok, setOk] = useState(noticeAccess());
+  const picked = s.noticeApps || [];
+  useEffect(() => {
+    payApps().then(setApps).catch(() => {});
+    // Back from Android's settings: show whether it was allowed.
+    const sub = AppState.addEventListener("change", (x) => { if (x === "active") setOk(noticeAccess()); });
+    return () => sub.remove();
+  }, []);
+  if (!noticesSupported() || !apps.length) return null;
+  const allow = () => away(async () => { if (!openNoticeAccess()) toast("Open Android Settings › Notification access and allow Kozu.", { error: true }); });
+  const flip = async (id: string, on: boolean) => {
+    const next = on ? [...picked, id] : picked.filter((x) => x !== id);
+    try { await setNoticeApps(next); await saveSettings({ noticeApps: next }); } catch (e) { return toast(friendlyError(e), { error: true }); }
+    if (on && !noticeAccess()) allow();
+  };
+  return (
+    <Section title="Payment apps">
+      <Card pad={false}>
+        {apps.map((a, i) => <Row key={a.id} testID={`pay-${a.id}`} icon="wallet" tint={t.blue} title={a.name} last={i === apps.length - 1 && !(picked.length && !ok)} right={<Toggle value={picked.includes(a.id)} onValueChange={(v) => void flip(a.id, v)} />} />)}
+        {picked.length && !ok ? <Row testID="pay-allow" icon="bell" tint={t.orange} title="Allow notification access" sub="Android asks you once" chevron last onPress={allow} /> : null}
+      </Card>
+      <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>
+        Kozu reads payments from these apps' notifications, on this phone only. Codes and offers are dropped.{picked.length && !ok ? " Switch greyed out? Open App info › ⋮ › Allow restricted settings, then try again." : ""}
+      </T>
+      {picked.length && !ok ? <Button small kind="plain" title="App info" style={{ alignSelf: "flex-start" }} onPress={() => away(() => Linking.openSettings()).catch(() => {})} /> : null}
+    </Section>
   );
 }
 
@@ -668,6 +731,7 @@ function WebAccess({ url }: { url: string }) {
           if (await verifyUser("Show the login code")) setShowCode(true);
         }} />
       </View>
+      <Row testID="shared-links" icon="link" tint={t.accent} title="Shared links" chevron last onPress={() => router.push("/shares")} />
       {showCode && code ? (
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>
           <T v="title" num style={{ letterSpacing: 4 }}>{code.code.slice(0, 3)} {code.code.slice(3)}</T>
@@ -701,7 +765,7 @@ function Data() {
     <Section title="">
       <Card pad={false}>
           <Row tile testID="set-bin" icon="trash" tint="#8E8E93" title="Recycle bin" right={binCount ? String(binCount) : undefined} rightColor="label3" chevron onPress={() => router.push("/bin")} />
-        <Row testID="set-import-statement" icon="download" tint={t.green} title="Import bank statement" sub="CSV from your bank" chevron onPress={() => router.push("/import-statement")} />
+        <Row testID="set-import-statement" icon="download" tint={t.green} title="Match a bank statement" sub="CSV: find what is missing" chevron onPress={() => router.push("/import-statement")} />
         <Row icon="download" tint={t.blue} title="Encrypted backup" sub="Opens only with your password" chevron onPress={async () => {
           // Only ciphertext and the password-wrapped key go in; there is no plain export of anything.
           if (!(await verifyUser("Make a backup"))) return;

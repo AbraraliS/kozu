@@ -15,6 +15,7 @@ import { Amount, Button, Card, Empty, IconButton, Press, Segmented, T, haptic, r
 import { hiddenMoney } from "../lib/currency";
 import { Logo } from "../ui/Logo";
 import { toast } from "../ui/toast";
+import { Page } from "../ui/Page";
 import { font, radius, space, useTheme } from "../ui/theme";
 import { Fab } from "../ui/Screen";
 
@@ -51,7 +52,7 @@ export default function Invest() {
   const n = (v: number) => (hide ? hiddenMoney() : rupees(v));
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
         <T v="headline" center style={{ flex: 1 }}>Investments</T>
@@ -124,7 +125,7 @@ export default function Invest() {
         )}
       </ScrollView>
       {list.length ? <Fab testID="holding-add" label="Add investment" onPress={() => router.push("/holding")} /> : null}
-    </View>
+    </Page>
   );
 }
 

@@ -5,7 +5,7 @@ import { formatMoney } from "./currency";
 
 export const BIN_DAYS = 30;
 /** Types that go to the bin when deleted (pending bank messages and settings do not). */
-export const BINNABLE = ["account", "txn", "card", "note", "diary", "count", "recurring", "chat", "holding"] as const;
+export const BINNABLE = ["account", "txn", "card", "note", "diary", "count", "recurring", "chat", "holding", "ipo"] as const;
 
 export type BinItem = { id: string; of: string; rec: any; deletedAt: number };
 
@@ -14,7 +14,7 @@ export const binExpired = (b: Pick<BinItem, "deletedAt">, now = Date.now()) => n
 /** A short title for a bin row, whatever the item was. */
 export function binTitle(b: BinItem) {
   const r = b.rec || {};
-  const what: Record<string, string> = { account: "Page", txn: "Entry", card: "Wallet item", note: "Note", diary: "Diary", count: "Cash count", recurring: "Repeat", chat: "Chat", holding: "Investment", photo: "Photo" };
+  const what: Record<string, string> = { account: "Page", txn: "Entry", card: "Wallet item", note: "Note", diary: "Diary", count: "Cash count", recurring: "Repeat", chat: "Chat", holding: "Investment", ipo: "IPO", photo: "Photo" };
   const name = r.title || r.name || r.site || r.bank || r.note || r.category || (r.amount ? formatMoney(Number(r.amount)) : "") || r.date || "";
   return { kind: what[b.of] || b.of, name: String(name).slice(0, 60) };
 }

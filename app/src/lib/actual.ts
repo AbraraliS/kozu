@@ -100,7 +100,7 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-export type CsvMap = { date: number; note: number; amount?: number; debit?: number; credit?: number; dayFirst: boolean };
+export type CsvMap = { date: number; note: number; /** Balance after each row, when the bank gives it. */ balance?: number; amount?: number; debit?: number; credit?: number; dayFirst: boolean };
 // Short words (dr, cr) must be whole words: "description" is not a credit column.
 const has = (h: string, ...w: string[]) => w.some((x) => (x.length <= 2 ? new RegExp(`(^|[^a-z])${x}([^a-z]|$)`).test(h) : h.includes(x)));
 /** Guess which columns hold the date, the description and the money, from the header row (Indian bank exports:
@@ -116,7 +116,8 @@ export function guessCsvMap(header: string[], sample: string[][] = []): CsvMap |
   if (date < 0 || (debit < 0 && credit < 0 && amount < 0)) return null;
   // Day-first unless a sample date can only be month-first (13+ in the second place).
   const dayFirst = !sample.some((r) => { const m = /^(\d{1,2})[/.-](\d{1,2})[/.-]/.exec(r[date] || ""); return !!m && Number(m[2]) > 12; });
-  return { date, note: note >= 0 ? note : -1, ...(debit >= 0 || credit >= 0 ? { debit: debit >= 0 ? debit : undefined, credit: credit >= 0 ? credit : undefined } : { amount }), dayFirst };
+  const balance = find((s) => has(s, "balance"));
+  return { date, note: note >= 0 ? note : -1, ...(balance >= 0 ? { balance } : {}), ...(debit >= 0 || credit >= 0 ? { debit: debit >= 0 ? debit : undefined, credit: credit >= 0 ? credit : undefined } : { amount }), dayFirst };
 }
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -150,7 +151,7 @@ export function csvAmount(s: string): number | null {
   return r2(neg ? -n : n);
 }
 
-export type StatementRow = { date: string; amount: number; kind: "expense" | "income"; note: string; line: number };
+export type StatementRow = { date: string; amount: number; kind: "expense" | "income"; note: string; line: number; balance?: number };
 /** Rows of a statement as entries for one account: money out is spending, money in is income. Bad rows are
  *  skipped and counted. */
 export function statementRows(rows: string[][], map: CsvMap) {
@@ -167,29 +168,49 @@ export function statementRows(rows: string[][], map: CsvMap) {
       else if (cr && Math.abs(cr) > 0) signed = Math.abs(cr);
     }
     if (!date || !signed) { skipped++; return; }
-    out.push({ date, amount: Math.abs(signed), kind: signed < 0 ? "expense" : "income", note: (map.note >= 0 ? r[map.note] : "").replace(/\s+/g, " ").slice(0, 140), line: i + 2 });
+    out.push({ date, amount: Math.abs(signed), kind: signed < 0 ? "expense" : "income", note: (map.note >= 0 ? r[map.note] : "").replace(/\s+/g, " ").slice(0, 140), ...(map.balance != null && csvAmount(r[map.balance]) != null ? { balance: csvAmount(r[map.balance])! } : {}), line: i + 2 });
   });
   return { rows: out, skipped };
 }
 
 const words = (s?: string) => new Set(String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2));
-/** Statement rows already in the book for this account (same amount, within a day, same direction), e.g. from bank
- *  SMS. Each existing entry matches one row at most. Returns the line numbers that look like duplicates. */
-export function duplicateLines(rows: StatementRow[], txns: Txn[], accountId: string) {
-  const near = (a: string, b: string) => Math.abs(new Date(a).getTime() - new Date(b).getTime()) <= 86_400_000 + 3_600_000;
-  const pool = txns.filter((t) => deltaFor(t, accountId) !== 0);
+/** Statement rows matched to entries of this account (same amount and direction, within `days`, the most alike note
+ *  first). Each entry matches one row at most. Returns line number -> entry id. */
+export function matchStatement(rows: StatementRow[], txns: Txn[], accountId: string, days = 1) {
+  const near = (a: string, b: string) => Math.abs(new Date(a).getTime() - new Date(b).getTime()) <= days * 86_400_000 + 3_600_000;
+  const pool = txns.map((t) => ({ t, d: deltaFor(t, accountId) })).filter((x) => x.d !== 0);
   const used = new Set<string>();
-  const dup = new Set<number>();
+  const out = new Map<number, string>();
   for (const r of rows) {
     const want = r.kind === "expense" ? -r.amount : r.amount;
-    const cand = pool.filter((t) => !used.has(t.id) && Math.abs(deltaFor(t, accountId) - want) < 0.005 && near(t.date, r.date));
+    const cand = pool.filter(({ t, d }) => !used.has(t.id) && Math.abs(d - want) < 0.005 && near(t.date, r.date)).map((x) => x.t);
     if (!cand.length) continue;
     const w = words(r.note);
-    cand.sort((a, b) => [...words(b.note)].filter((x) => w.has(x)).length - [...words(a.note)].filter((x) => w.has(x)).length || (a.date === r.date ? -1 : 1));
+    const like = (t: Txn) => [...words(t.note)].filter((x) => w.has(x)).length;
+    const far = (t: Txn) => Math.abs(new Date(t.date).getTime() - new Date(r.date).getTime());
+    cand.sort((a, b) => like(b) - like(a) || far(a) - far(b));
     used.add(cand[0].id);
-    dup.add(r.line);
+    out.set(r.line, cand[0].id);
   }
-  return dup;
+  return out;
+}
+/** Rows already in the book (from bank SMS, for example): their line numbers. */
+export const duplicateLines = (rows: StatementRow[], txns: Txn[], accountId: string) => new Set(matchStatement(rows, txns, accountId).keys());
+
+/** A bank statement held against one page: what matches, what only the bank has, what only Kozu has in those days
+ *  (with a day's slack at both ends), and how the closing balances differ when the file has them. */
+export function reconcile(rows: StatementRow[], txns: Txn[], accountId: string, opening = 0) {
+  const match = matchStatement(rows, txns, accountId, 3);
+  const found = new Set(match.values());
+  const dates = rows.map((r) => r.date).sort();
+  const from = dates[0], to = dates[dates.length - 1];
+  const extra = txns.filter((t) => t.date >= from && t.date <= to && !found.has(t.id) && deltaFor(t, accountId) !== 0);
+  // Banks list oldest first or newest first: the closing balance is on the last row of the last day either way.
+  const newestFirst = rows.length > 1 && rows[0].date > rows[rows.length - 1].date;
+  const last = (newestFirst ? rows : [...rows].reverse()).find((r) => r.date === to);
+  const bank = last?.balance;
+  const mine = r2(opening + txns.filter((t) => t.date <= to).reduce((s, t) => s + deltaFor(t, accountId), 0));
+  return { from, to, matched: match.size, missing: rows.filter((r) => !match.has(r.line)), extra, bank, mine, diff: bank == null ? undefined : r2(bank - mine) };
 }
 
 // ---------- Khata: age of open debt, interest ----------

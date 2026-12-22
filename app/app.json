@@ -3,7 +3,7 @@
     "name": "Kozu",
     "slug": "kosh",
     "scheme": "kosh",
-    "version": "1.25.0",
+    "version": "1.26.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -105,6 +105,7 @@
         {
           "android": {
             "minSdkVersion": 29,
+            "gifEnabled": false,
             "buildArchs": [
               "arm64-v8a",
               "x86_64"
@@ -138,7 +139,8 @@
             "backgroundColor": "#000000"
           }
         }
-      ]
+      ],
+      ["expo-audio", { "enableBackgroundPlayback": false, "enableBackgroundRecording": false }]
     ],
     "experiments": {
       "typedRoutes": true,

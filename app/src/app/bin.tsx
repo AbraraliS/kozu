@@ -4,10 +4,12 @@ import { useEffect, useMemo } from "react";
 import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BIN_DAYS, binTitle, type BinItem } from "../lib/bin";
+import { saveIpo } from "../lib/ipoStore";
 import { useVault } from "../lib/vault";
 import { Button, Card, Empty, IconButton, Press, T, haptic } from "../ui/kit";
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
+import { Page } from "../ui/Page";
 import { radius, space, useTheme } from "../ui/theme";
 
 export default function Bin() {
@@ -31,7 +33,7 @@ export default function Bin() {
     });
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
         <T v="headline" center style={{ flex: 1 }}>Recycle bin</T>
@@ -57,7 +59,7 @@ export default function Bin() {
                   <T v="body" lines={1}>{name || kind}</T>
                   <T v="footnote" c="label2">{kind} · {left(b)} days left</T>
                 </View>
-                <Press testID={`restore-${index}`} onPress={async () => { await useVault.getState().restore(b.id); haptic.success(); toast(`${kind} restored`); }}
+                <Press testID={`restore-${index}`} onPress={async () => { await useVault.getState().restore(b.id); if (b.of === "ipo") await saveIpo(b.rec); /* its khata entries come back too */ haptic.success(); toast(`${kind} restored`); }}
                   style={{ paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center" }}>
                   <T v="callout" style={{ color: t.accent, fontWeight: "600" }}>Restore</T>
                 </Press>
@@ -67,6 +69,6 @@ export default function Bin() {
         }}
         ListEmptyComponent={<Card><Empty icon="trash" title="Recycle bin is empty" sub={`Deleted entries, pages, notes and wallet items wait here for ${BIN_DAYS} days.`} /></Card>}
       />
-    </View>
+    </Page>
   );
 }

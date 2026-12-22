@@ -15,8 +15,11 @@ appId: dev.criza.kosh
 - assertVisible: ".*Met Ravi at college.*"
 - tapOn: { id: "mood-4" }
 - tapOn: { id: "diary-words" }
+- extendedWaitUntil: { visible: { id: "diary-write" }, timeout: 10000 }
 - inputText: "Long day, good class"
 - hideKeyboard
+- tapOn: "Back"
+- extendedWaitUntil: { visible: { id: "diary-date" }, timeout: 5000 }
 - takeScreenshot: shots/30-diary-day
 - swipe: { direction: RIGHT, duration: 300 }
 - assertVisible: "Yesterday"

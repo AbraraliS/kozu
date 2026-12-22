@@ -1,682 +1,350 @@
-// Note editor: title, labels and blocks (text, heading, bullet, checklist, photo). Saves as you type.
-// Typing "# ", "- " or "[] " at the start of a line changes its kind; Enter continues a list.
-// Done items fold under "Done". Photos are stored encrypted like card photos. Scan a page to add its text.
-// AI (your own server): tidy into a checklist, or summarise. Only this note's text is sent.
-import { friendlyError } from "../../lib/errors";
-import { Image } from "expo-image";
+// A note: the writing page (features/notes), how it looks, labels, folder, reminder, lock, versions, PDF and Kozu AI.
+// Saves as you type and before Kozu locks. A locked note asks for the fingerprint first.
+import * as Print from "expo-print";
 import { router, useLocalSearchParams } from "expo-router";
+import * as Sharing from "expo-sharing";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Share, TextInput, View, type TextInputInstance, ScrollView, Pressable, BackHandler, Keyboard } from "react-native";
-import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
-import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
+import { BackHandler, Keyboard, Pressable, ScrollView, Share, TextInput, View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { chat } from "../../lib/ai";
-import { openMenu } from "../../ui/menu";
-import { NOTE_SYSTEM, NOTE_TOOLS, blocksToMd, mdToBlocks, parseTable, tableToMd, toolPrompt } from "../../lib/noteai";
-import { jpegBase64, pickImage, readText, scanDocuments } from "../../lib/capture";
-import { aiConfig, Note, useNotes, useSettings } from "../../lib/hooks";
-import { allLabels, backlinks, backspace, blocksToMarkdown, Block, BlockKind, canIndent, changeTag, completeLink, emptyEnter, emptyHistory, findInNote, findNote, fromTemplate, indent, linkQuery, linksIn, mergeUp, nextBlock, noteToMarkdown, numbering, pasteLines, progress, record, redo as redoStep, removeLines, shortcut, slashItems, slashQuery, splitEnter, turnLines, undo as undoStep, visibleIndices, words, type History, type Snap } from "../../lib/notes";
-import * as Clipboard from "expo-clipboard";
-import { away, getVaultKey, deletePhoto, loadPhoto, onBeforeLock, savePhoto, useVault } from "../../lib/vault";
-import { Icon, IconName } from "../../ui/Icon";
-import { Chip, IconButton, Press, T, haptic } from "../../ui/kit";
-import { Logo } from "../../ui/Logo";
+import { suggestLinks } from "../../lib/notelinks";
+import { NoteAI } from "../../features/notes/NoteAI";
+import { NoteReminder, reminderText } from "../../features/notes/NoteReminder";
+import { StylePanel } from "../../features/notes/StylePanel";
+import { Tool, Writer, type WriterRef } from "../../features/notes/Writer";
+import { verifyUser } from "../../lib/biometric";
+import { jpegBase64, pickImage } from "../../lib/capture";
+import { friendlyError } from "../../lib/errors";
+import { useNotes, useSettings, type Note } from "../../lib/hooks";
+import { noteHtml } from "../../lib/notehtml";
+import { noteLook, TINTS, tintOfColor } from "../../lib/notelook";
+import { allFolders, allLabels, backlinks, filesIn, findNote, fromTemplate, isBlank, linksIn, noteToMarkdown, progress, words, type Block } from "../../lib/notes";
+import { keepVersion, type NoteVersions } from "../../lib/notever";
+import type { PageState } from "../../lib/pagebridge";
+import { away, getVaultKey, loadPhoto, newRecId, onBeforeLock, savePhoto, useVault } from "../../lib/vault";
+import { Glass } from "../../ui/Glass";
+import { Icon, type IconName } from "../../ui/Icon";
+import { Button, Chip, IconButton, Press, T, haptic } from "../../ui/kit";
+import { Page } from "../../ui/Page";
 import { toast } from "../../ui/toast";
 import { font, radius, space, useTheme } from "../../ui/theme";
 
-const COLORS = ["", "#F6E7B8", "#D9EBD2", "#D6E4F5", "#F3D9E2", "#E6DDF5", "#E9E4DA"];
-const layout = LinearTransition.duration(180);
+const EMOJI = ["📝", "✅", "💡", "🏠", "💼", "🛒", "✈️", "🍳", "📚", "💰", "❤️", "🎂", "🏋️", "🎵", "🌱", "⭐"];
+type Meta = Pick<Note, "color" | "style" | "pinned" | "labels" | "archived" | "folder" | "cover" | "emoji" | "locked" | "remindAt">;
+const metaOf = (n?: Partial<Note>): Meta => ({ color: n?.color, style: n?.style, pinned: n?.pinned, labels: n?.labels, archived: n?.archived, folder: n?.folder, cover: n?.cover, emoji: n?.emoji, locked: n?.locked, remindAt: n?.remindAt });
+type Panel = null | "style" | "labels" | "more" | "ai" | "find" | "cover" | "remind";
 
-export default function NoteEditor() {
+export default function NoteScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const locked = useVault((s) => !!(id !== "new" && (s.data.note[id] as Note | undefined)?.locked));
+  // Asked once per visit; a note locked while it is open stays open until you leave it.
+  const [open, setOpen] = useState(!locked);
+  const ask = async () => { if (await verifyUser("Open this note")) setOpen(true); };
+  useEffect(() => { if (!open) void ask(); }, []);
+  if (open) return <NoteEditor key={id} />;
+  return (
+    <Page>
+      <LockedNote onOpen={ask} />
+    </Page>
+  );
+}
+
+function LockedNote({ onOpen }: { onOpen: () => void }) {
+  const insets = useSafeAreaInsets();
+  const t = useTheme();
+  return (
+    <View testID="note-locked" style={{ flex: 1, paddingTop: insets.top + 8, paddingHorizontal: space.l }}>
+      <IconButton icon="back" label="Back" onPress={() => router.back()} />
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 14, paddingBottom: 80 }}>
+        <Icon name="lock" size={40} color={t.label2} />
+        <T v="headline">This note is locked</T>
+        <Button title="Open" icon="fingerprint" onPress={onOpen} />
+      </View>
+    </View>
+  );
+}
+
+function NoteEditor() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { id, tpl } = useLocalSearchParams<{ id: string; tpl?: string }>();
-  const start = useMemo(() => (id === "new" && tpl ? fromTemplate(tpl) : null), []);
+  const { id, tpl, folder, own } = useLocalSearchParams<{ id: string; tpl?: string; folder?: string; own?: string }>();
   const settings = useSettings();
   const notes = useNotes();
-  const existing = useVault((s) => (id !== "new" ? (s.data.note[id] as Note | undefined) : undefined));
-  const [title, setTitle] = useState(existing?.title || start?.title || "");
-  const [blocks, setBlocks] = useState<Block[]>(existing?.blocks?.length ? existing.blocks : start?.blocks || [{ k: "t", text: "" }]);
-  const [color, setColor] = useState(existing?.color || "");
-  const [pinned, setPinned] = useState(!!existing?.pinned);
-  const [labels, setLabels] = useState<string[]>(existing?.labels || []);
-  const [archived, setArchived] = useState(!!existing?.archived);
-  const [panel, setPanel] = useState<null | "colour" | "labels" | "more" | "ai" | "find" | "insert">(null);
-  // "Select lines": pick several lines to delete, copy or turn into another kind in one go.
-  const [picked, setPicked] = useState<number[] | null>(null);
-  const [findQ, setFindQ] = useState("");
-  const [hit, setHit] = useState(0);
-  const [scope, setScope] = useState<"note" | "line">("note");
-  const [wish, setWish] = useState("");
-  const [live, setLive] = useState("");
-  const stop = useRef<AbortController | null>(null);
+  // What the note was when it opened; the page and `cur` hold it from here on.
+  const first = useMemo(() => {
+    const data = useVault.getState().data.note as Record<string, Note>;
+    if (id !== "new" && data[id]) return data[id] as Partial<Note>;
+    if (own && data[own]?.tpl) { const { title, blocks, style, cover, emoji, labels } = data[own]; return { title, blocks, style, cover, emoji, labels } as Partial<Note>; }
+    return { ...fromTemplate(tpl || "blank"), folder: folder || undefined } as Partial<Note>;
+  }, []);
+  const isNew = !first.id;
+  const [title, setTitle] = useState(first.title || "");
+  const [meta, setMetaState] = useState<Meta>(() => metaOf(first));
+  const cur = useRef({ title: first.title || "", blocks: (first.blocks?.length ? first.blocks : [{ k: "t", text: "" }]) as Block[], meta: metaOf(first) });
+  // Typing only touches the ref; what is drawn around the page (counts, links) follows a moment later.
+  const [blocks, setBlocks] = useState(cur.current.blocks);
+  const drawTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const page = useRef<WriterRef>(null);
+  const [state, setState] = useState<PageState | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
   useEffect(() => {
     if (!panel) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => { setPanel(null); return true; });
     return () => sub.remove();
   }, [panel]);
-  useEffect(() => {
-    if (!picked) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => { setPicked(null); return true; });
-    return () => sub.remove();
-  }, [!!picked]);
-  const [focus, setFocus] = useState(0);
-  const [showDone, setShowDone] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [newLabel, setNewLabel] = useState("");
-  const recId = useRef(existing?.id);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const refs = useRef<(TextInputInstance | null)[]>([]);
-  // Where the cursor is in each line (Backspace at the very start joins the line to the one above).
-  const carets = useRef<Record<number, { start: number; end: number }>>({});
-  const togglePick = (i: number) => { haptic.tap(); setPicked((p) => (p ? (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]) : [i])); };
 
-  const pendingSave = useRef<(() => Promise<void>) | undefined>(undefined);
-  const writes = useRef(Promise.resolve());
+  // ---- Saving ----
+  // The id is fixed from the start, so typing and locking at the same moment cannot make two notes.
+  const [nid] = useState(() => first.id || newRecId());
+  const exists = () => !!useVault.getState().data.note[nid];
+  const session = useRef(getVaultKey()).current;
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const dirty = useRef(false);
   const deleting = useRef(false);
+  const writes = useRef(Promise.resolve());
+  const last = useRef({ title: cur.current.title, blocks: cur.current.blocks, at: first.updatedAt || 0 });
+  const versionAt = useRef(0);
+  const record = () => {
+    const { title: ti, blocks: b, meta: m } = cur.current;
+    // Everything else the record holds (fields a newer Kozu added) is kept as it is.
+    const now = useVault.getState().data.note[nid];
+    return { ...(now || {}), ...m, id: nid, title: ti, blocks: b } as any;
+  };
+  const nothing = () => !exists() && !cur.current.title.trim() && isBlank(cur.current.blocks) && !cur.current.meta.cover;
+  const versions = () => Object.values(useVault.getState().data.notever).find((v) => v.note === nid) as (NoteVersions & { id: string }) | undefined;
+  /** The note as it was before this visit's first change, then again every ten minutes of writing. */
+  const keep = async () => {
+    const was = last.current;
+    last.current = { title: cur.current.title, blocks: cur.current.blocks, at: Date.now() };
+    if (!was.at || Date.now() - versionAt.current < 10 * 60_000) return;
+    const have = versions();
+    const list = keepVersion(have?.list, was, cur.current, Date.now(), true);
+    if (!list) return;
+    versionAt.current = Date.now();
+    await useVault.getState().put("notever", { ...(have || {}), note: nid, list } as any);
+  };
   const flush = () => {
     clearTimeout(timer.current);
-    const write = pendingSave.current;
-    pendingSave.current = undefined;
-    if (write) writes.current = writes.current.then(write).catch(() => {
-      toast("Could not save this note.", { error: true });
-      if (!pendingSave.current && !deleting.current) pendingSave.current = write;
-    });
+    if (!dirty.current) return writes.current;
+    dirty.current = false;
+    writes.current = writes.current.then(async () => {
+      if (deleting.current || nothing() || !session || getVaultKey() !== session) return;
+      await useVault.getState().put("note", record());
+      await keep();
+    }).catch(() => { dirty.current = true; toast("Could not save this note.", { error: true }); });
     return writes.current;
   };
-  useEffect(() => () => {
-    stop.current?.abort();
-    if (!deleting.current) void flush();
+  const touch = () => { dirty.current = true; clearTimeout(timer.current); timer.current = setTimeout(flush, 400); };
+  const setMeta = (patch: Partial<Meta>) => { cur.current.meta = { ...cur.current.meta, ...patch }; setMetaState(cur.current.meta); touch(); };
+  const changeTitle = (s: string) => { cur.current.title = s; setTitle(s); touch(); };
+  const changeBlocks = (b: Block[]) => {
+    cur.current.blocks = b;
+    touch();
+    clearTimeout(drawTimer.current);
+    drawTimer.current = setTimeout(() => setBlocks(b), 350);
+  };
+  useEffect(() => {
+    // Kozu locks the moment you leave: the last typing is stored first (put encrypts before its first await).
+    const off = onBeforeLock(() => {
+      if (!dirty.current || deleting.current || nothing()) return;
+      dirty.current = false;
+      void useVault.getState().put("note", record()).catch(() => {});
+    });
+    const opened = filesIn(cur.current.blocks);
+    return () => {
+      off();
+      clearTimeout(drawTimer.current);
+      void flush()?.then(() => {
+        // Pictures and voice notes taken out during this visit wait in the recycle bin.
+        if (deleting.current || !exists() || getVaultKey() !== session) return;
+        const left = new Set(filesIn(cur.current.blocks));
+        const gone = opened.filter((f) => !left.has(f));
+        for (const f of gone) {
+          const at = (first.blocks || []).findIndex((b) => b.text === f || b.au === f);
+          void useVault.getState().binPhoto(f, "note", nid, Math.max(0, at), first.blocks?.[at]).catch(() => {});
+        }
+      });
+    };
   }, []);
 
-  // Serialize snapshots so a slow first write cannot create two records for one new note.
-  useEffect(() => {
-    clearTimeout(timer.current);
-    const empty = !title.trim() && blocks.every((b) => !b.text.trim());
-    if (empty && !recId.current) { pendingSave.current = undefined; return; }
-    const session = getVaultKey();
-    pendingSave.current = async () => {
-      if (deleting.current || !session || getVaultKey() !== session) return;
-      const created = recId.current ? (useVault.getState().data.note[recId.current] as any)?.createdAt : undefined;
-      const rec = await useVault.getState().put("note", { ...(recId.current ? { id: recId.current, createdAt: created } : {}), title, blocks, color, pinned, labels, archived } as any);
-      recId.current = rec.id;
+  // ---- Around the page ----
+  const look = useMemo(() => noteLook({ style: meta.style, color: meta.color }, settings.noteStyle, t.dark, t.bg), [meta.style, meta.color, settings.noteStyle, t]);
+  const others = useMemo(() => notes.filter((n) => n.id !== nid), [notes, nid]);
+  const p = useMemo(() => progress(blocks), [blocks]);
+  const count = useMemo(() => words({ title, blocks }), [title, blocks]);
+  const around = useMemo(() => {
+    const out = linksIn(blocks).map((l) => { const n = findNote(others as any, l) as Note | undefined; return n ? { label: l, id: n.id } : { label: `${l} (new)`, title: l }; });
+    const back = title.trim() ? backlinks(notes as any, { id: nid, title }).map((n: any) => ({ label: n.title || "Untitled", id: n.id })) : [];
+    return {
+      labels: [...(meta.folder ? [`▸ ${meta.folder}`] : []), ...(meta.labels || [])], emoji: meta.emoji,
+      info: [meta.remindAt && meta.remindAt > Date.now() ? reminderText(meta.remindAt) : "", p.total ? `${p.done}/${p.total} done` : "", `${count} words`].filter(Boolean).join(" · "),
+      titles: others.map((n) => n.title).filter(Boolean),
+      links: [...(out.length ? [{ name: "Links", items: out }] : []), ...(back.length ? [{ name: "Linked from", items: back }] : [])],
     };
-    timer.current = setTimeout(flush, 400);
-    return () => clearTimeout(timer.current);
-  }, [title, blocks, color, pinned, labels, archived]);
-
-  // Undo and redo: typing in one line is one step; new lines, moves and kind changes are steps of their own.
-  const hist = useRef<History>(emptyHistory());
-  const prevSnap = useRef<Snap>({ title, blocks });
-  const restoring = useRef(false);
-  const [, bump] = useState(0);
-  useEffect(() => {
-    const next = { title, blocks };
-    if (restoring.current) restoring.current = false;
-    else if (prevSnap.current.title !== title || prevSnap.current.blocks !== blocks) hist.current = record(hist.current, prevSnap.current, Date.now(), changeTag(prevSnap.current, next));
-    prevSnap.current = next;
-    bump((n) => n + 1);
-  }, [title, blocks]);
-  const step = (dir: "undo" | "redo") => {
-    const r = (dir === "undo" ? undoStep : redoStep)(hist.current, { title, blocks });
-    if (!r) return;
-    haptic.tap();
-    hist.current = r.h;
-    restoring.current = true;
-    setTitle(r.snap.title);
-    setBlocks(r.snap.blocks);
-  };
-  // Kozu locks the moment you leave: the last typing is stored first (put encrypts before its first await).
-  const latest = useRef({ title, blocks, color, pinned, labels, archived });
-  latest.current = { title, blocks, color, pinned, labels, archived };
-  useEffect(() => onBeforeLock(() => {
-    const l = latest.current;
-    if (deleting.current || (!recId.current && !l.title.trim() && l.blocks.every((b) => !b.text.trim()))) return;
-    const created = recId.current ? (useVault.getState().data.note[recId.current] as any)?.createdAt : undefined;
-    void useVault.getState().put("note", { ...(recId.current ? { id: recId.current, createdAt: created } : {}), ...l } as any).catch(() => {});
-  }), []);
-
-  const setBlock = (i: number, p: Partial<Block>) => setBlocks((b) => b.map((x, j) => (j === i ? { ...x, ...p } : x)));
-  const insertAt = (i: number, add: Block[], focusIt = true) => {
-    setBlocks((b) => [...b.slice(0, i), ...add, ...b.slice(i)]);
-    if (focusIt) setTimeout(() => refs.current[i]?.focus(), 40);
-  };
-  /** Put the cursor in line i at position at (-1 = end), once the line has rendered. */
-  const focusAt = (i: number, at = -1) => setTimeout(() => {
-    const r = refs.current[i];
-    r?.focus();
-    const len = blocks[i]?.text.length ?? 0;
-    const pos = at < 0 ? len : at;
-    if (r && pos >= 0) r.setSelection?.(pos, pos);
-  }, 40);
-  const removeAt = (i: number) => {
-    if (blocks.length === 1) return setBlock(0, { k: "t", text: "" });
-    setBlocks((b) => b.filter((_, j) => j !== i));
-    focusAt(Math.max(0, i - 1));
-  };
-  // Picked lines, in order, for the selection bar.
-  const pickedSorted = useMemo(() => (picked ? [...picked].sort((a, b) => a - b) : []), [picked]);
-  const deletePicked = () => {
-    if (!pickedSorted.length) return;
-    haptic.medium();
-    const before = blocks;
-    setBlocks(removeLines(blocks, pickedSorted));
-    setPicked(null);
-    toast(`${pickedSorted.length} line${pickedSorted.length > 1 ? "s" : ""} deleted`, { action: { label: "Undo", run: () => setBlocks(before) } });
-  };
-  const copyPicked = async (cut = false) => {
-    if (!pickedSorted.length) return;
-    await Clipboard.setStringAsync(blocksToMarkdown(pickedSorted.map((i) => blocks[i])));
-    haptic.success();
-    if (cut) deletePicked();
-    else { setPicked(null); toast("Copied"); }
-  };
-  const turnPicked = (k: BlockKind, lv?: 2 | 3) => {
-    setBlocks(turnLines(blocks, pickedSorted, k, lv));
-    setPicked(null);
-  };
-  /** Turn the focused line into a kind (or back to text if it already is one). */
-  const toggleKind = (k: BlockKind) => {
-    haptic.tap();
-    const b = blocks[focus];
-    if (!b || b.k === "p") return insertAt(blocks.length, [{ k, text: "" }]);
-    setBlock(focus, { k: b.k === k ? "t" : k, done: false });
-    setTimeout(() => refs.current[focus]?.focus(), 40);
+  }, [blocks, title, meta, others, notes, nid, p, count]);
+  const goNote = async (to: { id?: string; title?: string }) => {
+    await flush();
+    const n = to.id ? { id: to.id } : (findNote(others as any, to.title || "") as Note | undefined) || (await useVault.getState().put("note", { title: to.title || "", blocks: [{ k: "t", text: "" }] } as any));
+    router.push({ pathname: "/note/[id]", params: { id: n.id! } });
   };
 
-  const shiftLine = (d: 1 | -1) => {
-    if (!canIndent(blocks[focus])) return;
-    haptic.tap();
-    setBlocks(indent(blocks, focus, d));
-    setTimeout(() => refs.current[focus]?.focus(), 40);
-  };
-  // "/" on an empty line opens the block menu; "[[" offers notes to link to.
-  const focusText = blocks[focus]?.text ?? "";
-  const slash = focus >= 0 && blocks[focus]?.k === "t" ? slashQuery(focusText) : null;
-  const lq = focus >= 0 && blocks[focus] && blocks[focus].k !== "cd" ? linkQuery(focusText) : null;
-  const linkHits = useMemo(() => (lq === null ? [] : notes.filter((n) => n.id !== recId.current && n.title.trim() && n.title.toLowerCase().includes(lq.toLowerCase())).slice(0, 6)), [lq, notes]);
-  const pickSlash = (item: ReturnType<typeof slashItems>[number], i = focus) => {
-    haptic.tap();
-    setPanel(null);
-    if (item.id === "link") return setBlock(i, { text: "[[" });
-    if (item.id === "photo") { setBlock(i, { text: "" }); return addPhoto(false); }
-    if (item.id === "tb") return setBlock(i, { k: "tb", text: tableToMd([["", ""], ["", ""]]) });
-    if (item.id === "hr") { setBlock(i, { k: "hr", text: "" }); return insertAt(i + 1, [{ k: "t", text: "" }]); }
-    setBlock(i, { ...item.block, text: "" } as Partial<Block>);
-    setTimeout(() => refs.current[i]?.focus(), 40);
-  };
-  const found = useMemo(() => findInNote(blocks, findQ), [blocks, findQ]);
-  const goHit = (n: number) => {
-    if (!found.length) return;
-    const k = ((n % found.length) + found.length) % found.length;
-    setHit(k);
-    const at = found[k];
-    // Open any closed toggle above it, then put the cursor on the word.
-    setBlocks((bs) => bs.map((b, j) => (b.k === "tg" && b.fold && j < at.i ? { ...b, fold: false } : b)));
-    setTimeout(() => { refs.current[at.i]?.focus(); refs.current[at.i]?.setSelection?.(at.start, at.start + findQ.trim().length); }, 60);
-  };
-  const links = useMemo(() => linksIn(blocks), [blocks]);
-  const backs = useMemo(() => (title.trim() ? backlinks(notes as any, { id: recId.current, title }) : []), [notes, title]);
+  const [findQ, setFindQ] = useState("");
+  const [hit, setHit] = useState(0);
+  const [found, setFound] = useState(0);
+  const find = (q: string, n: number) => { const k = found ? ((n % found) + found) % found : 0; setHit(k); page.current?.cmd("find", q, k); };
+  const closePanel = () => { if (panel === "find") page.current?.cmd("find", ""); setPanel(null); };
 
-  const moveLine = (offset: number) => {
-    const target = focus + offset;
-    if (!blocks[focus] || target < 0 || target >= blocks.length) return;
-    const next = blocks.slice();
-    next.splice(target, 0, ...next.splice(focus, 1));
-    setBlocks(next);
-    setFocus(target);
-    setPanel(null);
-    requestAnimationFrame(() => refs.current[target]?.focus());
-  };
-
-  const addPhoto = async (fromScan: boolean) => {
-    setPanel(null);
+  const pdf = async () => {
     try {
-      const uris = fromScan ? await scanDocuments(4) : [await pickImage()].filter(Boolean) as string[];
-      if (!uris.length) return;
-      const add: Block[] = [];
-      for (const uri of uris) {
-        add.push({ k: "p", text: await savePhoto(await jpegBase64(uri, 1600)) });
-        if (fromScan) {
-          const text = (await readText(uri)).trim();
-          if (text) add.push({ k: "t", text });
-        }
-      }
-      insertAt(focus + 1, add, false);
-      haptic.success();
-    } catch (e: any) { toast(friendlyError(e, "Could not add the photo"), { error: true }); }
+      const { title: ti, blocks: b } = cur.current;
+      const pics = Object.fromEntries(await Promise.all(filesIn(b).map(async (f) => [f, await loadPhoto(f).catch(() => null)] as const)));
+      const { uri } = await Print.printToFileAsync({ html: noteHtml({ title: ti, blocks: b }, pics) });
+      await away(() => Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: ti || "Note", UTI: "com.adobe.pdf" }));
+    } catch (e) { toast(friendlyError(e, "Could not make the PDF"), { error: true }); }
   };
-
-  const ai = aiConfig(settings);
-  /** Run a writing tool on the whole note or on the line being edited; the result replaces it, with Undo. */
-  const runTool = async (ask: string, id = "custom") => {
-    setPanel(null);
-    if (!ai) return toast("Connect your AI in Settings first.", { error: true });
-    const line = scope === "line" && blocks[focus] && blocks[focus].k !== "p" ? focus : -1;
-    const src = line >= 0 ? blocksToMd([blocks[line]]) : blocksToMd(blocks, title);
-    if (!src.trim()) return toast("Write something first.");
-    setBusy(true);
-    setLive("");
-    stop.current = new AbortController();
-    const before = { title, blocks };
-    try {
-      let out = "";
-      out = await chat(ai, [{ role: "system", content: NOTE_SYSTEM }, { role: "user", content: toolPrompt(ask, src) }], {
-        signal: stop.current.signal,
-        onToken: (piece) => { out += piece; setLive(out.slice(-160)); },
-      });
-      if (id === "title") {
-        const tt = out.replace(/^#+\s*/, "").replace(/["*]/g, "").split("\n")[0].trim();
-        if (tt) setTitle(tt);
-      } else {
-        let next = mdToBlocks(out);
-        if (!next.length) throw new Error("The AI reply was empty. Try again.");
-        if (line >= 0) {
-          setBlocks((bs) => [...bs.slice(0, line), ...next, ...bs.slice(line + 1)]);
-        } else {
-          // A heading that repeats the title becomes the title, not a block.
-          if (next[0].k === "h" && (!title || next[0].text.toLowerCase() === title.toLowerCase())) { setTitle(next[0].text); next = next.slice(1); }
-          setBlocks([...next, ...blocks.filter((x) => x.k === "p")]);
-        }
-      }
-      haptic.success();
-      toast("Done", { action: { label: "Undo", run: () => { setTitle(before.title); setBlocks(before.blocks); } } });
-    } catch (e: any) {
-      if (e?.name !== "AbortError") toast(friendlyError(e, "AI did not answer"), { error: true });
-    } finally {
-      setBusy(false);
-      setLive("");
-      stop.current = null;
-    }
-  };
-
   const del = async () => {
     deleting.current = true;
-    pendingSave.current = undefined;
     clearTimeout(timer.current);
     await writes.current;
-    if (recId.current) {
-      const copy = { id: recId.current, title, blocks, color, pinned, labels, archived };
-      await useVault.getState().remove("note", recId.current);
-      toast("Note deleted", { action: { label: "Undo", run: () => useVault.getState().put("note", copy as any) } });
+    if (exists()) {
+      const copy = record();
+      await useVault.getState().remove("note", nid);
+      toast("Note deleted", { action: { label: "Undo", run: () => useVault.getState().put("note", copy) } });
     }
     router.back();
   };
+  const setCover = async () => {
+    try { const uri = await pickImage(); if (uri) setMeta({ cover: await savePhoto(await jpegBase64(uri, 1400)) }); }
+    catch (e) { toast(friendlyError(e, "Could not add the photo"), { error: true }); }
+  };
 
-  const known = useMemo(() => [...new Set([...labels, ...allLabels(notes as any)])], [notes, labels]);
-  const p = progress(blocks);
-  const nums = useMemo(() => numbering(blocks), [blocks]);
-  const vis = useMemo(() => visibleIndices(blocks).map((i) => ({ b: blocks[i], i })), [blocks]);
-  const open = vis.filter(({ b }) => !(b.k === "c" && b.done));
-  const done = vis.filter(({ b }) => b.k === "c" && b.done);
-  const bg = color || t.bg;
-  const edited = existing?.updatedAt ? new Date(existing.updatedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : null;
+  const labels = meta.labels || [];
+  const known = useMemo(() => [...new Set([...labels, ...allLabels(notes)])], [notes, meta.labels]);
+  const folders = useMemo(() => [...new Set([...(meta.folder ? [meta.folder] : []), ...allFolders(notes)])], [notes, meta.folder]);
+  const needSaved = async (run: () => void) => { await flush(); if (exists()) run(); else toast("Write something first"); };
+  const row = (icon: IconName, label: string, run: () => void, extra: { testID?: string; danger?: boolean } = {}) => <MenuRow icon={icon} label={label} onPress={() => { setPanel(null); run(); }} {...extra} />;
+  const go = (to: Panel) => () => setPanel(to);
 
-  const renderBlock = ({ b, i }: { b: Block; i: number }) => (
-    <Animated.View key={i} layout={layout} entering={FadeIn.duration(140)}
-      style={[{ flexDirection: "row", alignItems: "flex-start", gap: 10, marginLeft: (b.ind || 0) * 20 },
-        picked?.includes(i) ? { backgroundColor: t.accentSoft, borderRadius: radius.m } : null,
-        b.k === "co" ? { backgroundColor: t.accentSoft, borderRadius: radius.m, paddingHorizontal: 10, marginVertical: 3 } : null,
-        b.k === "cd" ? { backgroundColor: t.fill, borderRadius: radius.m, paddingHorizontal: 10, marginVertical: 3 } : null]}>
-      {picked ? (
-        // Selecting lines: the whole line is one big tap target with a tick.
-        <Pressable testID={`pick-${i}`} onPress={() => togglePick(i)} accessibilityRole="checkbox" accessibilityState={{ checked: picked.includes(i) }}
-          style={{ position: "absolute", inset: 0, zIndex: 2, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingRight: 4 }}>
-          <Icon name={picked.includes(i) ? "checkCircle" : "circle"} size={22} color={picked.includes(i) ? t.accent : t.label3} />
-        </Pressable>
-      ) : null}
-      {b.k === "hr" ? (
-        <Press onLongPress={() => openMenu({ title: "Divider", items: [{ label: "Remove", icon: "trash", danger: true, onPress: () => removeAt(i) }] })} style={{ flex: 1, paddingVertical: 14 }} accessibilityLabel="Divider">
-          <View style={{ height: 1, backgroundColor: t.sep }} />
-        </Press>
-      ) : b.k === "p" ? (
-        <Photo id={b.text} onRemove={async () => {
-          const pid = b.text;
-          removeAt(i);
-          await useVault.getState().binPhoto(pid, "note", recId.current, i);
-          toast("Photo moved to the recycle bin", { action: { label: "Undo", run: () => insertAt(i, [{ k: "p", text: pid } as Block], false) } });
-        }} />
-      ) : b.k === "tb" ? (
-        <TableBlock text={b.text} onChange={(text) => setBlock(i, { text })} onRemove={() => removeAt(i)} />
-      ) : (
-        <>
-          {b.k === "c" ? (
-            <Press onPress={() => { haptic.light(); setBlock(i, { done: !b.done }); }} accessibilityLabel={b.done ? "Mark not done" : "Mark done"} hitSlop={8} style={{ paddingTop: 9 }}>
-              <Icon name={b.done ? "checkCircle" : "circle"} size={22} color={b.done ? t.green : t.label3} />
-            </Press>
-          ) : b.k === "b" ? (
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.label2, marginTop: 17, marginHorizontal: 8 }} />
-          ) : b.k === "n" ? (
-            <T v="callout" c="label2" num style={{ minWidth: 22, paddingTop: 8, textAlign: "right" }}>{nums[i]}.</T>
-          ) : b.k === "q" ? (
-            <View style={{ width: 3, alignSelf: "stretch", borderRadius: 2, backgroundColor: t.accent, marginVertical: 6, marginLeft: 4 }} />
-          ) : b.k === "co" ? (
-            <View style={{ paddingTop: 10 }}><Icon name="callout" size={18} color={t.accent} /></View>
-          ) : b.k === "tg" ? (
-            <Press onPress={() => { haptic.tap(); setBlock(i, { fold: !b.fold }); }} accessibilityLabel={b.fold ? "Open" : "Close"} hitSlop={8} style={{ paddingTop: 10 }}>
-              <Icon name={b.fold ? "right" : "down"} size={16} color={t.label2} />
-            </Press>
-          ) : null}
-          <TextInput
-            testID={`block-${i}`}
-            ref={(r) => { refs.current[i] = r; }}
-            value={b.text}
-            onFocus={() => setFocus(i)}
-            onSelectionChange={(e) => { carets.current[i] = e.nativeEvent.selection; }}
-            onChangeText={(s) => {
-              const sc = b.k === "t" ? shortcut(s) : null;
-              if (sc) return setBlock(i, sc);
-              if (b.k !== "cd") {
-                // Enter anywhere in the line splits it: each line is its own block, so shortcuts work on every line.
-                const cut = splitEnter(b.text, s);
-                if (cut) {
-                  // Enter on an empty list item steps out a level, then back to plain text.
-                  const out = !b.text.trim() ? emptyEnter(b) : null;
-                  if (out) return setBlock(i, out);
-                  setBlock(i, { text: cut.before });
-                  insertAt(i + 1, [{ ...nextBlock({ ...b, text: cut.before }), text: cut.after }], false);
-                  return focusAt(i + 1, 0);
-                }
-                // Several lines pasted at once: one block per line.
-                const pasted = s.length - b.text.length > 1 ? pasteLines(blocks.map((x, j) => (j === i ? { ...x, text: s } : x)), i, s) : null;
-                if (pasted) {
-                  const added = pasted.length - blocks.length;
-                  setBlocks(pasted);
-                  return focusAt(i + added);
-                }
-              }
-              setBlock(i, { text: s });
-            }}
-            onKeyPress={({ nativeEvent }) => {
-              if (nativeEvent.key !== "Backspace") return;
-              const c = carets.current[i];
-              // Only at the very start of the line (an empty line is always at its start).
-              if (b.text && !(c && c.start === 0 && c.end === 0)) return;
-              const act = backspace(b);
-              if (act === "outdent") return setBlock(i, { ind: Math.max(0, (b.ind || 0) - 1) });
-              if (act === "plain") return setBlock(i, { k: "t", done: undefined, lv: undefined });
-              if (!b.text) return removeAt(i);
-              const m = mergeUp(blocks, i);
-              if (!m) return;
-              haptic.tap();
-              setBlocks(m.blocks);
-              setFocus(m.focus);
-              focusAt(m.focus, m.caret);
-            }}
-            placeholder={i === 0 && b.k === "t" ? "Write, or type / for blocks, [[ to link a note" : b.k === "c" ? "To do" : b.k === "h" ? "Heading" : b.k === "tg" ? "Toggle" : b.k === "co" ? "Callout" : b.k === "q" ? "Quote" : b.k === "cd" ? "Code" : ""}
-            placeholderTextColor={t.label3}
-            multiline
-            scrollEnabled={false}
-            editable={!picked}
-            style={{
-              flex: 1, color: b.done ? t.label3 : t.label, paddingVertical: 8, textDecorationLine: b.done ? "line-through" : "none",
-              ...(b.k === "h" ? { fontFamily: font.bold, fontSize: b.lv === 3 ? 17 : b.lv === 2 ? 19 : 22, lineHeight: b.lv === 3 ? 23 : 28, marginTop: 6 }
-                : b.k === "cd" ? { fontFamily: "monospace", fontSize: 14, lineHeight: 20 }
-                : b.k === "q" ? { fontFamily: font.regular, fontStyle: "italic", fontSize: 17, lineHeight: 24 }
-                : b.k === "tg" ? { fontFamily: font.semibold, fontSize: 17, lineHeight: 24 }
-                : { fontFamily: font.regular, fontSize: 17, lineHeight: 24 }),
-            }}
-          />
-        </>
-      )}
-    </Animated.View>
+  const body = panel === "find" ? (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Field testID="note-find" autoFocus value={findQ} onChangeText={(s) => { setFindQ(s); setHit(0); page.current?.cmd("find", s, 0); }} placeholder="Find in note" returnKeyType="search" onSubmitEditing={() => find(findQ, hit + 1)} />
+      <T v="caption" c="label2" num>{findQ.trim() ? `${found ? hit + 1 : 0}/${found}` : ""}</T>
+      <IconButton icon="left" label="Previous" size={44} bg="transparent" onPress={() => find(findQ, hit - 1)} />
+      <IconButton icon="right" label="Next" size={44} bg="transparent" onPress={() => find(findQ, hit + 1)} />
+    </View>
+  ) : panel === "style" ? (
+    <StylePanel style={meta.style || (meta.color ? { ...settings.noteStyle, tint: tintOfColor(meta.color) } : settings.noteStyle) || {}}
+      // Older Kozu versions know only one plain colour, so that is kept beside the full look.
+      onChange={(s) => setMeta({ style: s, color: s?.tint ? TINTS.find((x) => x.id === s.tint)?.light[0] || "" : "" })} />
+  ) : panel === "labels" ? (
+    <View style={{ gap: 12 }}>
+      <PickOrAdd title="Labels" items={known} on={labels} placeholder="New label" onToggle={(l) => setMeta({ labels: labels.includes(l) ? labels.filter((x) => x !== l) : [...labels, l] })} />
+      <PickOrAdd title="Folder" items={folders} on={meta.folder ? [meta.folder] : []} placeholder="New folder" icon="folder" onToggle={(f) => setMeta({ folder: meta.folder === f ? undefined : f })} />
+    </View>
+  ) : panel === "cover" ? (
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Chip testID="cover-pick" icon="photo" label={meta.cover ? "Change cover" : "Add cover"} onPress={setCover} />
+        {meta.cover ? <Chip icon="close" label="Remove cover" onPress={() => setMeta({ cover: undefined })} /> : null}
+        {meta.emoji ? <Chip icon="close" label="Remove icon" onPress={() => setMeta({ emoji: undefined })} /> : null}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+        {EMOJI.map((e) => <Press key={e} accessibilityRole="button" accessibilityLabel={`Icon ${e}`} onPress={() => { haptic.tap(); setMeta({ emoji: meta.emoji === e ? undefined : e }); }}
+          style={{ width: "12.5%", height: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: meta.emoji === e ? t.accentSoft : "transparent" }}><T style={{ fontSize: 24, lineHeight: 32 }}>{e}</T></Press>)}
+      </View>
+    </View>
+  ) : panel === "remind" ? (
+    <NoteReminder value={meta.remindAt} onChange={(at) => { setMeta({ remindAt: at }); setPanel(null); }} />
+  ) : panel === "ai" ? (
+    <NoteAI title={title} blocks={() => cur.current.blocks} sel={state?.sel} onClose={() => setPanel(null)}
+      onTitle={(s) => { changeTitle(s); page.current?.setTitle(s); }}
+      links={() => suggestLinks({ id: nid, title: cur.current.title, blocks: cur.current.blocks, labels }, notes as any)}
+      onLabels={(l) => setMeta({ labels: [...new Set([...labels, ...l])] })}
+      onAdd={(b) => page.current?.cmd("replace", [...cur.current.blocks, ...b])}
+      onReplace={(b, sel) => {
+        if (sel) return page.current?.cmd("replaceSel", b);
+        let next = b;
+        // A heading that repeats the title becomes the title, not a line. Pictures and voice notes stay.
+        if (next[0].k === "h" && (!title || next[0].text.toLowerCase() === title.toLowerCase())) { changeTitle(next[0].text); page.current?.setTitle(next[0].text); next = next.slice(1); }
+        page.current?.cmd("replace", [...next, ...cur.current.blocks.filter((x) => x.k === "p" || x.au)]);
+      }} />
+  ) : (
+    <ScrollView style={{ maxHeight: 440 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <MenuRow testID="note-style" icon="star" label="Look" onPress={go("style")} />
+      <MenuRow testID="note-cover" icon="photo" label="Cover and icon" onPress={go("cover")} />
+      <MenuRow testID="note-labels" icon="folder" label="Folder and labels" onPress={go("labels")} />
+      <MenuRow testID="note-remind" icon="bell" label="Remind me" onPress={go("remind")} />
+      <MenuRow testID="note-findrow" icon="find" label="Find in note" onPress={go("find")} />
+      {row("share", "Share as text", () => away(() => Share.share({ message: noteToMarkdown(cur.current) })).catch(() => {}))}
+      {row("pdf", "Share as PDF", pdf, { testID: "note-pdf" })}
+      {row("link", "Share link", () => needSaved(() => router.push({ pathname: "/note-share", params: { id: nid } })), { testID: "note-share" })}
+      {row("history", "Earlier versions", () => needSaved(() => router.push({ pathname: "/note-versions", params: { id: nid } })), { testID: "note-versions" })}
+      {row("copy", "Save as template", async () => { const { title: ti, blocks: b, meta: m } = cur.current; await useVault.getState().put("note", { title: ti || "My template", blocks: b.map((x) => (x.k === "c" ? { ...x, done: false } : x)), style: m.style, emoji: m.emoji, cover: m.cover, labels: m.labels, tpl: true } as any); toast("Saved. Find it under New note."); }, { testID: "note-template" })}
+      {row(meta.locked ? "fingerprint" : "lock", meta.locked ? "Remove lock" : "Lock this note", () => { setMeta({ locked: !meta.locked || undefined }); toast(meta.locked ? "Lock removed" : "Locked. It asks for your fingerprint, and stays out of search, Kozu AI and the web."); }, { testID: "note-lock" })}
+      {row("box", meta.archived ? "Move out of archive" : "Archive", () => { setMeta({ archived: !meta.archived }); toast(meta.archived ? "Back in notes" : "Archived"); })}
+      <MenuRow testID="note-delete" icon="trash" label="Delete" danger onPress={del} />
+    </ScrollView>
   );
 
   return (
-    <View testID="note-editor" style={{ flex: 1, backgroundColor: bg }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.l, paddingBottom: 8 }}>
-        <IconButton icon="back" label="Back" onPress={() => router.back()} />
-        <View style={{ flex: 1 }} />
-        <IconButton icon="pin" label={pinned ? "Unpin" : "Pin"} tint={pinned ? t.accent : t.label2} onPress={() => { haptic.tap(); setPinned(!pinned); }} />
-        <IconButton icon="share" label="Share as text" onPress={() => away(() => Share.share({ message: noteToMarkdown({ title, blocks }) }))} />
-        <IconButton testID="note-more" icon="more" label="More" onPress={() => setPanel(panel === "more" ? null : "more")} />
-      </View>
-
-      <KeyboardAwareScrollView showsVerticalScrollIndicator={false} bottomOffset={90} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: 200 }}>
-        <TextInput testID="note-title" value={title} onChangeText={setTitle} placeholder="Title" placeholderTextColor={t.label3} autoFocus={id === "new"}
-          onFocus={() => setFocus(-1)} style={{ fontFamily: font.bold, fontSize: 28, color: t.label, letterSpacing: -0.6, paddingVertical: 6 }} multiline scrollEnabled={false} />
-        {labels.length || edited || p.total ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 6 }}>
-            {labels.map((l) => (
-              <Press key={l} onPress={() => setPanel("labels")} style={{ paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: t.fill, justifyContent: "center" }}>
-                <T v="caption" c="label2">{l}</T>
-              </Press>
-            ))}
-            <T v="caption" c="label3">{[edited && `Edited ${edited}`, p.total ? `${p.done}/${p.total} done` : "", `${words({ title, blocks })} words`].filter(Boolean).join(" · ")}</T>
-          </View>
-        ) : null}
-        {open.map(renderBlock)}
-        {done.length ? (
-          <Animated.View layout={layout} style={{ marginTop: space.m }}>
-            <Press onPress={() => { haptic.tap(); setShowDone(!showDone); }} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 }}>
-              <Icon name={showDone ? "down" : "right"} size={16} color={t.label2} />
-              <T v="footnote" c="label2">{done.length} done</T>
-            </Press>
-            {showDone ? done.map(renderBlock) : null}
-          </Animated.View>
-        ) : null}
-        {links.length || backs.length ? (
-          <View style={{ marginTop: space.xl, gap: 8 }}>
-            {links.length ? <T v="caption" c="label2">Links</T> : null}
-            {links.length ? (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {links.map((l) => {
-                  const n = findNote(notes as any, l) as Note | undefined;
-                  return <Chip key={l} icon="link" label={n ? l : `${l} (new)`} onPress={async () => {
-                    await flush();
-                    if (n) router.push({ pathname: "/note/[id]", params: { id: n.id } });
-                    else { const made = await useVault.getState().put("note", { title: l, blocks: [{ k: "t", text: "" }] } as any); router.push({ pathname: "/note/[id]", params: { id: made.id } }); }
-                  }} />;
-                })}
-              </View>
-            ) : null}
-            {backs.length ? <T v="caption" c="label2">Linked from</T> : null}
-            {backs.length ? (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {backs.map((n: any) => <Chip key={n.id} icon="notes" label={n.title || "Untitled"} onPress={() => { void flush(); router.push({ pathname: "/note/[id]", params: { id: n.id } }); }} />)}
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-      </KeyboardAwareScrollView>
-
-      {/* Any touch outside an open panel closes it. */}
-      {panel ? <Pressable testID="panel-close" accessibilityLabel="Close" onPress={() => setPanel(null)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
-      <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
-        {!panel && (slash !== null || (lq !== null && linkHits.length)) ? (
-          <Animated.View entering={FadeIn.duration(120)} style={{ marginHorizontal: space.m, marginBottom: 8, padding: 8, borderRadius: radius.l, backgroundColor: t.surface, boxShadow: "0 8px 30px rgba(0,0,0,0.12)" }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6 }}>
-              {slash !== null
-                ? slashItems(slash).map((x) => <Chip key={x.id} testID={`slash-${x.id}`} label={`${x.glyph}  ${x.label}`} onPress={() => pickSlash(x)} />)
-                : linkHits.map((n) => <Chip key={n.id} icon="link" label={n.title} onPress={() => { haptic.tap(); setBlock(focus, { text: completeLink(focusText, n.title) }); }} />)}
-            </ScrollView>
-          </Animated.View>
-        ) : null}
-        {panel ? (
-          <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ marginHorizontal: space.m, marginBottom: 8, padding: space.m, borderRadius: radius.l, backgroundColor: t.surface, gap: 10, boxShadow: "0 8px 30px rgba(0,0,0,0.12)" }}>
-            {panel === "find" ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <TextInput testID="note-find" autoFocus value={findQ} onChangeText={(s) => { setFindQ(s); setHit(0); }} placeholder="Find in note" placeholderTextColor={t.label3} returnKeyType="search"
-                  onSubmitEditing={() => goHit(hit + 1)} style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: t.fill, paddingHorizontal: 14, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
-                <T v="caption" c="label2" num>{findQ.trim() ? `${found.length ? hit + 1 : 0}/${found.length}` : ""}</T>
-                <IconButton icon="left" label="Previous" size={36} onPress={() => goHit(hit - 1)} />
-                <IconButton icon="right" label="Next" size={36} onPress={() => goHit(hit + 1)} />
-              </View>
-            ) : panel === "insert" ? (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {slashItems("").map((x) => <Chip key={x.id} testID={`insert-${x.id}`} label={`${x.glyph}  ${x.label}`} onPress={() => {
-                  const b = blocks[focus];
-                  if (b && b.k === "t" && !b.text.trim()) return pickSlash(x, focus);
-                  insertAt(Math.max(0, focus) + 1, [{ k: "t", text: "" }], false);
-                  setTimeout(() => pickSlash(x, Math.max(0, focus) + 1), 30);
-                }} />)}
-              </View>
-            ) : panel === "colour" ? (
-              <View style={{ flexDirection: "row", gap: 10, justifyContent: "space-between" }}>
-                {COLORS.map((c) => (
-                  <Press key={c || "none"} onPress={() => { haptic.tap(); setColor(c); }} accessibilityLabel={c ? `Colour ${c}` : "No colour"}
-                    style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c || t.bg, borderWidth: color === c ? 2.5 : 1, borderColor: color === c ? t.accent : t.sep, alignItems: "center", justifyContent: "center" }}>
-                    {color === c ? <Icon name="check" size={16} color={t.accent} /> : null}
-                  </Press>
-                ))}
-              </View>
-            ) : panel === "labels" ? (
-              <>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                  {known.map((l) => <Chip key={l} label={l} active={labels.includes(l)} onPress={() => setLabels((x) => (x.includes(l) ? x.filter((y) => y !== l) : [...x, l]))} />)}
-                </View>
-                <TextInput value={newLabel} onChangeText={setNewLabel} placeholder="New label" placeholderTextColor={t.label3} returnKeyType="done"
-                  onSubmitEditing={() => { const l = newLabel.trim(); if (l && !labels.includes(l)) setLabels([...labels, l]); setNewLabel(""); }}
-                  style={{ height: 42, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 12, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
-              </>
-            ) : panel === "ai" ? (
-              <View testID="ai-tools" style={{ gap: 10 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <T v="headline" style={{ flex: 1 }}>Kozu AI</T>
-                  <Chip label="Note" active={scope === "note"} onPress={() => setScope("note")} />
-                  <Chip testID="ai-line" label="Line" active={scope === "line"} onPress={() => setScope("line")} />
-                  <IconButton icon="close" label="Close" size={34} bg="transparent" onPress={() => setPanel(null)} />
-                </View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <TextInput testID="ai-wish" value={wish} onChangeText={setWish} placeholder="Tell AI what to change" placeholderTextColor={t.label3} returnKeyType="send"
-                    onSubmitEditing={() => { if (wish.trim()) { runTool(wish.trim() + " Keep the language unless asked."); setWish(""); } }}
-                    style={{ flex: 1, height: 42, borderRadius: 21, backgroundColor: t.fill, paddingHorizontal: 14, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
-                  <IconButton icon="send" label="Ask AI" bg={t.accent} tint={t.accentInk} onPress={() => { if (wish.trim()) { runTool(wish.trim() + " Keep the language unless asked."); setWish(""); } }} />
-                </View>
-                {[["fix", "lang"], ["shape", "make"]].map((gs) => (
-                  <ScrollView key={gs[0]} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
-                    {NOTE_TOOLS.filter((x) => gs.includes(x.group)).map((x) => (
-                      <Chip key={x.id} testID={`ai-${x.id}`} icon={x.icon as IconName} label={x.label} onPress={() => runTool(x.ask, x.id)} />
-                    ))}
-                  </ScrollView>
-                ))}
-              </View>
-            ) : (
-              <View style={{ gap: 2 }}>
-                {focus > 0 ? <MenuRow icon="move" label="Move line up" onPress={() => moveLine(-1)} /> : null}
-                {focus + 1 < blocks.length ? <MenuRow icon="move" label="Move line down" onPress={() => moveLine(1)} /> : null}
-                {canIndent(blocks[focus]) ? <MenuRow icon="right" label="Indent line" onPress={() => { setPanel(null); shiftLine(1); }} /> : null}
-                {canIndent(blocks[focus]) && (blocks[focus]?.ind || 0) > 0 ? <MenuRow icon="left" label="Outdent line" onPress={() => { setPanel(null); shiftLine(-1); }} /> : null}
-                <MenuRow testID="note-select" icon="checklist" label="Select lines" onPress={() => { setPanel(null); Keyboard.dismiss(); setPicked(focus >= 0 && blocks[focus] ? [focus] : []); }} />
-                <MenuRow testID="note-share" icon="link" label="Share link" onPress={async () => { setPanel(null); await flush(); if (recId.current) router.push({ pathname: "/note-share", params: { id: recId.current } }); else toast("Write something first"); }} />
-                <MenuRow icon="find" label="Find in note" onPress={() => setPanel("find")} />
-                <MenuRow icon="star" label="Colour" onPress={() => setPanel("colour")} />
-                <MenuRow icon="tag" label="Labels" onPress={() => setPanel("labels")} />
-                <MenuRow icon="scan" label="Scan a page into the note" onPress={() => addPhoto(true)} />
-                <MenuRow icon="ask" label="Kozu AI" onPress={() => setPanel("ai")} />
-                <MenuRow icon="box" label={archived ? "Move out of archive" : "Archive"} onPress={() => { setArchived(!archived); setPanel(null); toast(archived ? "Back in notes" : "Archived"); }} />
-                <MenuRow testID="note-delete" icon="trash" label="Delete" danger onPress={del} />
-              </View>
-            )}
-          </Animated.View>
-        ) : null}
-        {picked ? (
-          <View testID="select-bar" style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: space.m, paddingTop: 6, paddingBottom: insets.bottom + 6, borderTopWidth: 0.5, borderColor: t.sep, backgroundColor: bg }}>
-            <Tool testID="select-done" icon="close" label="Done" onPress={() => setPicked(null)} />
-            <T v="callout" num style={{ minWidth: 28 }}>{picked.length}</T>
-            <Tool testID="select-all" icon="checklist" label="Select all" active={picked.length === blocks.length} onPress={() => { haptic.tap(); setPicked(picked.length === blocks.length ? [] : blocks.map((_, j) => j)); }} />
+    <View testID="note-editor" style={{ flex: 1, backgroundColor: look.bg }}>
+      <Writer ref={page} title={cur.current.title} blocks={cur.current.blocks} look={look} around={around} cover={meta.cover}
+        focus={isNew ? (first.title ? "end" : "title") : undefined} placeholder="Write, or type / for more"
+        onTitle={changeTitle} onBlocks={changeBlocks} onState={setState}
+        onEvent={(m) => {
+          if (m.t === "link") void goNote({ title: m.title });
+          else if (m.t === "go") void goNote(m);
+          else if (m.t === "labels") { Keyboard.dismiss(); setPanel("labels"); }
+          else if (m.t === "cover") { Keyboard.dismiss(); setPanel("cover"); }
+          else if (m.t === "found") setFound(m.n);
+        }}
+        header={
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.l, paddingBottom: 8 }}>
+            <IconButton icon="back" label="Back" size={44} onPress={() => router.back()} />
             <View style={{ flex: 1 }} />
-            <Tool testID="select-copy" icon="copy" label="Copy" onPress={() => copyPicked(false)} />
-            <Tool testID="select-turn" icon="edit" label="Turn into" onPress={() => picked.length && openMenu({ title: "Turn into", items: [
-              { label: "Text", icon: "notes", onPress: () => turnPicked("t") },
-              { label: "Checklist", icon: "checklist", onPress: () => turnPicked("c") },
-              { label: "Bullets", icon: "bullets", onPress: () => turnPicked("b") },
-              { label: "Numbered", icon: "bullets", onPress: () => turnPicked("n") },
-              { label: "Heading", icon: "edit", onPress: () => turnPicked("h") },
-              { label: "Quote", icon: "callout", onPress: () => turnPicked("q") },
-            ] })} />
-            <Tool testID="select-delete" icon="trash" label="Delete" tint={t.red} onPress={deletePicked} />
+            {meta.locked ? <Icon name="lock" size={18} color={look.label2} /> : null}
+            <IconButton testID="note-pin" icon="pin" label={meta.pinned ? "Unpin" : "Pin"} size={44} tint={meta.pinned ? t.accent : undefined} onPress={() => { haptic.tap(); setMeta({ pinned: !meta.pinned }); }} />
+            <IconButton testID="note-more" icon="more" label="More" size={44} onPress={() => { Keyboard.dismiss(); if (panel) closePanel(); else setPanel("more"); }} />
           </View>
-        ) : (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: space.m, paddingTop: 6, paddingBottom: insets.bottom + 6, borderTopWidth: 0.5, borderColor: t.sep, backgroundColor: bg }}>
-          <Tool testID="add-check" icon="checklist" label="Checklist" active={blocks[focus]?.k === "c"} onPress={() => toggleKind("c")} />
-          <Tool icon="bullets" label="Bullets" active={blocks[focus]?.k === "b"} onPress={() => toggleKind("b")} />
-          <Tool testID="note-insert" icon="add" label="Insert a block" active={panel === "insert"} onPress={() => setPanel(panel === "insert" ? null : "insert")} />
-          <Tool icon="photo" label="Add photo" onPress={() => addPhoto(false)} />
-          <Tool testID="note-undo" icon="undo" label="Undo" tint={hist.current.past.length ? undefined : t.label3} onPress={() => step("undo")} />
-          <Tool testID="note-redo" icon="redo" label="Redo" tint={hist.current.future.length ? undefined : t.label3} onPress={() => step("redo")} />
-          <View style={{ flex: 1 }} />
-          {busy ? (
-            <Press testID="ai-stop" onPress={() => stop.current?.abort()} accessibilityLabel="Stop AI" style={{ flexDirection: "row", alignItems: "center", gap: 8, maxWidth: 190 }}>
-              <T v="caption" c="label2" lines={1} style={{ flexShrink: 1 }}>{live ? live.split("\n").pop() : "Writing..."}</T>
-              <Logo size={28} loading shadow={false} />
-            </Press>
-          ) : <Tool testID="note-ai" icon="ask" label="Kozu AI" tint={t.accent} onPress={() => setPanel(panel === "ai" ? null : "ai")} />}
-        </View>
-        )}
-      </KeyboardStickyView>
+        }
+        end={meta.locked ? null : <Tool testID="note-ai" icon="ask" label="Kozu AI" tint={t.accent} onPress={() => { haptic.tap(); setPanel(panel === "ai" ? null : "ai"); }} />}
+        panel={panel ? (
+          <>
+            {/* Any touch outside an open panel closes it. Find leaves the page free to scroll. */}
+            {panel === "find" ? null : <Pressable testID="panel-close" accessibilityLabel="Close" onPress={closePanel} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />}
+            <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={{ marginHorizontal: space.m, marginBottom: 8 }}>
+              <Glass radius={radius.l} style={{ padding: space.m }}>{body}</Glass>
+            </Animated.View>
+          </>
+        ) : null} />
     </View>
   );
 }
 
-function Tool({ icon, label, onPress, active, tint, glyph, swatch, testID }: { icon: IconName; label: string; onPress: () => void; active?: boolean; tint?: string; glyph?: string; swatch?: string; testID?: string }) {
+function Field(props: React.ComponentProps<typeof TextInput>) {
   const t = useTheme();
+  return <TextInput placeholderTextColor={t.label3} {...props} style={{ flex: 1, height: 44, borderRadius: 22, backgroundColor: t.fill, paddingHorizontal: 14, color: t.label, fontFamily: font.regular, fontSize: 16 }} />;
+}
+
+function PickOrAdd({ title, items, on, placeholder, icon, onToggle }: { title: string; items: string[]; on: string[]; placeholder: string; icon?: IconName; onToggle: (s: string) => void }) {
+  const [text, setText] = useState("");
   return (
-    <Press testID={testID} onPress={onPress} accessibilityLabel={label} hitSlop={4} scaleTo={0.9}
-      style={{ width: 42, height: 42, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: active ? t.accentSoft : "transparent" }}>
-      {swatch ? <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: swatch, borderWidth: 1.5, borderColor: t.label3 }} />
-        : glyph ? <T style={{ fontFamily: font.bold, fontSize: glyph === "•" ? 26 : 18, color: active ? t.accent : t.label2, lineHeight: 26 }}>{glyph}</T>
-        : <Icon name={icon} size={22} color={tint || (active ? t.accent : t.label2)} />}
-    </Press>
+    <View style={{ gap: 8 }}>
+      <T v="caption" c="label2">{title}</T>
+      {items.length ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{items.map((l) => <Chip key={l} icon={icon} label={l} active={on.includes(l)} onPress={() => onToggle(l)} />)}</View> : null}
+      <View style={{ flexDirection: "row" }}>
+        <Field testID={`add-${title.toLowerCase()}`} value={text} onChangeText={setText} placeholder={placeholder} returnKeyType="done" onSubmitEditing={() => { const l = text.trim().slice(0, 60); if (l && !on.includes(l)) onToggle(l); setText(""); }} />
+      </View>
+    </View>
   );
 }
 
 function MenuRow({ icon, label, onPress, danger, testID }: { icon: IconName; label: string; onPress: () => void; danger?: boolean; testID?: string }) {
   const t = useTheme();
   return (
-    <Press testID={testID} onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 6, borderRadius: radius.m }}>
+    <Press testID={testID} onPress={onPress} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 6, borderRadius: radius.m }}>
       <Icon name={icon} size={20} color={danger ? t.red : t.label2} />
       <T v="callout" c={danger ? "red" : "label"}>{label}</T>
     </Press>
-  );
-}
-
-function Photo({ id, onRemove }: { id: string; onRemove: () => void }) {
-  const [uri, setUri] = useState<string | null>(null);
-  const [ask, setAsk] = useState(false);
-  const t = useTheme();
-  useEffect(() => { loadPhoto(id).then(setUri); }, [id]);
-  return (
-    <Press onLongPress={() => { haptic.medium(); setAsk(true); }} onPress={() => setAsk(false)} scaleTo={0.99} style={{ flex: 1, marginVertical: 6 }}>
-      {uri ? <Image source={{ uri }} style={{ width: "100%", aspectRatio: 4 / 3, borderRadius: radius.l }} contentFit="cover" transition={150} />
-        : <View style={{ width: "100%", aspectRatio: 4 / 3, borderRadius: radius.l, backgroundColor: t.fill }} />}
-      {ask ? (
-        <Press onPress={onRemove} style={{ position: "absolute", top: 10, right: 10, flexDirection: "row", gap: 6, alignItems: "center", paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: t.red }}>
-          <Icon name="trash" size={16} color="#fff" />
-          <T v="label" style={{ color: "#fff" }}>Remove</T>
-        </Press>
-      ) : null}
-    </Press>
-  );
-}
-
-/** A table in a note: scroll sideways, tap a cell to edit, add a row, long-press to remove the table. */
-function TableBlock({ text, onChange, onRemove }: { text: string; onChange: (t: string) => void; onRemove: () => void }) {
-  const t = useTheme();
-  const rows = parseTable(text);
-  if (!rows.length) return null;
-  const n = Math.max(...rows.map((r) => r.length));
-  const set = (ri: number, ci: number, v: string) => onChange(tableToMd(rows.map((r, i) => (i === ri ? Array.from({ length: n }, (_, j) => (j === ci ? v : r[j] || "")) : r))));
-  const num = (v: string) => /^[₹$€£¥\s\d,.\-+%]+$/.test(v) && /\d/.test(v);
-  return (
-    <View style={{ flex: 1, marginVertical: 6 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <Press onLongPress={() => openMenu({ title: "Table", items: [{ label: "Remove table", icon: "trash", danger: true, onPress: onRemove }] })} scaleTo={1}
-          style={{ borderRadius: radius.m, borderWidth: 0.5, borderColor: t.sep, overflow: "hidden", backgroundColor: t.surface }}>
-          {rows.map((r, ri) => (
-            <View key={ri} style={{ flexDirection: "row", backgroundColor: ri === 0 ? t.fill : "transparent", borderTopWidth: ri ? 0.5 : 0, borderColor: t.sep }}>
-              {Array.from({ length: n }, (_, ci) => (
-                <TextInput key={ci} value={r[ci] || ""} onChangeText={(v) => set(ri, ci, v)} multiline scrollEnabled={false}
-                  style={{ minWidth: 96, maxWidth: 220, paddingHorizontal: 10, paddingVertical: 8, borderLeftWidth: ci ? 0.5 : 0, borderColor: t.sep, color: t.label,
-                    fontFamily: ri === 0 ? font.semibold : font.regular, fontSize: 15, textAlign: ri && num(r[ci] || "") ? "right" : "left", fontVariant: ["tabular-nums"] }} />
-              ))}
-            </View>
-          ))}
-        </Press>
-      </ScrollView>
-      <Press onPress={() => onChange(tableToMd([...rows, []]))} style={{ alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 4 }}>
-        <T v="footnote" c="accent">+ Row</T>
-      </Press>
-    </View>
   );
 }

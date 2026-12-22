@@ -1,5 +1,6 @@
 // Kozu design tokens. Semantic colours that follow the system light/dark setting, one accent
 // (treasury gold), money colours, a type scale on Inter with tabular figures, and the spacing grid.
+import { createContext, useContext } from "react";
 import { useColorScheme } from "react-native";
 
 // Tokens follow the liquid-glass reference (docs/plans/liquid-glass-catalog.md): a soft grey backdrop so glass and
@@ -29,6 +30,11 @@ const light = {
   glassFill: "rgba(255,255,255,0.60)", // clear glass (buttons, inputs on the page)
   glassLine: "rgba(0,0,0,0.10)",
   thumb: "#FFFFFF", // selected tab pill
+  // Glass edges and shadows from Glassy UI (MIT, src/vendor/GLASSYUI-LICENSE): a lit top edge and a hairline all round.
+  rim: "inset 0px 1px 0px rgba(255,255,255,0.90), inset 0px 0px 0px 1px rgba(255,255,255,0.55)",
+  lift: "0px 1px 2px rgba(0,0,0,0.05), 0px 8px 24px -6px rgba(0,0,0,0.12)",
+  liftHigh: "0px 2px 6px rgba(0,0,0,0.06), 0px 28px 56px -18px rgba(0,0,0,0.26)",
+  ambient: "radial-gradient(circle at 12% 0%, rgba(120,170,255,0.20) 0%, rgba(120,170,255,0) 46%), radial-gradient(circle at 100% 34%, rgba(233,196,106,0.16) 0%, rgba(233,196,106,0) 42%)",
   dark: false,
 };
 const dark: typeof light = {
@@ -55,13 +61,20 @@ const dark: typeof light = {
   glassFill: "rgba(255,255,255,0.10)",
   glassLine: "rgba(255,255,255,0.15)",
   thumb: "#404040",
+  rim: "inset 0px 1px 0px rgba(255,255,255,0.20), inset 0px 0px 0px 1px rgba(255,255,255,0.07)",
+  lift: "0px 1px 2px rgba(0,0,0,0.18), 0px 8px 24px -4px rgba(0,0,0,0.28)",
+  liftHigh: "0px 2px 6px rgba(0,0,0,0.20), 0px 30px 60px -18px rgba(0,0,0,0.55)",
+  ambient: "radial-gradient(circle at 12% 0%, rgba(70,110,210,0.20) 0%, rgba(70,110,210,0) 46%), radial-gradient(circle at 100% 34%, rgba(184,134,43,0.12) 0%, rgba(184,134,43,0) 42%)",
   dark: true,
 };
 export type Theme = typeof light;
 export const themes = { light, dark };
 
+/** Forces light or dark for a part of the screen: a dark note on a light phone gets light tools. */
+export const DarkCtx = createContext<boolean | null>(null);
 export function useTheme(): Theme {
-  return useColorScheme() === "dark" ? dark : light;
+  const phone = useColorScheme() === "dark";
+  return useContext(DarkCtx) ?? phone ? dark : light;
 }
 
 export const font = {

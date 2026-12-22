@@ -92,3 +92,23 @@ describe("two-step login", () => {
     expect(C.totpOk(s, "12345", now)).toBe(false);
   });
 });
+
+describe("two-step login with Kozu's own codes", () => {
+  it("is never asked for on the phone that shows the codes, but the server still gets the key", async () => {
+    await fresh();
+    const secret = C.newTotpSecret();
+    await useVault.getState().enable2fa(secret, C.totp(secret).code, true);
+    const { twofaKind } = await import("../src/lib/vault");
+    expect(await twofaKind()).toBe("own");
+    const key = getVaultKey()!;
+    const info = (await keyInfo())!;
+    expect(C.decryptJson<{ secret: string }>(key, "totp", info.totp!).secret).toBe(secret);
+    expect(C.keyinfoOk(key, serverForm(key, info))).toBe(true);
+    await getStore().setMeta("code-at", Date.now() - CODE_EVERY_MS - 1000);
+    useVault.getState().lock();
+    await useVault.getState().unlockPassword(PW);
+    expect(useVault.getState().status).toBe("open");
+    await useVault.getState().disable2fa();
+    expect(await twofaKind()).toBe("off");
+  });
+});

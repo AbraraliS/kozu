@@ -15,16 +15,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBalances, useSettings } from "../../lib/hooks";
 import { reminderText } from "../../lib/recurring";
 import { agingBuckets, openItems, simpleInterest } from "../../lib/actual";
+import { afterPayment, dayText, dueText, personTotals, statementText } from "../../lib/khata";
 import { isLiquid, isParty, kindOf, nowTime, today, Txn } from "../../lib/money";
 import { useVault } from "../../lib/vault";
 import { currencyOf, formatMoney, hiddenMoney, homeCurrency, pageCurrency } from "../../lib/currency";
 import { Icon, KIND_ICON } from "../../ui/Icon";
 import { Amount, Button, Card, Chip, IconButton, Press, Segmented, SwipeTabs, T, haptic, usePrivacy } from "../../ui/kit";
 import { txnLook } from "../../ui/money";
+import { DateField } from "../../ui/DateField";
+import { DatePicker } from "../../ui/DatePicker";
+import { openMenu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
+import { Page } from "../../ui/Page";
 import { font, space, useTheme } from "../../ui/theme";
 
-export default function Page() {
+export default function AccountPage() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { id, view: firstView } = useLocalSearchParams<{ id: string; view?: string }>();
@@ -35,7 +40,10 @@ export default function Page() {
   const [rate, setRate] = useState(12);
   const per = useMemo(() => periods(today()), []);
   const [pid, setPid] = useState("month");
-  const period = per.find((x) => x.id === pid)!;
+  const [dates, setDates] = useState({ from: today().slice(0, 8) + "01", to: today() });
+  const period = useMemo(() => pid === "dates" ? { id: "dates", label: `${dayText(dates.from)} to ${dayText(dates.to)}`, ...dates } : per.find((x) => x.id === pid)!, [pid, dates, per]);
+  const [dueOpen, setDueOpen] = useState(false);
+  const sums = useMemo(() => personTotals(id, txns as Txn[]), [id, txns]);
   const led = useMemo(() => (a ? ledger(a, txns as Txn[], accounts, period.from, period.to) : null), [a, txns, accounts, period]);
   const hide = usePrivacy((s) => s.hide);
   const [settling, setSettling] = useState(false);
@@ -61,10 +69,12 @@ export default function Page() {
   const sinceDays = since ? Math.max(0, Math.round((Date.parse(today()) - Date.parse(since)) / 86400000)) : 0;
   // Age of what is open (oldest advance settled first) and a simple-interest preview: shown, never booked.
   const open = party && v && sinceDays > 30 ? openItems(a.id, txns as Txn[], Number(a.opening) || 0, a.openingDate || "0000-00-00") : [];
+  const dueDays = party && v && a.due ? Math.round((Date.parse(a.due) - Date.parse(today())) / 86400000) : null;
+  const setDue = (due?: string) => { haptic.tap(); useVault.getState().put("account", { ...a, due } as any).then(() => due && toast(`Kozu reminds you on ${dayText(due)}`)).catch((e) => toast(friendlyError(e), { error: true })); };
   const age = open.length ? agingBuckets(open, today()) : null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <SwipeTabs value={view} keys={["history", "ledger"]} onChange={setView}>
       <FlatList showsVerticalScrollIndicator={false}
         data={view === "history" ? rows : []}
@@ -75,7 +85,10 @@ export default function Page() {
             <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: space.l }}>
               <IconButton icon="back" label="Back" onPress={() => router.back()} />
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <IconButton icon="edit" label="Edit page" onPress={() => router.push({ pathname: "/page-edit", params: { id: a.id } })} />
+                {party && v ? <IconButton testID="page-due" icon="calendar" label={a.due ? `Due ${dayText(a.due)}` : "Set a due date"} tint={a.due ? t.accent : undefined} size={44} onPress={() => (a.due ? openMenu({ title: `Due ${dayText(a.due)}`, items: [
+                  { label: "Change", icon: "calendar", onPress: () => setDueOpen(true) }, { label: "Remove due date", icon: "trash", danger: true, onPress: () => setDue(undefined) },
+                ] }) : setDueOpen(true))} /> : null}
+                <IconButton size={44} icon="edit" label="Edit page" onPress={() => router.push({ pathname: "/page-edit", params: { id: a.id } })} />
               </View>
             </View>
             <View style={{ borderRadius: 24, overflow: "hidden" }}>
@@ -87,11 +100,19 @@ export default function Page() {
               <T v="sub" c="label2">{headline}</T>
               <Amount testID="page-balance" currency={cur} value={party ? Math.abs(v) : v} v="hero" c={party ? (v > 0 ? "green" : v < 0 ? "red" : "label") : v < 0 ? "red" : "label"} />
               {since ? <T testID="due-since" v="footnote" c={sinceDays > 30 ? "orange" : "label3"}>Open since {shortDate(since)}{sinceDays ? ` · ${sinceDays} day${sinceDays === 1 ? "" : "s"}` : ""}</T> : null}
+              {dueDays != null ? <T testID="due-on" v="footnote" c={dueDays < 0 ? "orange" : "label2"}>{dueText(dueDays)}</T> : null}
             </LinearGradient>
             </View>
+            <DatePicker visible={dueOpen} onClose={() => setDueOpen(false)} mode="day" value={a.due || today()} onPick={setDue} future />
+            {party && sums.count > 1 ? (
+              <View testID="person-sums" style={{ flexDirection: "row", gap: 10, marginTop: space.m }}>
+                {([["Given", sums.given, "green"], ["Got", sums.got, "label"]] as const).map(([l, n, c]) => <Card key={l} style={{ flex: 1, padding: 12 }}><T v="caption" c="label2">{l}</T><Amount currency={cur} value={n} v="headline" c={c} short /></Card>)}
+                <Card style={{ flex: 1, padding: 12 }}><T v="caption" c="label2">Last</T><T v="headline" lines={1}>{shortDate(sums.last)}</T></Card>
+              </View>
+            ) : null}
             <View style={{ flexDirection: "row", gap: 10, marginTop: space.l }}>
               {party && v > 0 ? <Button testID="remind" title="Remind" icon="send" kind="secondary" style={{ flex: 1 }}
-                onPress={() => Share.share({ message: reminderText(a.name, v, settings.name, cur) })} /> : null}
+                onPress={() => away(() => Share.share({ message: reminderText(a.name, v, settings.name, cur) })).catch(() => {})} /> : null}
               {party && v !== 0 ? <Button testID="settle" title="Settle" icon="checkCircle" kind="secondary" style={{ flex: 1 }} onPress={() => { haptic.tap(); setSettling(true); }} /> : null}
               <Button title="Add entry" icon="add" kind="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: "/entry", params: { kind: party ? "transfer" : "expense" } })} />
             </View>
@@ -118,13 +139,21 @@ export default function Page() {
               <Animated.View entering={FadeIn.duration(160)}>
                 <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", marginBottom: space.m }}>
                   {per.map((x) => <Chip key={x.id} label={x.label} active={pid === x.id} onPress={() => setPid(x.id)} />)}
+                  <Chip testID="period-dates" icon="calendar" label="Dates" active={pid === "dates"} onPress={() => setPid("dates")} />
                 </View>
+                {pid === "dates" ? (
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    <DateField testID="dates-from" label="From" value={dates.from} clearable={false} style={{ flex: 1 }} onChange={(from) => setDates((d) => ({ from, to: d.to < from ? from : d.to }))} />
+                    <DateField testID="dates-to" label="To" value={dates.to} clearable={false} style={{ flex: 1 }} onChange={(to) => setDates((d) => ({ to, from: d.from > to ? to : d.from }))} />
+                  </View>
+                ) : null}
                 <LedgerTable led={led} hide={hide} cur={cur} onOpen={(tid) => tid !== "opening" && router.push({ pathname: "/entry", params: { id: tid } })} />
                 <View style={{ flexDirection: "row", alignItems: "center", marginTop: space.m, paddingHorizontal: 4 }}>
                   <View style={{ flex: 1 }}>
                     <T v="footnote" c="label2">{meaning(a, led.closing)}</T>
                     <T v="headline">{hide ? hiddenMoney(cur) : `${rupees(Math.abs(led.closing))} ${side(led.closing)}`}</T>
                   </View>
+                  <IconButton testID="ledger-text" icon="send" label="Send as a message" size={44} bg="transparent" onPress={() => away(() => Share.share({ message: statementText(a, led, period.label, settings.name) })).catch(() => {})} />
                   <Button testID="ledger-pdf" title="Share PDF" icon="share" small onPress={async () => {
                     try {
                       const html = statementHtml(a, led, period.label, (n) => rupees(n), new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }));
@@ -162,7 +191,7 @@ export default function Page() {
       />
       </SwipeTabs>
       {a && party ? <SettleSheet visible={settling} onClose={() => setSettling(false)} page={a} balance={v} accounts={accounts} /> : null}
-    </View>
+    </Page>
   );
 }
 
@@ -175,23 +204,37 @@ function SettleSheet({ visible, onClose, page, balance, accounts }: { visible: b
   const places = accounts.filter((x) => !x.archived && isLiquid(x) && !isParty(x) && pageCurrency(x) === cur);
   const [amt, setAmt] = useState("");
   const [via, setVia] = useState<string | undefined>(undefined);
+  const [date, setDate] = useState(today());
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
   useBackClose(visible, onClose);
   const full = Math.abs(balance);
-  const value = Number(amt.replace(/[^\d.]/g, "")) || full;
+  const typed = Number(amt.replace(/[^\d.]/g, ""));
+  const value = amt.trim() ? Math.round(typed * 100) / 100 : full;
   const place = via || places[0]?.id;
+  const after = afterPayment(balance, value || 0);
   const go = async () => {
-    if (!place || value <= 0) return;
-    const theyPay = balance > 0;
-    const e = { kind: "transfer", amount: value, from: theyPay ? page.id : place, to: theyPay ? place : page.id, note: value >= full ? "Settled" : "Part payment", date: today(), time: nowTime(), source: "manual" };
-    const rec = await useVault.getState().put("txn", e as any);
-    haptic.success();
-    onClose();
-    setAmt("");
-    toast(value >= full ? "Settled" : `${rupees(value)} recorded, ${rupees(full - value)} left`, { action: { label: "Undo", run: () => useVault.getState().remove("txn", rec.id, { forever: true }) } });
+    if (!place || !(value > 0) || busy) return;
+    setBusy(true);
+    try {
+      const theyPay = balance > 0;
+      const e = { kind: "transfer", amount: value, from: theyPay ? page.id : place, to: theyPay ? place : page.id, note: note.trim() || (after.state === "part" ? "Part payment" : "Settled"), date, time: nowTime(), source: "manual" };
+      const rec = await useVault.getState().put("txn", e as any);
+      // Nothing is open any more, so its due date goes too.
+      const due = page.due;
+      if (due && after.state !== "part") await useVault.getState().put("account", { ...page, due: undefined });
+      haptic.success();
+      onClose();
+      setAmt(""); setNote(""); setDate(today());
+      toast(after.state === "part" ? `${rupees(value)} recorded, ${rupees(Math.abs(after.left))} left` : "Settled", { action: { label: "Undo", run: async () => {
+        await useVault.getState().remove("txn", rec.id, { forever: true });
+        if (due && after.state !== "part") await useVault.getState().put("account", { ...(useVault.getState().data.account[page.id] || page), due } as any);
+      } } });
+    } catch (e) { toast(friendlyError(e, "Could not save the payment."), { error: true }); } finally { setBusy(false); }
   };
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-start", padding: space.l, paddingTop: "18%" }}>
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-start", padding: space.l, paddingTop: "14%" }}>
         <Pressable testID="settle-sheet" onPress={() => {}} style={{ backgroundColor: t.elevated, borderRadius: 28, padding: space.l, gap: space.m }}>
           <T v="headline">{balance > 0 ? `${page.name} pays you` : `You pay ${page.name}`}</T>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -199,11 +242,21 @@ function SettleSheet({ visible, onClose, page, balance, accounts }: { visible: b
             <TextInput testID="settle-amount" keyboardType="decimal-pad" value={amt} onChangeText={setAmt} placeholder={String(full)} placeholderTextColor={t.label3}
               style={{ flex: 1, fontFamily: font.bold, fontSize: 36, color: t.label, padding: 0, fontVariant: ["tabular-nums"] }} />
           </View>
-          <T v="footnote" c="label3">Leave empty to settle all {rupees(full)}. A smaller amount is a part payment.</T>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <Chip testID="settle-all" label={`All ${rupees(full)}`} active={value === full} onPress={() => setAmt("")} />
+            <Chip testID="settle-half" label="Half" active={value !== full && value === Math.round(full * 50) / 100} onPress={() => setAmt(String(Math.round(full * 50) / 100))} />
+          </View>
+          <T testID="settle-after" v="footnote" c={after.state === "over" ? "orange" : "label2"}>
+            {after.state === "settled" ? "Nothing left after this." : after.state === "part" ? `${rupees(Math.abs(after.left))} stays open.` : `That is ${rupees(Math.abs(after.left))} more than is open: ${balance > 0 ? `you will owe ${page.name}` : `${page.name} will owe you`}.`}
+          </T>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {places.map((x) => <Chip key={x.id} testID={`settle-via-${x.name}`} label={x.name} icon={KIND_ICON[x.kind]} active={place === x.id} onPress={() => setVia(x.id)} />)}
           </View>
-          <Button testID="settle-go" title={value >= full ? `Settle ${rupees(full)}` : `Record ${rupees(value)}`} onPress={go} disabled={!place} />
+          {!places.length ? <T v="footnote" c="orange">Add a cash or bank page in {cur} first.</T> : null}
+          <DateField testID="settle-date" label="Paid on" value={date} onChange={setDate} clearable={false} style={{ marginBottom: 0 }} />
+          <TextInput testID="settle-note" value={note} onChangeText={setNote} placeholder="Note (optional)" placeholderTextColor={t.label3} maxLength={120}
+            style={{ height: 48, borderRadius: 24, backgroundColor: t.fill, paddingHorizontal: 16, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
+          <Button testID="settle-go" title={after.state === "part" ? `Record ${rupees(value || 0)}` : `Settle ${rupees(value || 0)}`} onPress={go} loading={busy} disabled={!place || !(value > 0)} />
         </Pressable>
       </Pressable>
     </Modal>

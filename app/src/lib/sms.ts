@@ -66,7 +66,7 @@ const PARTY_RES = [
   new RegExp(String.raw`\b(?:from|by)\s+(?:vpa\s+)?${NAME}${STOP}`, "gi"),
   new RegExp(String.raw`\bon\s+${NAME}(?=\s*[.,;]|\s+avl)`, "gi"),
 ];
-const NOT_NAME = /^(your|you|a\/?c|ac|acct|account|card|vpa|upi|imps|neft|rtgs|nach|ach|bank|the|self a\/c|date|mobile|beneficiary|ref)\b|\d{4,}|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i;
+const NOT_NAME = /^(your|you|a\/?c|ac|acct|account|card|vpa|upi|imps|neft|rtgs|nach|ach|bank|the|self a\/c|date|mobile|beneficiary|ref|rs|inr)\b|\d{4,}|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i;
 function findParty(s: string) {
   for (const re of PARTY_RES) {
     for (const m of s.matchAll(re)) {
@@ -129,7 +129,51 @@ export function matchAccount(sms: BankSms, accounts: Account[], sender = "") {
   return live.find((a) => a.kind === (sms.method === "card" ? "card" : "bank"));
 }
 
-type InboxSms = { _id: string; address: string; body: string; date: number };
+/** What a payment app wrote ("Ravi paid you ₹500", "₹250 paid to Chai Point"), else read like a bank message. */
+const NOTICE_SKIP = /\b(request(?:s|ed|ing)?|reminds?|scratch card|rewards?|voucher|pending|processing|try again|expired|split|pay now|upcoming)\b/i;
+const PAID = "(?:paid|sent|transferred)", HOW = "(?:₹|rs\\.?|inr)\\s*([\\d,]+(?:\\.\\d{1,2})?)", WHO = "([^₹\\n]{2,50}?)(?=\\s*(?:[.,!:;(\\n]|$|\\b(?:successfully|successful|was|is|has|via|using|from|on|upi)\\b))";
+const NOTICE_RES: [RegExp, "in" | "out", number, number][] = [
+  [new RegExp(`^(.{2,50}?)\\s+(?:has |have )?${PAID}\\s+you\\s+${HOW}`, "i"), "in", 2, 1],
+  [new RegExp(`\\breceived\\s+${HOW}\\s+from\\s+${WHO}`, "i"), "in", 1, 2],
+  [new RegExp(`${HOW}\\s+(?:has been |was )?received\\s+from\\s+${WHO}`, "i"), "in", 1, 2],
+  [new RegExp(`\\b(?:you(?:'ve| have)?\\s+)?${PAID}\\s+${HOW}\\s+to\\s+${WHO}`, "i"), "out", 1, 2],
+  [new RegExp(`${HOW}\\s+(?:has been |was )?${PAID}\\s+to\\s+${WHO}`, "i"), "out", 1, 2],
+  [new RegExp(`\\bpayment of\\s+${HOW}\\s+(?:made |done )?to\\s+${WHO}`, "i"), "out", 1, 2],
+];
+export function readNotice(title: string, text: string): BankSms | null {
+  const t = title.replace(/\s+/g, " ").trim(), b = text.replace(/\s+/g, " ").trim(), s = `${t}. ${b}`;
+  if (OTP_RE.test(s) || SKIP_RE.test(s) || NOTICE_SKIP.test(s)) return null;
+  const more = readBankSms(s);
+  for (const part of [t, b]) for (const [re, direction, amt, who] of NOTICE_RES) {
+    const m = part.match(re);
+    const amount = m ? Number(m[amt].replace(/,/g, "")) : 0;
+    if (!m || !(amount > 0)) continue;
+    const party = m[who].replace(/^(?:mr|mrs|ms)\.?\s+/i, "").trim();
+    const category = guess(categoriesFor(direction === "out" ? "expense" : "income"), party);
+    return { amount, direction, method: "upi", ...(NOT_NAME.test(party) ? {} : { party }), category, last4: more?.last4, vpa: more?.vpa, ref: more?.ref, date: more?.date, balance: more?.balance };
+  }
+  return more;
+}
+
+/** Which channel told about a payment: the SMS inbox, or one app ("n:<package>:<time>"). */
+const channel = (id: string) => (id.startsWith("n:") ? id.split(":")[1] : "sms");
+const SAME_MS = 10 * 60_000;
+export const payeeKey = (s: Pick<BankSms, "vpa" | "party">) => (s.vpa || s.party || "").toLowerCase().trim();
+/** What the person made of this payee last time (name, category, whose page): the newest entry they kept. */
+export function learned(payee: string, direction: "in" | "out", txns: any[], accounts: Account[]) {
+  if (!payee) return undefined;
+  const party = (id?: string) => { const a = accounts.find((x) => x.id === id); return a && !a.archived && isParty(a) ? a.id : undefined; };
+  let best: any;
+  for (const t of txns) {
+    if (t.payee !== payee || t.splits?.length) continue;
+    const out = t.kind === "expense" || (t.kind === "transfer" && !!party(t.to)), into = t.kind === "income" || (t.kind === "transfer" && !!party(t.from));
+    if (direction === "out" ? !out : !into) continue;
+    if (!best || `${t.date}${t.time || ""}` > `${best.date}${best.time || ""}`) best = t;
+  }
+  return best ? { kind: best.kind as "expense" | "income" | "transfer", category: best.category as string | undefined, note: best.note as string | undefined, page: party(direction === "out" ? best.to : best.from) } : undefined;
+}
+
+type InboxSms = { _id: string; address: string; body: string; date: number; /** Title of an app notification. */ title?: string };
 const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 /** Turns inbox messages into review items (pure, so it is tested): skips seen ones, keeps one item per bank
@@ -145,13 +189,39 @@ export function planSms(list: InboxSms[], since: number, data: { pending: Record
   const pendingByRef = new Map<string, any>();
   for (const p of Object.values(data.pending) as any[]) if (p.ref && p.source === "sms") pendingByRef.set(p.ref, { ...p }); // a copy: never edit the stored record
   const joined: any[] = [];
+  /** Saved entries this batch also told about: they keep the message ids so it is matched only once. */
+  const touched: any[] = [];
+  const saved = Object.values(data.txn) as any[];
+  for (const x of [...saved, ...Object.values(data.pending)] as any[]) for (const id of x.also || []) seen.add(String(id));
+  const change = (list: any[], stored: any) => { let c = list.find((x) => x.id === stored.id); if (!c) { c = { ...stored, proposal: stored.proposal && { ...stored.proposal } }; list.push(c); } return c; };
   const add: any[] = [];
   let newest = since;
   for (const m of list) {
     newest = Math.max(newest, m.date + 1);
     if (seen.has(String(m._id))) continue;
-    const s = readBankSms(m.body, m.address);
+    const s = m.title != null ? readNotice(m.title, m.body) : readBankSms(m.body, m.address);
     if (!s) continue;
+    const id = String(m._id);
+    // Another channel already told about this payment (the bank's SMS and the app's notification): one entry.
+    const told = (x: any) => [x.smsId, ...(x.also || [])].filter(Boolean).map((v) => channel(String(v)));
+    const same = (x: any, amount: number, dir: string, at: number) => amount === s.amount && dir === s.direction && Math.abs(at - m.date) <= SAME_MS && !(x.ref && s.ref && x.ref !== s.ref) && told(x).length > 0 && !told(x).includes(channel(id));
+    const dirOf = (k: string, from?: string) => (k === "income" ? "in" : k === "expense" ? "out" : isParty(accounts.find((a) => a.id === from)) ? "in" : "out");
+    const twin = [...add, ...joined.filter((x) => x.proposal), ...(Object.values(data.pending) as any[]).filter((p) => !joined.some((j) => j.id === p.id))].find((x) => x.source === "sms" && same(x, x.proposal.amount, dirOf(x.proposal.kind, x.proposal.from), x.at));
+    if (twin) {
+      const x = add.includes(twin) || joined.includes(twin) ? twin : change(joined, twin);
+      x.also = [...(x.also || []), id];
+      x.proposal.also = x.also;
+      if (s.ref && !x.ref) { x.ref = s.ref; x.proposal.ref = s.ref; refs.add(s.ref); }
+      // The app knows the name, the bank knows the account: keep the better of each.
+      if (!x.proposal.note && s.party) { x.proposal.note = titleCase(s.party); x.proposal.payee ||= payeeKey(s); if (s.category && x.proposal.category === "Other") x.proposal.category = s.category; }
+      const own = s.last4 ? matchAccount({ ...s, method: "other" }, accounts.filter((a) => a.last4), m.address) : undefined;
+      if (own?.last4 && (own.last4.endsWith(s.last4!) || s.last4!.endsWith(own.last4))) { if (s.direction === "out") x.proposal.from = own.id; else x.proposal.to = own.id; }
+      seen.add(id);
+      continue;
+    }
+    const at = (t: any) => new Date(`${t.date}T${t.time || "12:00"}:00`).getTime();
+    const booked = saved.find((t) => { const c = touched.find((x) => x.id === t.id) || t; return same(c, t.amount, dirOf(t.kind, t.from), at(t)); });
+    if (booked) { const c = change(touched, booked); c.also = [...(c.also || []), id]; seen.add(id); continue; }
     if (s.ref && refs.has(s.ref)) {
       const other = pendingByRef.get(s.ref) || add.find((x) => x.ref === s.ref);
       const own = matchAccount(s, accounts, m.address);
@@ -177,7 +247,15 @@ export function planSms(list: InboxSms[], since: number, data: { pending: Record
     const d = new Date(m.date);
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-    const party = accounts.find((a) => isParty(a) && s.party && a.name.toLowerCase() === s.party.toLowerCase());
+    // Money the IPO tracker already booked on this page (a refund, or what was sent to apply) is not suggested again.
+    const day = s.date || date;
+    const near = (t: any, days: number) => Math.abs(Date.parse(t.date) - Date.parse(day)) <= days * 86400_000;
+    const mineSide = (t: any) => (s.direction === "in" ? t.to : t.from);
+    const ipo = saved.find((t) => t.ipo && t.amount === s.amount && mineSide(t) && (!acc || mineSide(t) === acc.id) && near(t, 5) && !(touched.find((x) => x.id === t.id) || t).also?.length);
+    if (ipo) { const c = change(touched, ipo); c.also = [id]; seen.add(id); if (s.ref) refs.add(s.ref); continue; }
+    // One written by hand for the same amount, page and day: suggested, but marked.
+    const maybe = saved.find((t) => !t.smsId && !t.ipo && !t.also?.length && t.amount === s.amount && near(t, 1) && (!acc || mineSide(t) === acc.id) && dirOf(t.kind, t.from) === s.direction && !add.some((x) => x.maybe === t.id));
+    const party = accounts.find((a) => isParty(a) && s.party && [a.name, ...(a.aliases || "").split(",")].some((n) => n.trim().toLowerCase() === s.party!.toLowerCase()));
     const note = s.party ? titleCase(s.party) : s.method === "atm" ? "ATM" : "";
     const summary = [s.direction === "out" ? "Debited" : "Credited", `INR ${s.amount}`, s.method === "other" ? "" : s.method?.toUpperCase()].filter(Boolean).join(" ");
     let proposal: Proposal;
@@ -188,12 +266,18 @@ export function planSms(list: InboxSms[], since: number, data: { pending: Record
     else proposal = s.direction === "out"
       ? { kind: "expense", amount: s.amount, from: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: summary }
       : { kind: "income", amount: s.amount, to: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: summary };
+    const payee = payeeKey(s), last = s.method === "atm" ? undefined : learned(payee, s.direction, saved, accounts);
+    if (last && !party) {
+      const base = { ...proposal, note: last.note || note };
+      if (last.page) proposal = { ...base, kind: "transfer", category: undefined, from: s.direction === "out" ? acc?.id : last.page, to: s.direction === "out" ? last.page : acc?.id };
+      else if (last.kind !== "transfer") proposal = { ...base, category: last.category || proposal.category };
+    }
     // The person's own rules (Settings › Money › Rules) sort it before review; the sender id can be matched too.
     if (rules?.length && !proposal.action) proposal = applyRules(rules, proposal as any, { accounts, sender: m.address }).entry as Proposal;
-    Object.assign(proposal, { smsId: String(m._id), ...(s.ref ? { ref: s.ref } : {}) });
+    Object.assign(proposal, { smsId: String(m._id), ...(s.ref ? { ref: s.ref } : {}), ...(payee ? { payee } : {}) });
     if (s.ref) refs.add(s.ref);
     seen.add(String(m._id));
-    add.push({ source: "sms", proposal, raw: summary, smsId: String(m._id), at: m.date, ref: s.ref });
+    add.push({ source: "sms", proposal, raw: summary, smsId: String(m._id), at: m.date, ref: s.ref, ...(maybe ? { maybe: maybe.id } : {}) });
   }
-  return { add, joined, newest };
+  return { add, joined, touched, newest };
 }

@@ -2,8 +2,8 @@
 // (worked out from your records, never copied), and the same day last month and last year. Swipe sideways for the
 // day before or after. Saves as you write and before Kozu locks.
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Share, TextInput, View, useWindowDimensions, type TextInputInstance } from "react-native";
+import { useMemo, useState } from "react";
+import { Share, TextInput, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -14,12 +14,14 @@ import { MOODS, dayInKozu, diaryBlocks, diaryMarkdown, editMoment, onThisDay, so
 import { friendlyError } from "../../lib/errors";
 import { aiConfig, saveDiary, saveMoment, useAccounts, useDiaries, useSettings } from "../../lib/hooks";
 import { addDays, today } from "../../lib/money";
-import { blocksToMarkdown, continueList, fromMarkdown, normaliseMarks, toggleTodoLine } from "../../lib/notes";
-import { away, onBeforeLock, useVault } from "../../lib/vault";
+import { blocksToMarkdown, fromMarkdown, isBlank } from "../../lib/notes";
+import { BlocksView } from "../../features/notes/BlocksView";
+import { away, useVault } from "../../lib/vault";
 import { Icon, type IconName } from "../../ui/Icon";
 import { Amount, Card, IconButton, Press, Section, T, haptic } from "../../ui/kit";
 import { openMenu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
+import { Page } from "../../ui/Page";
 import { font, radius, space, useTheme } from "../../ui/theme";
 
 const longDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -38,36 +40,10 @@ export default function DiaryDay() {
   const back = useMemo(() => onThisDay(day, diaries), [day, diaries]);
   const name = (id?: string) => accounts.find((a) => a.id === id)?.name || "";
 
-  // Your words: edited as plain text with Markdown marks (# heading, - list, [] to do), stored as note blocks.
-  const photos = useMemo(() => diaryBlocks(rec).filter((b) => b.k === "p"), [rec?.id]);
-  const [text, setText] = useState(() => blocksToMarkdown(diaryBlocks(rec).filter((b) => b.k !== "p")));
-  const dirty = useRef(false);
-  const latest = useRef({ text, rec, day });
-  latest.current = { text, rec, day };
-  useEffect(() => { dirty.current = false; setText(blocksToMarkdown(diaryBlocks(rec).filter((b) => b.k !== "p"))); }, [day]);
-  const store = (sync = false) => {
-    if (!dirty.current) return;
-    dirty.current = false;
-    const { text: s, rec: r, day: d } = latest.current;
-    const next = withBlocks({ ...(r || { date: d }), date: d } as DiaryRec, [...fromMarkdown(normaliseMarks(s)), ...photos]);
-    if (sync) useVault.getState().put("diary", { ...(r || {}), ...next } as any); // put encrypts before its first await
-    else saveDiary(next).catch((e) => toast(friendlyError(e, "Could not save the diary. Try again."), { error: true }));
-  };
-  useEffect(() => { const h = setTimeout(() => store(), 700); return () => clearTimeout(h); }, [text]);
-  useEffect(() => onBeforeLock(() => store(true)), []);
-  useEffect(() => () => store(), []); // leaving the page (changing day stores first, in go())
-
-  // Typing: Enter continues a list ("- ", "[ ] ", "1. "); away from the box the day shows formatted, with boxes to tick.
-  const [focused, setFocused] = useState(false);
-  const [caret, setCaret] = useState<{ start: number; end: number } | undefined>(undefined);
-  const words = useRef<TextInputInstance>(null);
-  const onWords = (s: string) => {
-    dirty.current = true;
-    const cl = continueList(text, s);
-    if (cl) { setText(cl.text); setCaret({ start: cl.caret, end: cl.caret }); }
-    else setText(s);
-  };
-  const tick = (line: number) => { haptic.light(); dirty.current = true; setText((x) => toggleTodoLine(x, line)); };
+  // Your words are written on a full page (diary/write); here they are read.
+  const blocks = useMemo(() => diaryBlocks(rec), [rec]);
+  const text = useMemo(() => blocksToMarkdown(blocks), [blocks]);
+  const write = () => { haptic.tap(); router.push({ pathname: "/diary/write", params: { date: day } }); };
 
   const [moment, setMoment] = useState("");
   const addLine = async () => {
@@ -110,10 +86,14 @@ export default function DiaryDay() {
     }
   };
 
+  const keepDraft = () => {
+    const next = withBlocks({ ...(rec || { date: day }), date: day } as DiaryRec, [...blocks.filter((x) => x.text.trim() || x.k === "hr"), ...fromMarkdown(draft!.trim())]);
+    saveDiary(next).then(() => { setDraft(null); haptic.success(); }).catch((e) => toast(friendlyError(e, "Could not save the diary. Try again."), { error: true }));
+  };
+
   const go = (n: number) => {
     const next = addDays(day, n);
     if (next > today()) return;
-    store();
     haptic.tap();
     router.setParams({ date: next });
   };
@@ -123,8 +103,7 @@ export default function DiaryDay() {
   });
 
   const share = async () => {
-    store();
-    const md = diaryMarkdown([{ ...(rec || { date: day }), blocks: [...fromMarkdown(normaliseMarks(text))] } as DiaryRec]);
+    const md = diaryMarkdown([{ ...(rec || { date: day }), blocks } as DiaryRec]);
     if (!md.trim()) return toast("Nothing written for this day yet.");
     await away(() => Share.share({ message: md })).catch(() => {});
   };
@@ -143,11 +122,11 @@ export default function DiaryDay() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 6, paddingHorizontal: space.m, paddingBottom: 4 }}>
-        <IconButton icon="back" label="Back" onPress={() => { store(); router.back(); }} />
+        <IconButton icon="back" label="Back" onPress={() => router.back()} />
         <View style={{ flex: 1 }} />
-        <IconButton testID="diary-month" icon="calendar" label="All days" onPress={() => { store(); router.push("/diary"); }} />
+        <IconButton testID="diary-month" icon="calendar" label="All days" onPress={() => router.push("/diary")} />
         <IconButton icon="share" label="Share this day" onPress={share} />
       </View>
       <GestureDetector gesture={swipe}>
@@ -175,30 +154,10 @@ export default function DiaryDay() {
           </View>
 
           {/* Your words */}
-          <View style={{ marginTop: space.m, backgroundColor: t.surface, borderRadius: radius.l, padding: 14, minHeight: 140 }}>
-            {!focused && text.trim() ? (
-              <Press testID="diary-words-view" scaleTo={1} accessibilityLabel="Edit your words" onPress={() => { setFocused(true); setTimeout(() => words.current?.focus(), 30); }} style={{ minHeight: 112 }}>
-                <DiaryWords text={text} onTick={tick} />
-              </Press>
-            ) : (
-            <TextInput
-              ref={words}
-              testID="diary-words"
-              value={text}
-              selection={caret}
-              onSelectionChange={() => caret && setCaret(undefined)}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              onChangeText={onWords}
-              placeholder={"How was the day? Write or use the keyboard mic.\n# heading   - list   [] to do"}
-              placeholderTextColor={t.label3}
-              selectionColor={t.accent}
-              multiline
-              scrollEnabled={false}
-              textAlignVertical="top"
-              style={{ color: t.label, fontFamily: font.regular, fontSize: 17, lineHeight: 25, minHeight: 112 }}
-            />
-            )}
+          <View style={{ marginTop: space.m, backgroundColor: t.surface, borderRadius: radius.l, paddingHorizontal: 14, paddingVertical: 8, minHeight: 140 }}>
+            <Press testID="diary-words" accessibilityRole="button" accessibilityLabel="Write" onPress={write} scaleTo={0.995} style={{ minHeight: 84, paddingVertical: 4 }}>
+              {isBlank(blocks) ? <T v="body" c="label3">How was the day?</T> : <BlocksView blocks={blocks} />}
+            </Press>
             {cfg ? (
               <Press testID="diary-ai" onPress={writeMyDay} disabled={writing} scaleTo={0.96}
                 style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, height: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: t.accentSoft, marginTop: 8 }}>
@@ -212,7 +171,7 @@ export default function DiaryDay() {
               <T v="caption" c="label2">Kozu AI's draft. Nothing is kept until you tap Keep.</T>
               <T v="callout" style={{ lineHeight: 24 }}>{draft || "..."}</T>
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <Press testID="diary-ai-keep" disabled={writing || !draft} onPress={() => { dirty.current = true; setText((s) => [s.trim(), draft!.trim()].filter(Boolean).join("\n\n")); setDraft(null); haptic.success(); }}
+                <Press testID="diary-ai-keep" disabled={writing || !draft} onPress={keepDraft}
                   style={{ height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: t.accent, justifyContent: "center" }}>
                   <T v="label" style={{ color: t.accentInk }}>Keep</T>
                 </Press>
@@ -277,7 +236,7 @@ export default function DiaryDay() {
           {back.length ? (
             <Section title="On this day">
               {back.map((b) => (
-                <Press key={b.date} onPress={() => { store(); router.setParams({ date: b.date }); }} style={{ marginBottom: space.s, padding: 14, borderRadius: radius.l, backgroundColor: t.surface }}>
+                <Press key={b.date} onPress={() => router.setParams({ date: b.date })} style={{ marginBottom: space.s, padding: 14, borderRadius: radius.l, backgroundColor: t.surface }}>
                   <T v="caption" c="label2">{b.label}</T>
                   <T v="callout" lines={3}>{b.rec.text || ""}</T>
                 </Press>
@@ -286,7 +245,7 @@ export default function DiaryDay() {
           ) : null}
         </KeyboardAwareScrollView>
       </GestureDetector>
-    </View>
+    </Page>
   );
 }
 
@@ -298,43 +257,5 @@ function Line({ icon, text, right, onPress }: { icon: IconName; text: string; ri
       <T v="callout" lines={1} style={{ flex: 1 }}>{text}</T>
       {right}
     </Press>
-  );
-}
-
-/** The day's words, formatted: "# " headings, "- " bullets, "1. " numbers and "[ ] " boxes you can tick. */
-function DiaryWords({ text, onTick }: { text: string; onTick: (line: number) => void }) {
-  const t = useTheme();
-  return (
-    <View style={{ gap: 2 }}>
-      {text.split("\n").map((raw, n) => {
-        const pad = (/^\s*/.exec(raw)![0].length >> 1) * 18;
-        const l = raw.trim();
-        let m: RegExpExecArray | null;
-        if ((m = /^(#{1,3})\s+(.*)$/.exec(l))) return <T key={n} v={m[1].length === 1 ? "title3" as any : "headline"} style={{ marginTop: 6 }}>{m[2]}</T>;
-        if ((m = /^(?:[-*+•]\s+)?\[( |x|X)?\]\s?(.*)$/.exec(l))) {
-          const done = (m[1] || "").toLowerCase() === "x";
-          return (
-            <Press key={n} testID={`diary-todo-${n}`} onPress={() => onTick(n)} scaleTo={0.98} accessibilityRole="checkbox" accessibilityState={{ checked: done }} hitSlop={4}
-              style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingVertical: 3, marginLeft: pad }}>
-              <Icon name={done ? "checkCircle" : "circle"} size={21} color={done ? t.green : t.label3} />
-              <T v="body" style={{ flex: 1, color: done ? t.label3 : t.label, textDecorationLine: done ? "line-through" : "none" }}>{m[2]}</T>
-            </Press>
-          );
-        }
-        if ((m = /^[-*•]\s+(.*)$/.exec(l))) return (
-          <View key={n} style={{ flexDirection: "row", gap: 10, marginLeft: pad + 4 }}>
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.label2, marginTop: 10 }} />
-            <T v="body" style={{ flex: 1 }}>{m[1]}</T>
-          </View>
-        );
-        if ((m = /^(\d+[.)])\s+(.*)$/.exec(l))) return (
-          <View key={n} style={{ flexDirection: "row", gap: 8, marginLeft: pad }}>
-            <T v="body" c="label2" num style={{ minWidth: 22, textAlign: "right" }}>{m[1]}</T>
-            <T v="body" style={{ flex: 1 }}>{m[2]}</T>
-          </View>
-        );
-        return l ? <T key={n} v="body" style={{ marginLeft: pad, lineHeight: 25 }}>{l}</T> : <View key={n} style={{ height: 10 }} />;
-      })}
-    </View>
   );
 }

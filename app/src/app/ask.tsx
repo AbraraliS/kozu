@@ -1,6 +1,8 @@
 // Kozu AI: a full chat with your own AI, like ChatGPT but private.
 // - Chats are saved (encrypted, in the vault) with a history drawer: search, pin, delete, start new.
-// - "My data" on: the AI sees a money/notes summary (lib/context.ts; card and ID numbers never go in).
+// - "My data" on: Kozu looks up only what the question needs on the phone (lib/askdata.ts; card and ID numbers never
+//   go in), does the sums itself, and links the answer to the entries and notes it used. It can offer to add an entry,
+//   note, reminder or budget (lib/askact.ts): shown as a card, done only when tapped, with Undo.
 //   Off: a plain assistant for anything.
 // - Replies stream with Markdown; copy, share, save as a note, or regenerate. Long-press your own
 //   message to edit and resend it. Speak instead of typing, or attach a photo to ask about it.
@@ -17,26 +19,33 @@ import { FlatList, Share, TextInput, useWindowDimensions, View } from "react-nat
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, SlideInLeft, SlideOutLeft, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ASK_SYSTEM, chat, FREE_SYSTEM } from "../lib/ai";
+import { ASK_SYSTEM, chat, extractJson, FREE_SYSTEM } from "../lib/ai";
 import { moneyNote } from "../lib/currency";
 import { jpegBase64, pickImage } from "../lib/capture";
-import { buildContext } from "../lib/context";
-import { aiConfig, saveSettings, useBalances, useCards, useHoldings, useNotes, useSettings } from "../lib/hooks";
+import { ACT_RULES, beforeActs, readActs, type Act } from "../lib/askact";
+import { citations, lookPrompt, ownSums, planLocal, readLooks, Refs, runLooks, type AskData, type Look, type Source } from "../lib/askdata";
+import { aiConfig, type Settings, saveSettings, useAccounts, applyProposals, useBalances, useCards, useDiaries, useHoldings, useIpos, useNotes, useRecurring, useSettings } from "../lib/hooks";
 import { plain } from "../lib/md";
 import { isStory } from "../lib/aiplan";
 import { readWords } from "../lib/read";
 import { useDraft } from "../lib/draft";
-import { today } from "../lib/money";
+import { dayText } from "../lib/khata";
+import { categoriesFor, planFor, today } from "../lib/money";
+import { notifyAllowed } from "../lib/notify";
 import { loadPhoto, savePhoto, useVault } from "../lib/vault";
 import { Icon, type IconName } from "../ui/Icon";
-import { Empty, IconButton, Press, T, haptic } from "../ui/kit";
+import { Button, Chip, Empty, IconButton, Press, rupees, T, haptic } from "../ui/kit";
 import { Logo } from "../ui/Logo";
+import { Glass } from "../ui/Glass";
 import { Markdown } from "../ui/Markdown";
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
+import { Page } from "../ui/Page";
 import { font, radius, space, useTheme } from "../ui/theme";
 
-type Msg = { role: "user" | "assistant"; content: string; photo?: string; at?: number };
+type Offer = Act & { done?: boolean };
+/** sums: money the AI worked out itself. looking: what is being looked up right now (never saved). */
+type Msg = { role: "user" | "assistant"; content: string; photo?: string; at?: number; sources?: Source[]; sums?: string[]; acts?: Offer[]; looking?: string };
 type Chat = { id: string; title: string; msgs: Msg[]; data?: boolean; pinned?: boolean; updatedAt?: number };
 
 const STARTERS: { icon: IconName; q: string; data: boolean }[] = [
@@ -48,7 +57,15 @@ const STARTERS: { icon: IconName; q: string; data: boolean }[] = [
   { icon: "edit", q: "Write a polite message asking a friend to return money", data: false },
 ];
 
-const DATA_SYSTEM = ASK_SYSTEM;
+const LOOK_WORDS: Record<Look["tool"], string> = { balances: "balances", entries: "entries", spending: "spending", person: "a page", notes: "notes", diary: "diary", ipos: "IPOs", investments: "investments", budget: "budget", upcoming: "what is coming up", checkup: "the month" };
+const openSource = (s: Source) => {
+  haptic.tap();
+  if (s.type === "txn") router.push({ pathname: "/entry", params: { id: s.id } });
+  else if (s.type === "note") router.push({ pathname: "/note/[id]", params: { id: s.id } });
+  else if (s.type === "page") router.push({ pathname: "/page/[id]", params: { id: s.id } });
+  else if (s.type === "diary") router.push({ pathname: "/diary/[date]", params: { date: s.id } });
+  else router.push({ pathname: "/ipo/[id]", params: { id: s.id } });
+};
 
 export default function Ask() {
   const t = useTheme();
@@ -58,6 +75,9 @@ export default function Ask() {
   const notes = useNotes();
   const cards = useCards();
   const holdings = useHoldings();
+  const ipos = useIpos();
+  const diary = useDiaries();
+  const recurring = useRecurring();
   const chats = useVault((s) => s.data.chat) as unknown as Record<string, Chat>;
   const ai = aiConfig(settings);
   const params = useLocalSearchParams<{ q?: string; voice?: string; chat?: string; photo?: string }>();
@@ -120,15 +140,38 @@ export default function Ask() {
     setChatId(rec.id);
   };
 
+  /** What to look up for this question: chosen by the AI, or on the phone for a slow own server or when that fails. */
+  const plan = async (history: Msg[], d: AskData): Promise<Look[]> => {
+    const asked = history.filter((m) => m.role === "user"), q = asked[asked.length - 1].content;
+    // "And last month?" needs the question before it.
+    const local = () => planLocal(q.length < 40 && asked.length > 1 ? `${q} ${asked[asked.length - 2].content}` : q, d);
+    if (!ai || ai.provider === "ollama" || !ai.provider) return local();
+    try {
+      const talk = history.slice(-5).map((m) => `${m.role === "user" ? "Owner" : "Assistant"}: ${m.content.slice(0, 600)}`).join("\n");
+      const reply = extractJson(await chat(aiConfig(settings, "fast")!, [{ role: "system", content: lookPrompt(d, categoriesFor("expense").concat(categoriesFor("income")).map((x) => x[0])) }, { role: "user", content: talk }], { json: true, maxTokens: 700, firstMs: 20_000, signal: abort.current?.signal }));
+      if (Array.isArray((reply as any)?.look)) return readLooks(reply);
+    } catch (e: any) { if (e?.kind === "cancelled" || abort.current?.signal.aborted) throw e; }
+    return local();
+  };
+
   // ---- asking ----
   const ask = async (history: Msg[]) => {
     if (!ai) return;
     setBusy(true);
     setMsgs([...history, { role: "assistant", content: "" }]);
     abort.current = new AbortController();
-    let reply = "";
+    let reply = "", given = "", cut = false;
+    const refs = new Refs();
     try {
-      const sys = useData ? `${DATA_SYSTEM}\n\n${buildContext(accounts, txns, notes, cards, ai.provider === "ollama" || !ai.provider, holdings)}` : `${FREE_SYSTEM}\n\n${moneyNote()}`;
+      let sys = `${FREE_SYSTEM}\n\n${moneyNote()}`;
+      if (useData) {
+        const d: AskData = { day: today(), accounts, txns, notes, cards, holdings, ipos, diary, recurring, goals: settings.goals || [], plans: settings.spendingPlans || {}, rollover: settings.budgetRollover };
+        const looks = await plan(history, d);
+        if (looks.length) setMsgs([...history, { role: "assistant", content: "", looking: `Looking at ${[...new Set(looks.map((l) => l.name || LOOK_WORDS[l.tool]))].join(", ")}` }]);
+        given = runLooks(looks, d, refs, ai.provider === "ollama" || !ai.provider);
+        const now = new Date();
+        sys = `${ASK_SYSTEM}\n\n${ACT_RULES}\n\nIt is ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}. My places and people: ${accounts.filter((a) => !a.archived).map((a) => a.name).join(", ")}.\n\nLOOKED-UP DATA\n${given}`;
+      }
       // Only the newest photo travels with the question: older ones were already answered, and resending
       // them made every reply slow.
       const recent = history.slice(-20);
@@ -139,7 +182,7 @@ export default function Ask() {
       }));
       // Paint the streamed reply at most every 60 ms instead of on every token: far fewer renders.
       let paint: ReturnType<typeof setTimeout> | null = null;
-      const flush = () => { paint = null; setMsgs((m) => { const c = m.slice(); c[c.length - 1] = { role: "assistant", content: reply }; return c; }); };
+      const flush = () => { paint = null; setMsgs((m) => { const c = m.slice(); c[c.length - 1] = { role: "assistant", content: citations(beforeActs(reply), refs.list).text }; return c; }); };
       await chat(ai, [{ role: "system", content: sys }, ...wire], {
         signal: abort.current.signal,
         think: !!settings.aiThink,
@@ -151,10 +194,15 @@ export default function Ask() {
       if (paint) clearTimeout(paint);
       flush();
     } catch (e: any) {
-      if (e.name !== "AbortError") reply = reply || `Couldn't reach your AI: ${e.message}`;
+      cut = true;
+      if (e.name !== "AbortError" && e.kind !== "cancelled") reply = reply ? `${reply}\n\n(The answer was cut off: ${e.message})` : `Couldn't reach your AI: ${e.message}`;
     } finally {
       setBusy(false);
-      const done = [...history, { role: "assistant" as const, content: reply || "(stopped)", at: Date.now() }];
+      // An answer that was cut off offers nothing to do: the block may be half written.
+      const { text: said, acts } = useData ? readActs(reply, accounts, today()) : { text: reply, acts: [] };
+      const { text: clean, used } = citations(said, refs.list);
+      const sums = given ? ownSums(clean, `${given} ${history.map((m) => m.content).join(" ")}`) : [];
+      const done: Msg[] = [...history, { role: "assistant" as const, content: clean || (acts.length ? "Check it below." : "(stopped)"), at: Date.now(), ...(used.length ? { sources: used.slice(0, 12) } : {}), ...(sums.length ? { sums } : {}), ...(acts.length && !cut ? { acts } : {}) }];
       setMsgs(done);
       persist(done);
       haptic.light();
@@ -169,6 +217,36 @@ export default function Ask() {
     setText("");
     setPhoto(null);
     ask([...msgs, { role: "user", content: q.trim() || "What is in this photo?", photo: pid, at: Date.now() }]);
+  };
+
+  /** Do one thing the AI offered. The card already showed it; Undo takes it back. */
+  const doAct = async (i: number, n: number) => {
+    const act = msgs[i]?.acts?.[n];
+    if (!act || act.done || busy) return;
+    haptic.tap();
+    if (act.type === "entry" && [act.p.from, act.p.to].some((x) => x?.startsWith("new:"))) {
+      // It names someone Kozu does not know yet: the normal check screen, where the page can be corrected.
+      useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, proposals: [act.p], words: [], text: act.p.note, source: "diary", photo: undefined, pendingIds: [] });
+      return router.push("/review");
+    }
+    const mark = (done: boolean) => { const next = msgs.map((m, k) => (k === i ? { ...m, acts: m.acts!.map((x, j) => (j === n ? { ...x, done } : x)) } : m)); setMsgs(next); return persist(next); };
+    try {
+      const v = useVault.getState();
+      let undo: () => Promise<unknown>, word: string;
+      if (act.type === "entry") { const r = await applyProposals([act.p], "manual"); undo = r.undo; word = "Entry added"; }
+      else if (act.type === "budget") {
+        const before = v.data.settings[settings.id]?.spendingPlans as Settings["spendingPlans"] || {};
+        await saveSettings({ spendingPlans: { ...before, [act.month]: { ...planFor(before, act.month), [act.category]: act.amount } } });
+        undo = () => saveSettings({ spendingPlans: before }); word = "Budget set";
+      } else {
+        const r = await v.put("note", { title: act.title, blocks: act.type === "note" ? act.blocks : [{ k: "t", text: "" }], ...(act.type === "remind" ? { remindAt: act.at } : {}) } as any);
+        if (act.type === "remind" && !(await notifyAllowed(true))) toast("Notifications are off for Kozu, so it will not ring.", { error: true });
+        undo = () => useVault.getState().remove("note", r.id, { forever: true }); word = act.type === "note" ? "Note saved" : "Reminder set";
+      }
+      await mark(true);
+      haptic.success();
+      toast(word, { action: { label: "Undo", run: async () => { await undo(); await mark(false); } } });
+    } catch (e) { toast(friendlyError(e), { error: true }); }
   };
 
   const regenerate = () => {
@@ -200,7 +278,7 @@ export default function Ask() {
 
   const title = chatId ? chats[chatId]?.title || "Kozu AI" : "Kozu AI";
   const h = useRef<Handlers>(null as any);
-  h.current = { editAt, book, regenerate, title };
+  h.current = { editAt, book, regenerate, title, doAct };
   const renderItem = useCallback(({ item, index }: { item: Msg; index: number }) => (
     <MsgRow item={item} index={index} last={index === msgs.length - 1} streaming={busy && index === msgs.length - 1} booking={booking === index} h={h as any} />
   ), [msgs.length, busy, booking]);
@@ -242,7 +320,7 @@ export default function Ask() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       {/* Header: history, title, new chat */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 8 }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
@@ -282,7 +360,8 @@ export default function Ask() {
           {far ? (
             <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={{ position: "absolute", bottom: 10, alignSelf: "center" }}>
               <Press testID="ask-latest" accessibilityLabel="Jump to latest" onPress={() => { haptic.tap(); list.current?.scrollToEnd({ animated: true }); }} scaleTo={0.92}
-                style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.surface, alignItems: "center", justifyContent: "center", borderWidth: 0.5, borderColor: t.sep, boxShadow: "0 4px 14px rgba(0,0,0,0.12)" }}>
+                style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }}>
+                <Glass radius={22} style={{ position: "absolute", inset: 0 }} />
                 <Icon name="down" size={20} color={t.label} />
               </Press>
             </Animated.View>
@@ -291,7 +370,7 @@ export default function Ask() {
           <View style={{ paddingHorizontal: space.m, paddingTop: 6, paddingBottom: insets.bottom + 10, backgroundColor: t.bg }}>
             <View style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>
               <Press testID="ask-data" onPress={() => { haptic.tap(); setUseData(!useData); }} scaleTo={0.95}
-                style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: useData ? t.accentSoft : t.fill }}>
+                style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: useData ? t.accentSoft : t.fill }}>
                 <Icon name={useData ? "lock" : "globe"} size={14} color={useData ? t.accent : t.label2} />
                 <T v="label" style={{ color: useData ? t.accent : t.label2 }}>{useData ? "Using my data" : "General chat"}</T>
               </Press>
@@ -303,16 +382,16 @@ export default function Ask() {
                 </Animated.View>
               ) : null}
             </View>
-            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, borderRadius: 26, backgroundColor: t.surface, padding: 5, borderWidth: 0.5, borderColor: t.sep, boxShadow: t.dark ? "none" : "0 4px 16px rgba(0,0,0,0.06)" }}>
-              <IconButton testID="ask-photo" icon="photo" label="Attach a photo" size={40} onPress={async () => { const u = await pickImage(); if (u) setPhoto(await jpegBase64(u, 1024, 0.7)); }} />
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, borderRadius: 28, backgroundColor: t.glassFill, padding: 5, borderWidth: 0.5, borderColor: t.glassLine, boxShadow: t.rim }}>
+              <IconButton testID="ask-photo" icon="photo" label="Attach a photo" size={44} onPress={async () => { const u = await pickImage(); if (u) setPhoto(await jpegBase64(u, 1024, 0.7)); }} />
               <TextInput testID="ask-input" value={text} onChangeText={setText} placeholder={listening ? "Listening…" : "Message Kozu"} placeholderTextColor={t.label3} multiline
                 style={{ flex: 1, maxHeight: 140, minHeight: 40, paddingHorizontal: 6, paddingTop: 9, paddingBottom: 9, color: t.label, fontFamily: font.regular, fontSize: 17 }} />
               {busy ? (
-                <IconButton icon="stop" label="Stop" size={40} bg={t.label} tint={t.bg} onPress={() => abort.current?.abort()} />
+                <IconButton icon="stop" label="Stop" size={44} bg={t.label} tint={t.bg} onPress={() => abort.current?.abort()} />
               ) : text.trim() || photo ? (
-                <IconButton testID="ask-send" icon="send" label="Send" size={40} bg={t.accent} tint={t.accentInk} onPress={() => send(text)} />
+                <IconButton testID="ask-send" icon="send" label="Send" size={44} bg={t.accent} tint={t.accentInk} onPress={() => send(text)} />
               ) : (
-                <IconButton testID="ask-mic" icon={listening ? "stop" : "mic"} label={listening ? "Stop listening" : "Speak"} size={40} bg={listening ? t.red : t.accentSoft} tint={listening ? "#fff" : t.accent}
+                <IconButton testID="ask-mic" icon={listening ? "stop" : "mic"} label={listening ? "Stop listening" : "Speak"} size={44} bg={listening ? t.red : t.accentSoft} tint={listening ? "#fff" : t.accent}
                   onPress={() => (listening ? ExpoSpeechRecognitionModule.stop() : listen())} />
               )}
             </View>
@@ -321,11 +400,11 @@ export default function Ask() {
       )}
 
       {drawer ? <History chats={chats} current={chatId} onClose={() => setDrawer(false)} onOpen={openChat} onNew={newChat} /> : null}
-    </View>
+    </Page>
   );
 }
 
-type Handlers = { editAt: (i: number) => void; book: (i: number) => void; regenerate: () => void; title: string };
+type Handlers = { editAt: (i: number) => void; book: (i: number) => void; regenerate: () => void; title: string; doAct: (i: number, n: number) => void };
 type RowProps = { item: Msg; index: number; last: boolean; streaming: boolean; booking: boolean; h: { current: Handlers } };
 
 // One message. Memoized: typing in the box or a new token re-renders only the message that changed, and the
@@ -360,11 +439,12 @@ const MsgRow = memo(function MsgRow({ item, index, last, streaming, booking, h }
             <Markdown text={item.content} />
             {streaming ? <Caret /> : null}
           </View>
-        ) : <Typing />}
+        ) : <View style={{ gap: 4 }}><Typing />{item.looking ? <T testID="ask-looking" v="footnote" c="label2">{item.looking}</T> : null}</View>}
+        {streaming ? null : <Extras item={item} index={index} h={h} />}
         {item.content && !(streaming) ? (
           <View style={{ flexDirection: "row", gap: 2, marginLeft: -8 }}>
             <Tiny icon="copy" label="Copy" onPress={() => { Clipboard.setStringAsync(plain(item.content)); haptic.light(); toast("Copied"); }} />
-            <Tiny icon="share" label="Share" onPress={() => Share.share({ message: plain(item.content) })} />
+            <Tiny icon="share" label="Share" onPress={() => away(() => Share.share({ message: plain(item.content) })).catch(() => {})} />
             <Tiny icon="notes" label="Save as note" onPress={async () => {
               const lines = plain(item.content).split("\n").filter((l) => l.trim());
               await useVault.getState().put("note", { title: h.current.title.slice(0, 60), blocks: lines.map((l) => ({ k: /^\s*[-•*]\s/.test(l) ? "b" : "t", text: l.replace(/^\s*[-•*]\s/, "") })), labels: ["ai"] } as any);
@@ -377,6 +457,40 @@ const MsgRow = memo(function MsgRow({ item, index, last, streaming, booking, h }
     </Animated.View>
   );
 });
+
+const actLine = (a: Act, name: (id?: string) => string): [IconName, string, string, string] =>
+  a.type === "entry" ? ["add", `${rupees(a.p.amount)}${a.p.note ? ` · ${a.p.note}` : ""}`, [a.p.kind === "transfer" ? "Moved" : a.p.kind === "income" ? "Income" : "Spent", [name(a.p.from), name(a.p.to)].filter(Boolean).join(" → "), a.p.category, dayText(a.p.date)].filter(Boolean).join(" · "), "Add"]
+  : a.type === "note" ? ["notes", a.title, a.blocks.map((b) => b.text).filter(Boolean).join(" · ").slice(0, 160), "Save"]
+  : a.type === "remind" ? ["bell", a.title, new Date(a.at).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }), "Set"]
+  : ["chart", `${a.category} · ${rupees(a.amount)}`, `Budget for ${a.month}`, "Set"];
+
+/** Under an answer: what it offers to do, where its facts came from, and sums that are the AI's own. */
+function Extras({ item, index, h }: { item: Msg; index: number; h: { current: Handlers } }) {
+  const t = useTheme();
+  const accounts = useAccounts();
+  const name = (id?: string) => (id?.startsWith("new:") ? id.slice(4) : accounts.find((a) => a.id === id)?.name || "");
+  if (!item.acts?.length && !item.sources?.length && !item.sums?.length) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      {item.acts?.map((a, n) => {
+        const [icon, title, sub, word] = actLine(a, name);
+        return (
+          <View key={n} testID={`act-${a.type}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 18, backgroundColor: t.surface, boxShadow: t.rim }}>
+            <Icon name={icon} size={20} color={t.accent} weight="duotone" />
+            <View style={{ flex: 1 }}><T v="callout" lines={2}>{title}</T>{sub ? <T v="caption" c="label2" lines={2}>{sub}</T> : null}</View>
+            {a.done ? <Icon name="checkCircle" size={22} color={t.green} /> : <Button small testID={`act-${n}-go`} title={word} onPress={() => h.current.doAct(index, n)} />}
+          </View>
+        );
+      })}
+      {item.sums?.length ? <T testID="own-sums" v="caption" c="orange">Worked out by the AI, not by Kozu: {item.sums.join(", ")}. Check before you rely on it.</T> : null}
+      {item.sources?.length ? (
+        <View testID="sources" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          {item.sources.map((s) => <Chip key={s.ref} icon={s.type === "note" ? "notes" : s.type === "diary" ? "diary" : s.type === "page" ? "khata" : s.type === "ipo" ? "invest" : "cash"} label={s.label.length > 28 ? `${s.label.slice(0, 27)}…` : s.label} onPress={() => openSource(s)} />)}
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 function Welcome({ onPick, provider }: { onPick: (s: (typeof STARTERS)[number]) => void; provider?: string }) {
   const t = useTheme();
@@ -404,7 +518,7 @@ function Welcome({ onPick, provider }: { onPick: (s: (typeof STARTERS)[number]) 
 function Tiny({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   const t = useTheme();
   return (
-    <Press onPress={onPress} accessibilityLabel={label} hitSlop={6} scaleTo={0.85} style={{ width: 34, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 10 }}>
+    <Press onPress={onPress} accessibilityLabel={label} hitSlop={6} scaleTo={0.85} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 10 }}>
       <Icon name={icon} size={17} color={t.label2} />
     </Press>
   );

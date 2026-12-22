@@ -48,6 +48,9 @@ export const sqliteStore: Store = {
   async all() {
     return conn().getAllAsync<Row>("SELECT * FROM records");
   },
+  async records() {
+    return conn().getAllAsync<Row>("SELECT * FROM records WHERE deleted = 0 AND substr(id, 1, 2) <> 'p_'");
+  },
   async dirty() {
     return conn().getAllAsync<Row>("SELECT * FROM records WHERE dirty = 1");
   },

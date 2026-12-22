@@ -7,6 +7,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, IconName } from "./Icon";
 import { IconButton, Press, T, haptic } from "./kit";
+import { Page } from "./Page";
 import { space, useTheme } from "./theme";
 import { Logo } from "./Logo";
 import { LinearGradient } from "expo-linear-gradient";
@@ -45,7 +46,7 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
   const room = topButtons * 42 + (topButtons - 1) * 2 + 6 + 12;
   const titleMax = Math.max(80, Math.min(width, 760) - space.l * 2 - room);
   return (
-    <View testID={testID} style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page testID={testID}>
       <AwareScroll showsVerticalScrollIndicator={false} bottomOffset={40}
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -92,7 +93,7 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
         </View>
       </View>
       {inTabs ? null : fab}
-    </View>
+    </Page>
   );
 }
 
@@ -106,7 +107,7 @@ export function Fab({ icon = "add", onPress, onLongPress, label, testID }: { ico
         onPress={() => { haptic.light(); onPress(); }}
         onLongPress={onLongPress ? () => { haptic.medium(); onLongPress(); } : undefined}
         delayLongPress={280}
-        style={{ width: 64, height: 64, borderRadius: 22, borderCurve: "continuous", backgroundColor: t.accent, alignItems: "center", justifyContent: "center", boxShadow: t.dark ? "0 6px 18px rgba(0,0,0,0.45)" : "0 6px 16px rgba(0,0,0,0.16)", borderWidth: 0.5, borderColor: "rgba(0,0,0,0.06)" }}>
+        style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: t.accent, alignItems: "center", justifyContent: "center", boxShadow: t.dark ? "0 6px 18px rgba(0,0,0,0.45)" : "0 6px 16px rgba(0,0,0,0.16)", borderWidth: 0.5, borderColor: "rgba(0,0,0,0.06)" }}>
         <Icon name={icon} size={30} color={t.accentInk} />
       </Press>
     </View>

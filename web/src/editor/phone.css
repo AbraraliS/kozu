@@ -1,0 +1,25 @@
+/* The writing page inside the Android app. The app sends its own colours (receive "theme" in phone.ts). */
+:root { --bg: #fff; --label: #1d1d1f; --label2: #6b6b70; --accent: #3291ff; --accent-ink: #02458f; --accent-soft: rgb(50 145 255 / .14); --fill: rgb(0 0 0 / .055); --fill2: rgb(0 0 0 / .09); --sep: rgb(0 0 0 / .1); --surface: #fff; --r-row: 16px; --pad-b: 0px; --side: 18px; --bg2: var(--bg); --veil: transparent; --paper: none; --paper-size: auto; --size: 17px; --width: 760px; --font: Inter, system-ui, sans-serif; --lh: calc(var(--size) * 1.6 + 6px); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; block-size: 100%; background: var(--bg); color: var(--label); font-family: var(--font); -webkit-text-size-adjust: none; overscroll-behavior: none; }
+::selection { background: rgb(50 145 255 / .28); }
+/* The background stays put while the text scrolls: a colour or gradient, or an own photo under a veil. */
+#bg { position: fixed; inset: 0; background: linear-gradient(var(--bg), var(--bg2)); background-size: cover; background-position: center; }
+#bg::after { content: ""; position: absolute; inset: 0; background: var(--veil); }
+#cover { block-size: 168px; margin: 0 -8px 14px; border-radius: 22px; background-size: cover; background-position: center; }
+#emoji { font-size: 40px; line-height: 1.2; padding-block: 6px 0; }
+#cover[hidden], #emoji[hidden] { display: none; }
+#scroll { position: relative; block-size: 100%; overflow-y: auto; scrollbar-width: none; }
+#paper { min-block-size: 100%; max-inline-size: var(--width); background-image: var(--paper); background-size: var(--paper-size); margin-inline: auto; padding: 4px calc(var(--side) + 10px) 45vh var(--side); }
+#title { display: block; inline-size: 100%; margin: 0; padding: 6px 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent; color: var(--label); font: 700 calc(var(--size) * 1.65)/1.2 var(--font); letter-spacing: -.02em; caret-color: var(--accent); }
+#title[hidden] { display: none; }
+#title::placeholder { color: var(--label2); opacity: .7; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#meta { margin-block-end: 8px; }
+#meta .chip { min-block-size: 28px; }
+#foot .faint { margin-block: 22px 8px; }
+.chip { min-block-size: 40px; padding: 0 13px; border: 0; border-radius: 20px; background: var(--fill); color: var(--label2); font: 600 13px/1 inherit; font-family: inherit; }
+.faint { color: var(--label2); font-size: 12px; font-weight: 500; }
+.kz-doc { font-size: var(--size); }
+.kz-doc .k-h .kb-t { font-size: 1.4em; } .kz-doc .k-h.lv2 .kb-t { font-size: 1.2em; } .kz-doc .k-h.lv3 .kb-t { font-size: 1.05em; }
+.dr { font-family: Inter, system-ui, sans-serif; }

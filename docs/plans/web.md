@@ -1,30 +1,18 @@
 # Plan: the Kozu web app, next steps
 
-Status: first version built (`web/`, 1.22.0) and, from 1.23.0, published with the website at
-`https://abraralis.github.io/kozu/app/`. This file is what is left.
+Status: live. The Kozu server (`worker/`) serves the web app and the sync API together (`npm run deploy` at the repo
+root). This file is what is left.
 
 ## What works now
 
-- Link like a new phone: link code + master password (+ 2FA code). Argon2id runs in a Web Worker; the vault key
-  stays in the tab's memory and is dropped on Lock, reload, idle or a hidden tab.
+- Link by scanning a QR code with the phone, or with the link code, master password and login code. "Stay signed in"
+  keeps this browser linked; otherwise the vault key lives only in the tab's memory.
 - Days (with the diary text and moments), Khata, Month, Investments, Notes (read, edit, new, share).
 - Shared notes: encrypted in the browser with a fresh key that lives only in the link's `#fragment`.
 - Cards, IDs, passwords, wallet photos and SMS items never reach the sync server (`staysOnPhone` in
   `app/src/lib/vault.ts`), so the web app cannot see them, by design. This stays so.
 - Sync speed (1.23.0): the phone pushes 1.5 s after an edit and pulls every 20 s while on screen and at once when
   opened; the web app pulls every 12 s. A change shows on the other side within about 20 s.
-
-## To go live (owner, once)
-
-The live sync server still runs the 1.20 code. The agent could not deploy it (deploys to the live Cloudflare
-account need the owner's go-ahead). At the repo root, signed in to the first Cloudflare account:
-
-```
-npm run db:init     # adds the shares table (CREATE ... IF NOT EXISTS, safe to run again)
-npm run deploy      # worker with ALLOWED_ORIGINS=https://abraralis.github.io (wrangler.jsonc vars)
-```
-
-Then open `/kozu/app/`, paste the link code (phone: Settings › Sync › Copy link code) and the password.
 
 ## Next
 

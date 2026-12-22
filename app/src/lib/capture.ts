@@ -7,10 +7,11 @@ import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { PermissionsAndroid, Platform } from "react-native";
 import DocumentScanner from "react-native-document-scanner-plugin";
-import { listSms } from "../../modules/kosh-sms";
+import { listSms, clearNotices, listNotices, setNoticeApps } from "../../modules/kosh-sms";
 import type { Account, Txn } from "./money";
 import { today, isParty } from "./money";
 import { planSms } from "./sms";
+import { linesOf } from "./statement";
 import { SETTINGS_ID, useVault } from "./vault";
 import { saveSettings, type Settings } from "./hooks";
 
@@ -34,6 +35,12 @@ export async function pickImages(max = 10): Promise<string[]> {
 export async function readText(uri: string) {
   const r = await TextRecognition.recognize(uri);
   return r.text || "";
+}
+
+/** The text of a page as lines, put back together from where each piece sits (tables come out column by column otherwise). */
+export async function readLines(uri: string) {
+  const r = await TextRecognition.recognize(uri);
+  return linesOf(r.blocks.flatMap((b) => b.lines).flatMap((l) => (l.frame ? [{ text: l.text, x: l.frame.left, y: l.frame.top, h: l.frame.height }] : [])));
 }
 
 /** Read text from the photo turned by 90 or 270 degrees: a card held sideways in the shot. */
@@ -81,16 +88,22 @@ export async function markSmsDone(ids: (string | undefined)[]) {
   await saveSettings({ smsDone: Array.from(new Set([...add, ...cur])).slice(0, 600) });
 }
 
+let told = "";
 async function checkSmsOnce(settings: Settings, accounts: Account[], txns: Txn[]) {
-  if (!settings.smsOn || !(await smsPermission(false))) return 0;
+  // The choice of apps syncs between phones; tell this phone's listener once per change.
+  const pick = (settings.noticeApps || []).join();
+  if (pick !== told) { told = pick; await setNoticeApps(settings.noticeApps || []).catch(() => {}); }
+  const notices = settings.noticeApps?.length ? await listNotices().catch(() => []) : [];
+  const smsOk = !!settings.smsOn && (await smsPermission(false));
+  if (!smsOk && !notices.length) return 0;
   // Read the newest settings, not the ones from the last render.
   settings = ((useVault.getState().data.settings as any)?.[SETTINGS_ID] as Settings) || settings;
-  if (useVault.getState().status !== "open" || !settings.smsOn) return 0;
+  if (useVault.getState().status !== "open") return 0;
   const since = settings.smsSince || Date.now() - 3 * 86400_000;
   // Pages of 500, oldest first: a long backlog is read in full and nothing in between is skipped.
   const PAGE = 500;
   const list: Awaited<ReturnType<typeof listSms>> = [];
-  for (let from = since, i = 0; i < 6; i++) {
+  for (let from = since, i = 0; smsOk && i < 6; i++) {
     const page = await listSms(from, PAGE);
     list.push(...page);
     if (page.length < PAGE) break;
@@ -98,10 +111,15 @@ async function checkSmsOnce(settings: Settings, accounts: Account[], txns: Txn[]
     from = Math.max(...page.map((m) => m.date));
   }
   const v = useVault.getState();
-  if (v.status !== "open" || !v.data.settings[SETTINGS_ID]?.smsOn) return 0;
-  const { add, joined, newest } = planSms(list, since, v.data as any, settings.smsDone || [], accounts, settings.rules);
+  if (v.status !== "open" || (smsOk && !v.data.settings[SETTINGS_ID]?.smsOn)) return 0;
+  const picked = new Set(((v.data.settings[SETTINGS_ID] as any)?.noticeApps || []) as string[]);
+  const all = [...list, ...notices.filter((n) => picked.has(n.app)).map((n) => ({ _id: `n:${n.app}:${n.at}`, address: "", title: n.title, body: n.text, date: n.at }))].sort((a, b) => a.date - b.date);
+  const { add, joined, touched } = planSms(all, since, v.data as any, settings.smsDone || [], accounts, settings.rules);
   if (add.length || joined.length) await v.putMany("pending", [...add, ...joined]);
-  await saveSettings({ smsSince: newest });
+  if (touched.length) await v.putMany("txn", touched);
+  // Where the SMS inbox was read up to; app notifications have their own list, emptied once they are saved here.
+  if (smsOk) await saveSettings({ smsSince: list.reduce((n, m) => Math.max(n, m.date + 1), since) });
+  if (notices.length) await clearNotices(Math.max(...notices.map((n) => n.at))).catch(() => {});
   return add.length;
 }
 

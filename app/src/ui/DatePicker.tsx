@@ -1,6 +1,6 @@
 // One calendar for jumping far back without tapping arrows: a month of days (Today's date title), or a year of
 // months (Khata's Month view, and the day picker's own month title). Pure JS, so no native picker to match the
-// theme; a centred card that fades in, Back closes it. Future dates are shown but can't be picked.
+// theme; a centred card that fades in, Back closes it. Future dates are shown but can't be picked, unless `future` is set.
 import { useEffect, useState } from "react";
 import { Modal, Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
@@ -23,9 +23,11 @@ type Props = {
   onPick: (v: string) => void;
   /** Days (YYYY-MM-DD) that get a small dot: days with spending. */
   marks?: Map<string, number>;
+  /** Days after today can be picked too (maturity, listing day). */
+  future?: boolean;
 };
 
-export function DatePicker({ visible, onClose, mode, value, onPick, marks }: Props) {
+export function DatePicker({ visible, onClose, mode, value, onPick, marks, future: ahead }: Props) {
   const t = useTheme();
   const now = today();
   const [ny, nm] = now.split("-").map(Number);
@@ -44,13 +46,13 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks }: Pro
 
   const shiftMonth = (n: number) => {
     const d = new Date(y, m - 1 + n, 1);
-    if (d.getFullYear() * 12 + d.getMonth() > ny * 12 + nm - 1) return;
+    if (!ahead && d.getFullYear() * 12 + d.getMonth() > ny * 12 + nm - 1) return;
     haptic.tap();
     setY(d.getFullYear());
     setM(d.getMonth() + 1);
   };
   const shiftYear = (n: number) => {
-    if (y + n > ny) return;
+    if (!ahead && y + n > ny) return;
     haptic.tap();
     setY(y + n);
   };
@@ -65,7 +67,7 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks }: Pro
   const count = new Date(y, m, 0).getDate();
   const cells: (number | null)[] = [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
   while (cells.length % 7) cells.push(null);
-  const canNext = view === "days" ? y * 12 + m < ny * 12 + nm : y < ny;
+  const canNext = ahead || (view === "days" ? y * 12 + m < ny * 12 + nm : y < ny);
 
   return (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
@@ -98,7 +100,7 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks }: Pro
                           const key = `${y}-${pad(m)}-${pad(d)}`;
                           const on = key === value;
                           const isToday = key === now;
-                          const future = key > now;
+                          const future = !ahead && key > now;
                           const dot = !!marks?.get(key);
                           return (
                             <Press key={i} testID={`pick-${key}`} disabled={future} scaleTo={0.9} accessibilityLabel={key}
@@ -118,7 +120,7 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks }: Pro
                   <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
                     {MONTHS.map((name, i) => {
                       const mo = i + 1;
-                      const future = y * 12 + mo > ny * 12 + nm;
+                      const future = !ahead && y * 12 + mo > ny * 12 + nm;
                       const on = y === vy && mo === vm;
                       return (
                         <View key={name} style={{ width: "33.33%", padding: 4 }}>

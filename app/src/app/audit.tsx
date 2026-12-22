@@ -11,6 +11,7 @@ import { Icon } from "../ui/Icon";
 import { Empty, IconButton, Press, T, rupees, usePrivacy } from "../ui/kit";
 import { hiddenMoney } from "../lib/currency";
 import { txnLook } from "../ui/money";
+import { Page } from "../ui/Page";
 import { space, useTheme } from "../ui/theme";
 
 export default function Audit() {
@@ -24,7 +25,7 @@ export default function Audit() {
   const when = (at: number) => (at ? new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Earlier");
   const m = (n: number) => (hide ? hiddenMoney(undefined, "••") : rupees(n));
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
         <T v="headline" center style={{ flex: 1 }}>Changes</T>
@@ -53,6 +54,6 @@ export default function Audit() {
           </Press>
         )}
       />
-    </View>
+    </Page>
   );
 }

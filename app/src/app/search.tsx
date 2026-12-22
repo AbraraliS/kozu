@@ -5,12 +5,14 @@ import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from "rea
 import { SectionList, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { typeOf, isSecretType } from "../lib/cards";
-import { useBalances, useCards, useDiaries, useHoldings, useNotes } from "../lib/hooks";
+import { useBalances, useCards, useDiaries, useHoldings, useIpos, useNotes } from "../lib/hooks";
 import { isParty, kindOf, type Account, type Txn } from "../lib/money";
+import { resultLine } from "../features/ipo";
 import { searchAll } from "../lib/search";
 import { Icon, KIND_ICON } from "../ui/Icon";
 import { Amount, IconButton, Press, T } from "../ui/kit";
 import { EntryRow } from "../ui/money";
+import { Page } from "../ui/Page";
 import { font, radius, space, useTheme } from "../ui/theme";
 
 const cardLabel = (c: Record<string, any>) => [c.owner ? `${c.owner}'s` : "", c.bank || c.title || c.store || c.website, typeOf(c.cardType).label].filter(Boolean).join(" · ");
@@ -22,11 +24,12 @@ export default function Search() {
   const cards = useCards();
   const notes = useNotes();
   const holdings = useHoldings();
+  const ipos = useIpos();
   const [q, setQ] = useState("");
   const dq = useDeferredValue(q); // typing stays instant on big diaries
   const input = useRef<any>(null);
   const diary = useDiaries();
-  const r = useMemo(() => searchAll({ accounts, txns, cards, notes: notes as any, holdings: holdings as any, diary: diary as any, cardLabel }, dq), [accounts, txns, cards, notes, holdings, diary, dq]);
+  const r = useMemo(() => searchAll({ accounts, txns, cards, notes: notes as any, holdings: holdings as any, ipos, diary: diary as any, cardLabel }, dq), [accounts, txns, cards, notes, holdings, ipos, diary, dq]);
 
   const sections = [
     { key: "pages", title: "Pages", data: r.pages as any[] },
@@ -34,6 +37,7 @@ export default function Search() {
     { key: "cards", title: "Wallet", data: r.cards },
     { key: "notes", title: "Notes", data: r.notes as any[] },
     { key: "holdings", title: "Investments", data: r.holdings as any[] },
+    { key: "ipos", title: "IPOs", data: r.ipos as any[] },
     { key: "diary", title: "Diary", data: r.diary as any[] },
   ].filter((s) => s.data.length);
 
@@ -60,11 +64,12 @@ export default function Search() {
       return <Line icon="edit" tint={t.orange} title={item.title || "Untitled"} sub={first} last={last} onPress={() => router.push({ pathname: "/note/[id]", params: { id: item.id } })} />;
     }
     if (key === "diary") return <Line icon="diary" tint={t.accent} title={item.date} sub={String(item.text || "").split("\n")[0]} last={last} onPress={() => router.push({ pathname: "/diary/[date]", params: { date: item.date } })} />;
+    if (key === "ipos") return <Line icon="invest" tint={t.accent} title={item.name} sub={resultLine(item)} last={last} onPress={() => router.push({ pathname: "/ipo/[id]", params: { id: item.id } })} />;
     return <Line icon="chart" tint={t.green} title={item.name} sub={item.where || ""} last={last} onPress={() => router.push({ pathname: "/holding", params: { id: item.id } })} />;
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 8 }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, height: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: t.fill }}>
@@ -91,7 +96,7 @@ export default function Search() {
         )}
         ListEmptyComponent={<T v="callout" c="label3" center style={{ marginTop: 48 }}>{dq.trim() ? `Nothing found for "${dq.trim()}"` : "Type a name, place, note or amount"}</T>}
       />
-    </View>
+    </Page>
   );
 }
 

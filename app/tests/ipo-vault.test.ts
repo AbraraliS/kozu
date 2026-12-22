@@ -1,0 +1,83 @@
+// The IPO tracker against a real (in-memory, encrypted) vault: pages are made, entries stay in step, undo works.
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { memoryStore } from "../src/lib/store";
+import { getStore, setStore, useVault } from "../src/lib/vault";
+import { IPO_PAGE_ID, newApp, setResult, type Demat, type Ipo } from "../src/lib/ipo";
+import { removeIpo, saveDemat, saveIpo } from "../src/lib/ipoStore";
+import { balances, type Account, type Txn } from "../src/lib/money";
+import { SETTINGS_ID } from "../src/lib/vault";
+
+const v = () => useVault.getState();
+const accounts = () => Object.values(v().data.account) as unknown as Account[];
+const txns = () => Object.values(v().data.txn) as unknown as Txn[];
+const bal = () => balances(accounts(), txns());
+const bank = () => accounts().find((a) => a.name === "Bank")!.id;
+
+beforeAll(async () => {
+  setStore(memoryStore());
+  await v().init();
+  await v().createVault("a long test password");
+});
+beforeEach(async () => {
+  for (const i of Object.keys(v().data.ipo)) await removeIpo(i);
+});
+
+const start = async (p: Partial<Demat> = {}) => {
+  const d = await saveDemat({ id: "", name: "Asha", mine: false, route: "send", bank: bank(), ...p });
+  return saveIpo({ name: "Example Ltd", price: 100, lot: 150, apps: [{ ...newApp(d, 1, "2026-12-01"), id: "a1" }] } as Omit<Ipo, "id">);
+};
+
+describe("IPO tracker in the vault", () => {
+  it("makes the holder's page and the shares page once, and moves the money", async () => {
+    const i = await start();
+    const asha = accounts().filter((a) => a.name === "Asha");
+    expect(asha).toHaveLength(1);
+    expect(bal()[asha[0].id]).toBe(15000);
+    expect(v().data.account[IPO_PAGE_ID]).toBeUndefined(); // not until shares are allotted
+    await saveIpo(setResult(i, "a1", 150, "2026-12-04"));
+    expect(bal()).toMatchObject({ [asha[0].id]: 0, [IPO_PAGE_ID]: 15000, [bank()]: -15000 });
+    expect(v().data.account[IPO_PAGE_ID]).toMatchObject({ kind: "investment", name: "IPO shares" });
+  });
+  it("two quick saves do not book twice", async () => {
+    const i = await start();
+    await Promise.all([saveIpo(i), saveIpo({ ...i, price: 110 }), saveIpo({ ...i, price: 120 })]);
+    expect(txns().filter((t) => t.ipo === i.id).map((t) => t.amount)).toEqual([18000]);
+  });
+  it("deleting takes its entries along; undo brings everything back", async () => {
+    const before = bal()[bank()];
+    const i = await start();
+    const undo = await removeIpo(i.id);
+    expect(bal()[bank()]).toBe(before);
+    expect(txns().some((t) => t.ipo === i.id)).toBe(false);
+    await undo();
+    expect(v().data.ipo[i.id]).toMatchObject({ name: "Example Ltd" });
+    expect(bal()[bank()]).toBe(before - 15000);
+  });
+  it("restoring from the recycle bin writes the entries again", async () => {
+    const i = await start();
+    await removeIpo(i.id);
+    const b = Object.values(v().data.bin).find((x: any) => x.of === "ipo" && x.rec.id === i.id)!;
+    await v().restore(b.id);
+    await saveIpo(v().data.ipo[i.id] as any);
+    expect(txns().filter((t) => t.ipo === i.id)).toHaveLength(1);
+  });
+  it("a deleted holder's page is made again on the next save", async () => {
+    const i = await start();
+    await v().remove("account", i.apps[0].page!, { forever: true });
+    const again = await saveIpo(i);
+    expect(accounts().find((a) => a.id === again.apps[0].page)?.name).toBe("Asha");
+  });
+  it("keeps demats in settings and survives a lock", async () => {
+    const i = await start();
+    expect((v().data.settings[SETTINGS_ID] as any).demats.filter((d: Demat) => d.name === "Asha").length).toBeGreaterThan(0);
+    v().lock();
+    await v().unlockPassword("a long test password");
+    expect(v().data.ipo[i.id]).toMatchObject({ name: "Example Ltd" });
+    expect(JSON.stringify(await getStore().all())).not.toContain("Example Ltd");
+  });
+  it("syncs between phones, encrypted", async () => {
+    const i = await start();
+    expect((await getStore().get(i.id))!.dirty).toBe(1);
+    expect((await getStore().get(i.id))!.blob).toMatch(/^k1\./);
+  });
+});

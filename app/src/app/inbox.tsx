@@ -10,6 +10,7 @@ import { Button, Card, Empty, IconButton, T, haptic } from "../ui/kit";
 import { NavHeader } from "../ui/Screen";
 import { EntryRow } from "../ui/money";
 import { toast } from "../ui/toast";
+import { Page } from "../ui/Page";
 import { space, useTheme } from "../ui/theme";
 
 export default function Inbox() {
@@ -18,18 +19,18 @@ export default function Inbox() {
   const pending = usePending();
   const accounts = useAccounts();
   const addAll = async () => {
-    const ok = pending.filter((p) => (p.proposal.kind === "income" ? p.proposal.to : p.proposal.from));
+    const ok = pending.filter((p) => !p.maybe && (p.proposal.kind === "income" ? p.proposal.to : p.proposal.from));
     await saveProposals(ok.map((p) => p.proposal), "sms");
-    await markSmsDone(ok.map((p) => p.smsId));
+    await markSmsDone(ok.flatMap((p) => [p.smsId, ...(p.also || [])]));
     for (const p of ok) await useVault.getState().remove("pending", p.id);
     haptic.success();
     toast(`${ok.length} added`);
     if (ok.length === pending.length) router.back();
   };
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 12, paddingBottom: 140 }}>
-        <View style={{ marginBottom: space.l }}><NavHeader title="From your bank" /></View>
+        <View style={{ marginBottom: space.l }}><NavHeader title="New payments" /></View>
         {pending.length ? (
           <Card pad={false}>
             {pending.map((p, i) => (
@@ -39,8 +40,8 @@ export default function Inbox() {
                   router.push("/review");
                 }} />
                 <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: space.l, paddingBottom: 12, borderBottomWidth: i === pending.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
-                  <T v="caption" c="label3" style={{ flex: 1 }} lines={2}>{p.raw}</T>
-                  <Button title="Skip" kind="secondary" small onPress={async () => { await markSmsDone([p.smsId]); await useVault.getState().remove("pending", p.id); }} />
+                  <T v="caption" c="label3" style={{ flex: 1 }} lines={2}>{p.maybe ? "Looks like one you already wrote" : p.raw}</T>
+                  <Button title="Skip" kind="secondary" small onPress={async () => { await markSmsDone([p.smsId, ...(p.also || [])]); await useVault.getState().remove("pending", p.id); }} />
                 </View>
               </View>
             ))}
@@ -51,9 +52,9 @@ export default function Inbox() {
       </ScrollView>
       {pending.length ? (
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: space.l, paddingBottom: insets.bottom + space.l }}>
-          <Button title={`Add all ${pending.length}`} onPress={addAll} />
+          <Button title={`Add ${pending.filter((p) => !p.maybe).length}`} disabled={pending.every((p) => p.maybe)} onPress={addAll} />
         </View>
       ) : null}
-    </View>
+    </Page>
   );
 }

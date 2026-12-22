@@ -1,14 +1,20 @@
-# Notes: write a note with a checklist, tick an item, find it by search.
+# Notes: write on the page, pick a look, find it in the list. The page is a web view: its lines are found by text.
 appId: dev.criza.kosh
 ---
 - runFlow: start.yaml
 - runFlow: { file: unlock.yaml }
 - tapOn: { id: "tab-notes" }
 - tapOn: { id: "new-note" }
+- extendedWaitUntil: { visible: { id: "note-editor" }, timeout: 10000 }
 - inputText: "Shopping"
-- tapOn: { id: "add-check" }
-- inputText: "Milk"
+- pressKey: Enter
+- inputText: "Milk and bread"
+- takeScreenshot: shots/09-note-page
 - hideKeyboard
+- tapOn: { id: "note-more" }
+- tapOn: { id: "note-style" }
+- takeScreenshot: shots/09-note-look
+- tapOn: { id: "panel-close" }
 - tapOn: "Back"
 - extendedWaitUntil: { visible: { id: "note-Shopping" }, timeout: 5000 }
 - takeScreenshot: shots/10-notes

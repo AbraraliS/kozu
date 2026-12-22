@@ -37,3 +37,10 @@ describe("search", () => {
     expect(searchAll(d, "zerodha").holdings.length).toBe(1);
   });
 });
+
+it("finds IPOs by company, holder or broker", () => {
+  const ipos = [{ id: "i", name: "Example Ltd", apps: [{ name: "Asha", broker: "Groww" }] }];
+  const d = { accounts: [], txns: [], cards: [], notes: [], holdings: [], ipos, cardLabel: () => "" };
+  for (const q of ["example", "asha groww", "ipo"]) expect(searchAll(d, q).ipos).toHaveLength(1);
+  expect(searchAll(d, "other").total).toBe(0);
+});

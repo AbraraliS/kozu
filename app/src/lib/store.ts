@@ -10,6 +10,8 @@ export interface Store {
   put(row: Row): Promise<void>;
   putMany(rows: Row[]): Promise<void>;
   all(): Promise<Row[]>;
+  /** Live records without photos: all that unlocking needs. Photos are read one by one when shown. */
+  records(): Promise<Row[]>;
   dirty(): Promise<Row[]>;
   markClean(id: string, updatedAt: number): Promise<void>;
   wipe(): Promise<void>;
@@ -41,6 +43,9 @@ export function memoryStore(): Store {
     },
     async all() {
       return [...rows.values()].map((r) => ({ ...r }));
+    },
+    async records() {
+      return [...rows.values()].filter((r) => !r.deleted && !r.id.startsWith("p_")).map((r) => ({ ...r }));
     },
     async dirty() {
       return [...rows.values()].filter((r) => r.dirty).map((r) => ({ ...r }));

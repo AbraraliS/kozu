@@ -4,13 +4,14 @@ import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Share, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { friendlyError } from "../lib/errors";
 import { shareNoteLink } from "../lib/sync";
 import { away, useVault } from "../lib/vault";
 import { Toggle, Button, Card, Field, Segmented, T, haptic } from "../ui/kit";
 import { toast } from "../ui/toast";
+import { Page } from "../ui/Page";
+import { SheetScroll } from "../ui/SheetScroll";
 import { space, useTheme } from "../ui/theme";
 
 const TTLS: [string, string][] = [["1", "1 day"], ["7", "7 days"], ["30", "30 days"]];
@@ -46,9 +47,12 @@ export default function NoteShare() {
   const copy = async (label: string, text: string) => { await Clipboard.setStringAsync(text); haptic.tap(); toast(`${label} copied`); };
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <KeyboardAwareScrollView bottomOffset={32} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: space.xl, paddingBottom: insets.bottom + 40, gap: space.m }}>
-        <T v="title">Share link</T>
+    <Page>
+      <SheetScroll keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: space.xl, paddingBottom: insets.bottom + 40, gap: space.m }}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <T v="title" style={{ flex: 1 }}>Share link</T>
+          <Button testID="shares-open" small kind="plain" title="My links" onPress={() => router.push("/shares")} />
+        </View>
         {!made ? (
           <>
             <Segmented value={mode} options={[["public", "Anyone with link"], ["private", "Password"]]} onChange={setMode} />
@@ -78,7 +82,7 @@ export default function NoteShare() {
               <T v="callout" selectable style={{ marginTop: 4 }}>{made.link}</T>
               <View style={{ flexDirection: "row", gap: 8, marginTop: space.m }}>
                 <Button title="Copy" icon="copy" small kind="secondary" style={{ flex: 1 }} onPress={() => copy("Link", made.link)} />
-                <Button title="Send" icon="share" small style={{ flex: 1 }} onPress={() => away(() => Share.share({ message: made.link }))} />
+                <Button title="Send" icon="share" small style={{ flex: 1 }} onPress={() => away(() => Share.share({ message: made.link })).catch(() => {})} />
               </View>
             </Card>
             {made.password ? (
@@ -92,7 +96,7 @@ export default function NoteShare() {
             <Button title="Done" kind="secondary" onPress={() => router.back()} />
           </>
         )}
-      </KeyboardAwareScrollView>
-    </View>
+      </SheetScroll>
+    </Page>
   );
 }

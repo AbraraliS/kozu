@@ -19,8 +19,9 @@ import { toast } from "../../ui/toast";
 import { useBalances } from "../../lib/hooks";
 import { copySecret } from "../../lib/clip";
 import { verifyUser } from "../../lib/biometric";
+import { Page } from "../../ui/Page";
 import { radius, space, useTheme } from "../../ui/theme";
-import { WalletCard } from "../../ui/WalletCard";
+import { FlipCard, WalletCard } from "../../ui/WalletCard";
 
 const copy = copySecret;
 
@@ -40,6 +41,7 @@ export default function CardDetail() {
   }, [c, cardMap]);
   const { accounts, bal } = useBalances();
   const [reveal, setReveal] = useState(false);
+  const [back, setBack] = useState(false);
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const [photos, setPhotos] = useState<string[]>([]);
   const [big, setBig] = useState<"code" | string | null>(null);
@@ -59,7 +61,7 @@ export default function CardDetail() {
   const filled = ty.fields.filter((f) => c[f.key]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Page>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: space.l }}>
           <IconButton icon="back" label="Back" onPress={() => router.back()} />
@@ -80,7 +82,9 @@ export default function CardDetail() {
           </View>
         ) : (
           <Pressable onPress={async () => { if (reveal || (await verifyUser("Show the number"))) setReveal(!reveal); }}>
-            <WalletCard testID="card-face" c={c} width={width - space.l * 2} reveal={reveal} />
+            {c.cardType === "payment"
+              ? <FlipCard testID="card-face" c={c} width={width - space.l * 2} reveal={reveal} back={back} onBack={setBack} />
+              : <WalletCard testID="card-face" c={c} width={width - space.l * 2} reveal={reveal} />}
           </Pressable>
         )}
 
@@ -90,6 +94,7 @@ export default function CardDetail() {
           {secret && c.url ? <Action icon="globe" label="Open site" onPress={() => Linking.openURL(/^https?:/i.test(String(c.url)) ? String(c.url) : `https://${c.url}`).catch(() => toast("Could not open the site", { error: true }))} /> : null}
           {c.barcode ? <Action icon="qr" label="Show code" onPress={() => setBig("code")} /> : null}
           {c.number ? <Action testID="copy-number" icon="copy" label="Copy number" onPress={() => copy(ty.fields.find((f) => f.key === "number")?.label || "Number", String(c.number).replace(/\s/g, ""))} /> : null}
+          {c.cardType === "payment" ? <Action testID="card-flip" icon="repeat" label={back ? "Front" : "Turn over"} onPress={() => { haptic.light(); setBack(!back); }} /> : null}
           {photos.length ? <Action icon="photo" label="Photos" onPress={() => setBig(photos[0])} /> : null}
         </View>
 
@@ -220,7 +225,7 @@ export default function CardDetail() {
         </Pressable>
       </Modal>
       {big && big !== "code" ? <PhotoViewer photos={photos} start={Math.max(0, photos.indexOf(big))} title={c.bank || c.store || c.org || c.title || ty.label} onClose={() => setBig(null)} /> : null}
-    </View>
+    </Page>
   );
 }
 

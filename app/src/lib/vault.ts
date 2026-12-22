@@ -1,6 +1,7 @@
 // The open vault: the key, decrypted records in memory and every change that is saved.
 // The vault key lives only in this module while unlocked; locking drops it. Fingerprint unlock
 // keeps a copy in the Android Keystore through expo-secure-store (see biometric.ts), never here.
+import { lru } from "./lru";
 import { withRevision } from "./audit";
 import { create } from "zustand";
 import * as C from "./crypto";
@@ -13,10 +14,12 @@ export const setStore = (s: Store) => (store = s);
 export const getStore = () => store;
 
 let vaultKey: C.VaultKey | null = null;
-const photoCache = new Map<string, string>();
+// Photos shown lately, up to about 24 MB of text; older ones are read and opened again when needed.
+const photoCache = lru(24_000_000);
 
+import { filesIn } from "./notes";
 import { BINNABLE, binExpired, type BinItem } from "./bin";
-export const TYPES = ["account", "txn", "card", "note", "diary", "count", "pending", "settings", "recurring", "chat", "holding", "bin"] as const;
+export const TYPES = ["account", "txn", "card", "note", "diary", "count", "pending", "settings", "recurring", "chat", "holding", "ipo", "notever", "bin"] as const;
 export type RecType = (typeof TYPES)[number];
 export type Rec = { id: string; type: RecType; createdAt: number; updatedAt: number; [k: string]: any };
 type Data = Record<RecType, Record<string, Rec>>;
@@ -59,8 +62,8 @@ type State = {
   unlockCode(code: string): Promise<void>;
   cancelCode(): void;
   /** Turn 2FA on with a key the person added to their authenticator, proven by its current code. */
-  enable2fa(secret: string, code: string): Promise<void>;
-  disable2fa(code: string): Promise<void>;
+  enable2fa(secret: string, code: string, own?: boolean): Promise<void>;
+  disable2fa(code?: string): Promise<void>;
   lock(): void;
   put<T extends Partial<Rec>>(type: RecType, value: T): Promise<Rec & T>;
   putMany(type: RecType, values: Partial<Rec>[]): Promise<Rec[]>;
@@ -68,7 +71,7 @@ type State = {
   remove(type: RecType, id: string, opts?: { forever?: boolean }): Promise<void>;
   restore(binId: string): Promise<void>;
   /** A photo taken out of a note or card waits in the bin too; restoring puts it back where it was. */
-  binPhoto(photoId: string, parentType: "note" | "card", parentId: string | undefined, at: number): Promise<void>;
+  binPhoto(photoId: string, parentType: "note" | "card" | "diary", parentId: string | undefined, at: number, block?: object): Promise<void>;
   emptyBin(onlyExpired?: boolean): Promise<number>;
   /** Erase everything on this phone: records, photos and keys. Back to first setup. */
   eraseEverything(): Promise<void>;
@@ -100,12 +103,13 @@ async function failedTry() {
 // The sync server holds only the money side (pages, entries, notes, settings). Wallet cards, IDs, passwords,
 // net banking, keys, their old values in the bin and their photos stay on this phone; the encrypted backup file
 // is the one place that holds everything. Such rows are written "clean", so sync never sends them.
-export const staysOnPhone = (type: string, rec?: any) => type === "card" || (type === "pending" && rec?.source === "sms") ||
+export const staysOnPhone = (type: string, rec?: any) => type === "card" || type === "notever" || (type === "pending" && rec?.source === "sms") ||
   (type === "bin" && (rec?.of === "card" || (rec?.of === "pending" && rec.rec?.source === "sms")));
 /** Ids of every row that must not be on the server (sent so the server deletes any copy an older version made). */
 export function phoneOnlyIds(data: Data = useVault.getState().data) {
   const ids: string[] = [];
   for (const c of Object.values(data.card) as any[]) ids.push(c.id, ...((c.photos as string[]) || []));
+  ids.push(...Object.keys(data.notever));
   for (const p of Object.values(data.pending)) if (staysOnPhone("pending", p)) ids.push(p.id);
   for (const b of Object.values(data.bin) as any[]) if (staysOnPhone("bin", b)) ids.push(b.id, ...((b.rec?.photos as string[]) || []));
   return ids.filter(Boolean);
@@ -150,11 +154,14 @@ async function setPassword(key: Uint8Array, info: KeyInfo, password: string, onP
   else delete info.portable;
 }
 
-const totpSecret = (key: Uint8Array, info: KeyInfo) => (info.totp ? C.decryptJson<{ secret: string }>(key, "totp", info.totp).secret : null);
+/** `own`: Kozu itself shows the codes (no authenticator app), so a phone that already holds the vault is not asked
+ *  for one: it would have to open Kozu to read it. Everything that signs in from outside still needs the code. */
+const totpOf = (key: Uint8Array, info: KeyInfo) => (info.totp ? C.decryptJson<{ secret: string; own?: boolean }>(key, "totp", info.totp) : null);
+const totpSecret = (key: Uint8Array, info: KeyInfo) => totpOf(key, info)?.secret ?? null;
 /** Checks a 2FA code (wrong codes count toward the wrong-try wait). No 2FA: always fine. */
 async function checkCode(key: Uint8Array, info: KeyInfo, code?: string) {
   const secret = totpSecret(key, info);
-  if (!secret) return;
+  if (!secret || totpOf(key, info)?.own) return;
   await notLockedOut();
   if (!C.totpOk(secret, code || "")) {
     await failedTry();
@@ -163,8 +170,10 @@ async function checkCode(key: Uint8Array, info: KeyInfo, code?: string) {
   await store.delMeta("tries");
   await store.setMeta("code-at", Date.now());
 }
-export async function twofaOn() {
-  return !!(await store.getMeta<KeyInfo>("keyinfo"))?.totp;
+/** Two-step login: off, with codes from an authenticator app, or with Kozu's own codes. */
+export async function twofaKind(): Promise<"off" | "app" | "own"> {
+  const info = await store.getMeta<KeyInfo>("keyinfo");
+  return !info?.totp ? "off" : vaultKey && totpOf(vaultKey, info)?.own ? "own" : "app";
 }
 
 export const useVault = create<State>((set, get) => ({
@@ -230,7 +239,7 @@ export const useVault = create<State>((set, get) => ({
       await saveKeyinfo(key, info);
     }
     // 2FA: a code now and then (every 14 days on this phone), not on every unlock. Fingerprint unlock skips it.
-    if (info.totp && Date.now() - ((await store.getMeta<number>("code-at")) || 0) > CODE_EVERY_MS) {
+    if (info.totp && !totpOf(key, info)?.own && Date.now() - ((await store.getMeta<number>("code-at")) || 0) > CODE_EVERY_MS) {
       pendingKey = key;
       set({ status: "code" });
       return;
@@ -314,11 +323,11 @@ export const useVault = create<State>((set, get) => ({
     return code;
   },
 
-  async enable2fa(secret, code) {
+  async enable2fa(secret, code, own) {
     if (!vaultKey) throw new Error("Vault is locked");
     if (!C.totpOk(secret, code)) throw new C.VaultError("bad_code", "That code does not match. Check the time on this phone and try the newest code.");
     const info = (await store.getMeta<KeyInfo>("keyinfo"))!;
-    info.totp = C.encryptJson(vaultKey, "totp", { secret });
+    info.totp = C.encryptJson(vaultKey, "totp", { secret, ...(own ? { own } : {}) });
     info.changedAt = Date.now();
     await saveKeyinfo(vaultKey, info);
     await store.setMeta("code-at", Date.now());
@@ -372,7 +381,7 @@ export const useVault = create<State>((set, get) => ({
   async putMany(type, values) {
     if (!vaultKey) throw new Error("Vault is locked");
     const now = Date.now();
-    const recs = values.map((v, i) => ({ ...v, type, id: v.id || C.newId(), createdAt: v.createdAt || now + i, updatedAt: now }) as Rec);
+    const recs = values.map((v, i) => ({ ...v, type, id: v.id || C.newId(), createdAt: v.createdAt || (v.id && get().data[type]?.[v.id]?.createdAt) || now + i, updatedAt: now }) as Rec);
     await store.putMany(recs.map((r) => ({ id: r.id, updatedAt: now, deleted: 0, dirty: staysOnPhone(type, r) ? 0 : 1, blob: C.encryptJson(vaultKey!, r.id, r) })));
     set((s) => ({ data: { ...s.data, [type]: { ...s.data[type], ...Object.fromEntries(recs.map((r) => [r.id, r])) } }, version: s.version + 1 }));
     changed();
@@ -393,25 +402,26 @@ export const useVault = create<State>((set, get) => ({
     changed();
   },
 
-  async binPhoto(photoId, parentType, parentId, at) {
-    await get().put("bin", { of: "photo", rec: { id: photoId, parentType, parentId, at, photos: [photoId] }, deletedAt: Date.now() } as any);
+  async binPhoto(photoId, parentType, parentId, at, block) {
+    await get().put("bin", { of: "photo", rec: { id: photoId, parentType, parentId, at, block, photos: [photoId] }, deletedAt: Date.now() } as any);
   },
 
   async restore(binId) {
     const b = get().data.bin[binId] as unknown as BinItem | undefined;
     if (!b) return;
     if (b.of === "photo") {
-      const { id: pid, parentType, parentId, at } = b.rec || {};
+      const { id: pid, parentType, parentId, at, block } = b.rec || {};
+      const line = block || { k: "p", text: pid };
       const parent = parentId ? (get().data[parentType as RecType]?.[parentId] as any) : null;
-      if (parent && parentType === "note") {
+      if (parent && (parentType === "note" || parentType === "diary")) {
         const blocks = [...(parent.blocks || [])];
-        blocks.splice(Math.min(at ?? blocks.length, blocks.length), 0, { k: "p", text: pid });
-        await get().put("note", { ...parent, blocks });
+        blocks.splice(Math.min(at ?? blocks.length, blocks.length), 0, line);
+        await get().put(parentType, { ...parent, blocks });
       } else if (parent && parentType === "card") {
         await get().put("card", { ...parent, photos: Array.from(new Set([...(parent.photos || []), pid])) });
       } else {
         // The note or card is gone too: the photo comes back as its own note.
-        await get().put("note", { title: "Restored photo", blocks: [{ k: "p", text: pid }] } as any);
+        await get().put("note", { title: line.au ? "Restored voice note" : "Restored photo", blocks: [line] } as any);
       }
       await get().remove("bin", binId, { forever: true });
       return;
@@ -423,14 +433,19 @@ export const useVault = create<State>((set, get) => ({
   async emptyBin(onlyExpired) {
     const items = Object.values(get().data.bin) as unknown as BinItem[];
     let n = 0;
+    // A picture put back with Undo, or used by another note too, is kept even when it once went to the bin.
+    const used = filesInUse(get().data);
     for (const b of items) {
       if (onlyExpired && !binExpired(b)) continue;
       // Photos of a card or note go with it for good.
-      const photos: string[] = [...(b.rec?.photos || []), ...((b.rec?.blocks || []).filter((x: any) => x.k === "p").map((x: any) => x.text))];
-      for (const p of photos) await deletePhoto(p).catch(() => {});
+      const photos: string[] = [...(b.rec?.photos || []), ...filesIn(b.rec?.blocks), ...(b.rec?.cover ? [b.rec.cover] : [])];
+      for (const p of photos) if (!used.has(p)) await deletePhoto(p).catch(() => {});
       await get().remove("bin", b.id, { forever: true });
       n++;
     }
+    // Earlier versions of a note go when the note itself is gone for good.
+    const left = new Set([...Object.keys(get().data.note), ...Object.values(get().data.bin).map((b) => b.rec?.id)]);
+    for (const v of Object.values(get().data.notever)) if (!left.has(v.note)) await get().remove("notever", v.id, { forever: true });
     return n;
   },
 
@@ -460,9 +475,8 @@ async function openWith(key: C.VaultKey, set: (s: Partial<State>) => void) {
 
 async function decryptAll(key: C.VaultKey) {
   const data = emptyData();
-  const rows = await store.all();
+  const rows = await store.records();
   for (const row of rows) {
-    if (row.deleted || isPhotoId(row.id)) continue;
     try {
       const rec = C.decryptJson<Rec>(key, row.id, row.blob);
       if (data[rec.type]) data[rec.type][rec.id] = rec;
@@ -472,6 +486,21 @@ async function decryptAll(key: C.VaultKey) {
   }
   return data;
 }
+
+/** Every encrypted file something still shows: notes, diary, cards, entries, covers and backgrounds. */
+export function filesInUse(data: Data) {
+  const ids = new Set<string>();
+  const add = (x: unknown) => { if (typeof x === "string") ids.add(x); };
+  for (const r of [...Object.values(data.note), ...Object.values(data.diary)]) { filesIn(r.blocks || []).forEach(add); add(r.cover); add(r.style?.photo); }
+  for (const c of Object.values(data.card)) (c.photos || []).forEach?.(add);
+  for (const x of Object.values(data.txn)) add(x.photoId);
+  for (const s of Object.values(data.settings)) { add(s.noteStyle?.photo); (s.noteBgs || []).forEach?.(add); }
+  return ids;
+}
+/** An id for a file that is about to be saved, known before the write (a voice note cut short by the lock). */
+/** An id for a record made before its first save, so two saves can never make two records. */
+export const newRecId = () => C.newId();
+export const newFileId = () => "p_" + C.newId();
 
 // ---------- Photos (card fronts/backs, bills) ----------
 /** `onPhone`: a photo of a card or ID, which never syncs (see staysOnPhone). */
@@ -484,6 +513,25 @@ export async function savePhoto(base64Jpeg: string, onPhone = false) {
   photoCache.set(id, dataUrl);
   changed();
   return id;
+}
+/** Store a whole data: address (a drawing with its pen strokes, a voice note) as an encrypted file that syncs like a
+ *  photo. With an id it replaces that file. Encrypted before the first await, so locking right after is safe. */
+export async function saveFile(dataUrl: string, opts: { id?: string; ink?: unknown } = {}) {
+  if (!vaultKey) throw new Error("Vault is locked");
+  if (!/^data:(image|audio)\//.test(dataUrl)) throw new Error("Not a picture or sound");
+  const id = opts.id || "p_" + C.newId();
+  const blob = C.encryptJson(vaultKey, id, { type: "photo", id, dataUrl, ...(opts.ink ? { ink: opts.ink } : {}) });
+  photoCache.set(id, dataUrl);
+  await store.put({ id, updatedAt: Date.now(), deleted: 0, dirty: 1, blob });
+  changed();
+  return id;
+}
+/** The pen strokes of a drawing, or null for a plain photo. */
+export async function loadInk(id: string): Promise<unknown> {
+  if (!vaultKey) return null;
+  const row = await store.get(id);
+  if (!row || row.deleted || !vaultKey) return null;
+  return C.decryptJson<{ ink?: unknown }>(vaultKey, id, row.blob).ink ?? null;
 }
 export async function loadPhoto(id?: string | null) {
   if (!id || !vaultKey) return null;

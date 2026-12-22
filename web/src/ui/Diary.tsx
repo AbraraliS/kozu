@@ -1,4 +1,4 @@
-import { Suspense, lazy, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { addMoment, diaryBlocks, editMoment, MOODS, onThisDay, sortMoments, withBlocks, writtenDays, type DiaryRec } from "@app/diary";
 import { addDays, monthKey, today, type Txn } from "@app/money";
 import { type Data, type Rec, ofType } from "../lib/records";
@@ -7,6 +7,8 @@ import { Field } from "./EntryEditor";
 import { Loading } from "./GlassControls";
 import { dayLabel, monthLabel } from "./format";
 import type { EditorApi } from "./BlockEditor";
+
+import { drawInto } from "./drawInto";
 
 const BlockEditor = lazy(() => import("./BlockEditor"));
 type Diary = Rec & DiaryRec;
@@ -45,7 +47,30 @@ function Day({ date, original, days, back, open, txns, editEntry, addEntry }: {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const api = useRef<EditorApi | null>(null);
-  const update = (next: DiaryRec) => { setDraft(next); setSaved(false); };
+  const fresh = useRef(new Map<string, string>());
+  const now = useRef({ draft, base });
+  const dirty = useRef(false);
+  // The editor calls back between renders, so the newest day is kept in a ref and never rebuilt from an old one.
+  const update = (next: DiaryRec) => { now.current.draft = next; dirty.current = true; setDraft(next); setSaved(false); };
+  /** Saves a moment after typing stops, on leaving the page and on closing the tab: writing is never lost. */
+  const save = () => {
+    if (!dirty.current || !session.getView().open) return;
+    try {
+      const rec = session.saveDiary(now.current.draft, now.current.base) as Diary;
+      now.current = { draft: rec, base: rec };
+      dirty.current = false;
+      setBase(rec); setDraft(rec); setSaved(true); setError("");
+    } catch (err) { setError((err as Error).message); }
+  };
+  const latest = useRef(save);
+  latest.current = save;
+  useEffect(() => { const h = setTimeout(() => latest.current(), 900); return () => clearTimeout(h); }, [draft]);
+  useEffect(() => {
+    const hide = () => latest.current();
+    window.addEventListener("pagehide", hide);
+    return () => { window.removeEventListener("pagehide", hide); latest.current(); };
+  }, []);
+  const draw = (id?: string) => drawInto(api, id, id ? fresh.current.get(id) || session.photo(id) : null, (k, url) => fresh.current.set(k, url), setError);
   const finishMoment = () => {
     if (editing) update(editMoment(draft, editing, moment));
     else if (moment.trim()) update(addMoment(draft, date, moment, new Date()));
@@ -58,8 +83,8 @@ function Day({ date, original, days, back, open, txns, editEntry, addEntry }: {
       <Field label="Mood"><select className="field" value={draft.mood ?? ""} onChange={(e) => update({ ...draft, mood: Number(e.target.value) || undefined })}>
         <option value="">No mood</option>{MOODS.map((mood, i) => <option key={mood} value={i + 1}>{mood}</option>)}
       </select></Field>
-      <Suspense fallback={<Loading>Opening diary</Loading>}><BlockEditor blocks={diaryBlocks(draft)} onChange={(blocks) => update(withBlocks(draft, blocks))}
-        onKind={() => {}} photo={(id) => session.photo(id) || undefined} api={api} /></Suspense>
+      <Suspense fallback={<Loading>Opening diary</Loading>}><BlockEditor blocks={diaryBlocks(draft)} onChange={(blocks) => update(withBlocks(now.current.draft, blocks))}
+        placeholder="How was the day?" label="Diary" file={(id) => fresh.current.get(id) || session.photo(id)} api={api} onDraw={draw} /></Suspense>
       <h3>Moments</h3>
       {!!draft.moments?.length && <div className="list">{sortMoments(draft.moments).map((m) => <button className="item" key={m.id}
         onClick={() => { setMoment(m.text); setEditing(m.id); }}><span className="num muted">{m.at}</span><span>{m.text}</span></button>)}</div>}
@@ -71,13 +96,8 @@ function Day({ date, original, days, back, open, txns, editEntry, addEntry }: {
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions">
         {saved && <span role="status" className="muted">Saved</span>}
-        <button className="btn primary" onClick={() => {
-          try {
-            const next = editing ? editMoment(draft, editing, moment) : moment.trim() ? addMoment(draft, date, moment, new Date()) : draft;
-            const rec = session.saveDiary(next, base) as Diary;
-            setBase(rec); setDraft(rec); setSaved(true); setError(""); setMoment(""); setEditing(undefined);
-          } catch (err) { setError((err as Error).message); }
-        }}>Save day</button>
+        <button className="btn" type="button" onClick={() => draw()}>Draw</button>
+        <button className="btn primary" onClick={() => { if (editing || moment.trim()) finishMoment(); dirty.current = true; save(); }}>Save day</button>
       </div>
     </div>
     <div className="spread action-row"><h3>Entries</h3><button className="btn" onClick={addEntry}>New entry</button></div>

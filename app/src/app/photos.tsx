@@ -10,6 +10,7 @@ import { loadPhoto } from "../lib/vault";
 import { Empty, T } from "../ui/kit";
 import { PhotoViewer } from "../ui/PhotoViewer";
 import { NavHeader } from "../ui/Screen";
+import { Page } from "../ui/Page";
 import { radius, space, useTheme } from "../ui/theme";
 
 type Item = { pid: string; card: string; cardId: string };
@@ -38,7 +39,7 @@ export default function Photos() {
   const size = (width - space.l * 2 - 8 * (cols - 1)) / cols;
   const shown = items.map((it) => uris[it.pid]).filter(Boolean) as string[];
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top + 8, paddingHorizontal: space.l }}>
+    <Page style={{ paddingTop: insets.top + 8, paddingHorizontal: space.l }}>
       <NavHeader title="Photos" />
       {items.length ? (
         <FlatList data={items} numColumns={cols} keyExtractor={(it) => it.pid} columnWrapperStyle={{ gap: 8 }} contentContainerStyle={{ gap: 8, paddingBottom: insets.bottom + 40 }}
@@ -54,6 +55,6 @@ export default function Photos() {
         <Empty title="No photos yet" sub="Photos you add to wallet items show here." />
       )}
       {open !== null ? <PhotoViewer photos={shown} start={open} title="Wallet photo" onClose={() => setOpen(null)} /> : null}
-    </View>
+    </Page>
   );
 }

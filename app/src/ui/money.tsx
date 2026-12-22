@@ -41,7 +41,7 @@ export const EntryRow = memo(EntryRowImpl, (a: EntryProps, b: EntryProps) => a.t
 function EntryRowImpl(props: EntryProps) {
   const th = useTheme();
   const ref = useRef<SwipeableMethods>(null);
-  if (props.swipe === false) return <EntryRowBody {...props} />;
+  if (props.swipe === false || props.t.ipo) return <EntryRowBody {...props} />;
   const t = props.t;
   const del = async () => {
     ref.current?.close();
@@ -88,10 +88,10 @@ function EntryRowBody({ t, accounts, last, onPress, showDate, testID }: { t: Txn
   return (
     <Press testID={testID} onPress={onPress ?? (() => router.push({ pathname: "/entry", params: { id: t.id } }))} scaleTo={0.99}
       onLongPress={() => openMenu({ title: look.title, sub: formatMoney(t.amount, txnCurrency(t, accounts)), items: [
-        { label: "Edit", icon: "edit", onPress: () => router.push({ pathname: "/entry", params: { id: t.id } }) },
-        { label: "Book again today", icon: "repeat", onPress: async () => { const { id, createdAt, ...rest } = t as any; await useVault.getState().put("txn", { ...rest, date: today(), time: undefined } as any); toast("Added for today"); } },
+        { label: t.ipo ? "Open" : "Edit", icon: t.ipo ? "right" : "edit", onPress: () => router.push({ pathname: "/entry", params: { id: t.id } }) },
+        { label: "Book again today", icon: "repeat", onPress: async () => { const { id, createdAt, ipo, ipoKey, ...rest } = t as any; await useVault.getState().put("txn", { ...rest, date: today(), time: undefined } as any); toast("Added for today"); } },
         { label: "Ask AI about this", icon: "ask", onPress: () => router.push({ pathname: "/ask", params: { q: `Tell me about my ${look.title} spending: how often and how much.` } }) },
-        { label: "Delete", icon: "trash", danger: true, onPress: async () => { const copy = { ...t }; await useVault.getState().remove("txn", t.id); toast("Entry deleted", { action: { label: "Undo", run: () => useVault.getState().put("txn", copy as any) } }); } },
+        ...(t.ipo ? [] : [{ label: "Delete", icon: "trash" as const, danger: true, onPress: async () => { const copy = { ...t }; await useVault.getState().remove("txn", t.id); toast("Entry deleted", { action: { label: "Undo", run: () => useVault.getState().put("txn", copy as any) } }); } }]),
       ] })}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.l, gap: space.m, backgroundColor: th.surface }}>
         <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: look.tint + "22", alignItems: "center", justifyContent: "center" }}>

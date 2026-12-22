@@ -1,5 +1,7 @@
 import type { Recurring } from "./recurring";
 import type { Holding } from "./invest";
+import { memoLast } from "./lru";
+import { ipoDay, type Ipo } from "./ipo";
 // Reading and changing vault data from screens.
 import { useMemo } from "react";
 import { Account, BALANCE_FIX, Txn, balances, byTime, CashCount, categoriesFor, cleanCatName, knownCat, setCustomCategories, type CustomCat, type TxnKind } from "./money";
@@ -28,6 +30,8 @@ export type Settings = {
   aiKeys?: Record<string, string>;
   /** Last model used with each provider, for the quick switch in Ask. */
   aiModels?: Record<string, string>;
+  /** A second model per provider for quick jobs (choosing what to look up, sorting entries); missing = the main one. */
+  aiFast?: Record<string, string>;
   /** The provider's own model list from the last key check, so the quick switch offers models it really has. */
   aiLive?: Record<string, string[]>;
   aiUrls?: Record<string, string>;
@@ -39,6 +43,14 @@ export type Settings = {
   rules?: import("./rules").Rule[];
   /** Think longer before answering in Ask (slower, better). */
   aiThink?: boolean;
+  /** Demats I apply for IPOs from (lib/ipo). */
+  demats?: import("./ipo").Demat[];
+  /** How notes look unless a note has its own style; sorting and view of the list. */
+  noteStyle?: import("./notelook").NoteStyle;
+  noteSort?: import("./notes").NoteSort;
+  noteView?: "grid" | "list";
+  /** Background photos added for notes (encrypted photo ids), offered again on other notes. */
+  noteBgs?: string[];
   categories?: CustomCat[];
   /** Built-in categories hidden from the picker ("expense:Food"); entries keep them (lib/catlist). */
   hiddenCats?: string[];
@@ -47,6 +59,8 @@ export type Settings = {
   spendingPlans?: Record<string, Record<string, number>>;
   /** Money left in a budget category moves into the next month. */
   budgetRollover?: boolean;
+  /** Savings goals (lib/goals). */
+  goals?: import("./goals").Goal[];
   placeOrder?: string[];
   smsOn?: boolean;
   /** The first-run welcome (consent, permissions, Kozu AI) was shown. */
@@ -54,6 +68,8 @@ export type Settings = {
   /** Notify when a bank SMS arrives while Kozu is closed (native receiver, on the phone only). */
   smsAlerts?: boolean;
   smsSince?: number;
+  /** Payment apps whose notifications Kozu may read (package names); empty = off. */
+  noticeApps?: string[];
   autoLockMin?: number;
   /** Minutes one fingerprint/PIN check covers secrets (0 = 30 seconds). */
   verifyGraceMin?: number;
@@ -76,26 +92,41 @@ export type Settings = {
   autofillCardHidden?: boolean;
 };
 export type Card = Rec & { cardType: string; style?: string; photos?: string[]; barcode?: { value: string; format: string } } & Record<string, any>;
-export type Note = Rec & { title: string; blocks: Block[]; color?: string; pinned?: boolean; labels?: string[]; archived?: boolean };
+export type Note = Rec & {
+  title: string; blocks: Block[]; color?: string; pinned?: boolean; labels?: string[]; archived?: boolean; folder?: string;
+  style?: import("./notelook").NoteStyle;
+  /** Cover picture (encrypted photo id) and a small emoji shown beside the title. */
+  cover?: string; emoji?: string;
+  /** Asks for the fingerprint to open; never shown in lists, search, the web app or to the AI. */
+  locked?: boolean;
+  /** Own template: offered under New note instead of being listed. */
+  tpl?: boolean;
+  /** Reminder time (ms). */
+  remindAt?: number;
+};
 export type { Block } from "./notes";
 import type { Block } from "./notes";
 export type Diary = Rec & import("./diary").DiaryRec & { date: string };
-export type Pending = Rec & { source: "sms" | "scan"; proposal: Proposal; raw: string; smsId?: string; at: number };
+export type Pending = Rec & { source: "sms" | "scan"; proposal: Proposal; raw: string; smsId?: string; at: number; /** Other messages about the same payment. */ also?: string[]; /** An entry written by hand that looks like this one. */ maybe?: string };
 
 const values = <T>(o: Record<string, Rec>) => Object.values(o) as unknown as T[];
 
+// Worked out once per change and shared by every screen that asks (Today, Khata, Search, the entry sheet...).
+const sortedAccounts = memoLast((acc: Record<string, Rec>) => values<Account & Rec>(acc).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
+const sortedTxns = memoLast((t: Record<string, Rec>) => values<Txn & Rec>(t).sort(byTime));
+const allBalances = memoLast((accounts: (Account & Rec)[], txns: (Txn & Rec)[]) => ({ accounts, txns, bal: balances(accounts, txns) }));
 export function useAccounts() {
   const acc = useVault((s) => s.data.account);
-  return useMemo(() => values<Account & Rec>(acc).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)), [acc]);
+  return sortedAccounts(acc);
 }
 export function useTxns() {
   const t = useVault((s) => s.data.txn);
-  return useMemo(() => values<Txn & Rec>(t).sort(byTime), [t]);
+  return sortedTxns(t);
 }
 export function useBalances() {
   const accounts = useAccounts();
   const txns = useTxns();
-  return useMemo(() => ({ accounts, txns, bal: balances(accounts, txns) }), [accounts, txns]);
+  return allBalances(accounts, txns);
 }
 export function useCards() {
   const c = useVault((s) => s.data.card);
@@ -103,7 +134,12 @@ export function useCards() {
 }
 export function useNotes() {
   const n = useVault((s) => s.data.note);
-  return useMemo(() => values<Note>(n).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updatedAt - a.updatedAt), [n]);
+  return useMemo(() => values<Note>(n).filter((x) => !x.tpl).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updatedAt - a.updatedAt), [n]);
+}
+/** The person's own templates. */
+export function useNoteTemplates() {
+  const n = useVault((s) => s.data.note);
+  return useMemo(() => values<Note>(n).filter((x) => x.tpl).sort((a, b) => (a.title || "").localeCompare(b.title || "")), [n]);
 }
 /** Every diary day, newest first. */
 export function useDiaries() {
@@ -137,6 +173,11 @@ export function useRecurring() {
 export function useHoldings() {
   const h = useVault((s) => s.data.holding);
   return useMemo(() => values<Holding & Rec>(h).sort((a, b) => a.name.localeCompare(b.name)), [h]);
+}
+/** IPOs, newest first (lib/ipo). */
+export function useIpos() {
+  const h = useVault((s) => s.data.ipo);
+  return useMemo(() => values<Ipo & Rec>(h).sort((a, b) => ipoDay(b).localeCompare(ipoDay(a)) || b.createdAt - a.createdAt), [h]);
 }
 export function usePending() {
   const p = useVault((s) => s.data.pending);
@@ -187,13 +228,14 @@ healed.save = (model, forPhotos) => {
   const s = useVault.getState().data.settings[SETTINGS_ID] || {};
   saveSettings(forPhotos ? { aiVisionModel: model } : { aiModel: model, aiModels: { ...((s as any).aiModels || {}), [(s as any).aiProvider]: model } });
 };
-export function aiConfig(s: Settings): AiConfig | null {
+/** `job` "fast": small background steps may use their own model. */
+export function aiConfig(s: Settings, job?: "fast"): AiConfig | null {
   const provider = s.aiProvider || (s.aiUrl ? "ollama" : undefined);
   if (!provider) return null;
   const needsUrl = provider === "ollama" || provider === "custom";
   if (needsUrl && !s.aiUrl) return null;
   if (!needsUrl && !s.aiToken) return null;
-  return { provider, url: needsUrl ? s.aiUrl || "" : "", token: s.aiToken || "", model: s.aiModel || (provider === "ollama" ? DEFAULT_MODEL : ""), visionModel: s.aiVisionModel || undefined };
+  return { provider, url: needsUrl ? s.aiUrl || "" : "", token: s.aiToken || "", model: (job && (s.aiFast || {})[provider]) || s.aiModel || (provider === "ollama" ? DEFAULT_MODEL : ""), visionModel: s.aiVisionModel || undefined };
 }
 
 /** Save confirmed proposals: creates any new person pages first, then the entries. */
@@ -242,6 +284,8 @@ export async function applyProposals(list: Proposal[], source: Txn["source"]) {
       source,
       ...((p as any).ref ? { ref: (p as any).ref } : {}),
       ...((p as any).smsId ? { smsId: (p as any).smsId } : {}),
+      ...((p as any).payee ? { payee: (p as any).payee } : {}),
+      ...((p as any).also?.length ? { also: (p as any).also } : {}),
       ...((p as any).splits?.length ? { splits: (p as any).splits } : {}),
     } as any);
   }

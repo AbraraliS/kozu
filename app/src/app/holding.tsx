@@ -12,6 +12,7 @@ import { searchCoins, searchFunds } from "../lib/prices";
 import { today } from "../lib/money";
 import { useVault } from "../lib/vault";
 import { Button, Chip, Field, Press, T, haptic, rupees } from "../ui/kit";
+import { DateField } from "../ui/DateField";
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
 import { space, useTheme } from "../ui/theme";
@@ -133,8 +134,8 @@ export default function HoldingEdit() {
       {isDeposit ? (
         <>
           <Field testID="h-rate" label="Interest rate % a year" keyboardType="decimal-pad" value={shown("rate")} onChangeText={(v) => set("rate", type_("rate", v))} />
-          <Field label="Started on" placeholder="YYYY-MM-DD" value={h.start || ""} onChangeText={(v) => set("start", v)} />
-          <Field label="Matures on" placeholder="YYYY-MM-DD" value={h.maturity || ""} onChangeText={(v) => set("maturity", v)} />
+          <DateField label="Started on" value={h.start} onChange={(v) => set("start", v)} />
+          <DateField label="Matures on" value={h.maturity} onChange={(v) => set("maturity", v)} />
           {type !== "rd" ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: space.m }}>
               {([["quarterly", "Quarterly"], ["monthly", "Monthly"], ["half", "Half-yearly"], ["yearly", "Yearly"], ["simple", "Simple"]] as [Compound, string][]).map(([k, l]) => (

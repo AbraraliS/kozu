@@ -2,7 +2,7 @@
 // out, links between notes, find, undo history, templates, search, labels and sorting.
 //
 // NOTE RECORD FORMAT (synced; the web app reads it too). A note is
-//   { title: string, blocks: Block[], labels?: string[], color?: string, pinned?: boolean, archived?: boolean }
+//   { title: string, blocks: Block[], folder?: string, labels?: string[], color?: string, pinned?: boolean, archived?: boolean }
 // and each block is { k: kind, text: string, ...optional fields }. Old records use only the first six kinds;
 // every field added later is optional, so old notes read unchanged. Readers should show an unknown kind as text.
 //   k "t"   text line (one line per block; pasted text may hold "\n")
@@ -19,10 +19,19 @@
 //   k "tb"  table; text is a Markdown table ("| a | b |" rows)
 // Optional on any block: ind?: 1..4 nesting level (missing = 0). Children of a toggle or list item are the blocks
 // right after it with a bigger ind. Links to other notes are written inside text as [[Note title]].
+//   m?: [from, to, "b"|"i"|"u"|"s"|"h"][] bold, italic, underline, strike, highlight over the plain text. `mn` is the
+//       text length they were made for: an older app edits text and leaves them behind, so a mismatch drops them.
+//   on "p": w?: 25..100 width in percent; ink?: true = made or drawn on in Kozu. The picture is a normal photo (older
+//       apps show it); the pen strokes sit in the same encrypted photo record, so it can be edited again.
+//       ocr?: words read from a scanned page or photo, on the phone, so search finds it.
+//   on "t": au?: id of an encrypted voice note (same storage as photos), sec?: its length. Older apps show the text.
 
+export type MarkCode = "b" | "i" | "u" | "s" | "h";
+export type Mark = [from: number, to: number, code: MarkCode];
+export const MARK_CODES: MarkCode[] = ["b", "i", "u", "s", "h"];
 export type BlockKind = "t" | "h" | "c" | "b" | "n" | "q" | "cd" | "hr" | "co" | "tg" | "p" | "tb";
-export type Block = { k: BlockKind; text: string; done?: boolean; lv?: 2 | 3; ind?: number; fold?: boolean; lang?: string };
-export type NoteLike = { id?: string; title: string; blocks: Block[]; labels?: string[]; archived?: boolean; pinned?: boolean; updatedAt?: number; createdAt?: number };
+export type Block = { k: BlockKind; text: string; done?: boolean; lv?: 2 | 3; ind?: number; fold?: boolean; lang?: string; m?: Mark[]; mn?: number; w?: number; ink?: boolean; au?: string; sec?: number; ocr?: string };
+export type NoteLike = { id?: string; title: string; blocks: Block[]; labels?: string[]; folder?: string; locked?: boolean; archived?: boolean; pinned?: boolean; updatedAt?: number; createdAt?: number };
 
 export const MAX_IND = 4;
 const ind = (b?: Block) => (b ? Math.max(0, Math.min(MAX_IND, b.ind || 0)) : 0);
@@ -31,6 +40,36 @@ export const canIndent = (b?: Block) => !!b && INDENTABLE.has(b.k);
 /** Blocks that hold no editable text line. */
 export const isMedia = (b: Block) => b.k === "p" || b.k === "hr" || b.k === "tb";
 const isList = (b: Block) => b.k === "c" || b.k === "b" || b.k === "n" || b.k === "tg";
+
+/** A line cut where its formatting changes. Marks that no longer fit the text are ignored. */
+export function markRuns(b: Block): { s: string; marks: MarkCode[] }[] {
+  const text = b.text || "";
+  if (!text) return [];
+  const ms = Array.isArray(b.m) && b.mn === text.length && b.k !== "cd"
+    ? b.m.filter((x) => Array.isArray(x) && x[0] >= 0 && x[1] <= text.length && x[0] < x[1] && MARK_CODES.includes(x[2])) : [];
+  if (!ms.length) return [{ s: text, marks: [] }];
+  const cuts = [...new Set([0, text.length, ...ms.flatMap((x) => [x[0], x[1]])])].sort((a, z) => a - z);
+  return cuts.slice(0, -1).map((from, i) => ({ s: text.slice(from, cuts[i + 1]), marks: MARK_CODES.filter((c) => ms.some((x) => x[2] === c && x[0] <= from && x[1] > from)) }));
+}
+/** The other way: runs of text back into marks, touching runs joined, in a fixed order. */
+export function runsToMarks(runs: { s: string; marks: MarkCode[] }[]): Mark[] {
+  const out: Mark[] = [];
+  let at = 0;
+  for (const r of runs) {
+    const to = at + r.s.length;
+    if (r.s) for (const c of r.marks) {
+      const last = out.filter((x) => x[2] === c).pop();
+      if (last && last[1] === at) last[1] = to;
+      else out.push([at, to, c]);
+    }
+    at = to;
+  }
+  return out.sort((a, z) => a[0] - z[0] || a[1] - z[1] || MARK_CODES.indexOf(a[2]) - MARK_CODES.indexOf(z[2]));
+}
+/** Every encrypted file a note uses: photos, drawings and voice notes. */
+export const filesIn = (blocks: Block[] = []) => blocks.flatMap((b) => (b.k === "p" && b.text ? [b.text] : b.au ? [b.au] : []));
+/** Nothing written, drawn or recorded yet. */
+export const isBlank = (blocks: Block[]) => blocks.every((b) => !isMedia(b) && !b.au && !b.text.trim());
 
 // ---------- Typing ----------
 
@@ -88,6 +127,40 @@ export function splitEnter(prev: string, next: string): { before: string; after:
   while (p < prev.length && prev[p] === next[p]) p++;
   if (next[p] !== "\n" || next.slice(p + 1) !== prev.slice(p)) return null;
   return { before: next.slice(0, p), after: next.slice(p + 1) };
+}
+
+/** Enter in line i, which now reads `before` | `after`. At the start of a list item an empty item opens above it;
+ *  on a closed toggle the new line lands after its hidden lines, not inside them. */
+export function enterAt(blocks: Block[], i: number, before: string, after: string): { blocks: Block[]; focus: number; caret: number } {
+  const b = blocks[i];
+  if (isList(b) && !before && after) {
+    const above: Block = { ...b, text: "" };
+    if (b.k === "c") above.done = false;
+    delete above.fold;
+    return { blocks: [...blocks.slice(0, i), above, { ...b, text: after }, ...blocks.slice(i + 1)], focus: i + 1, caret: 0 };
+  }
+  const at = b.k === "tg" && b.fold ? subtreeEnd(blocks, i) : i + 1;
+  const cur = { ...b, text: before };
+  const next = { ...nextBlock(cur), text: after };
+  return { blocks: [...blocks.slice(0, i), cur, ...blocks.slice(i + 1, at), next, ...blocks.slice(at)], focus: at, caret: 0 };
+}
+
+/** Stable ids for a list of lines after an edit, so only the lines that changed are drawn again. Unchanged lines
+ *  keep theirs (also when moved); an edited line keeps the id of the line it replaced. */
+export function keepIds(prev: Block[], ids: number[], next: Block[], make: () => number): number[] {
+  if (prev === next) return ids;
+  const was = new Map(prev.map((b, i) => [b, ids[i]]));
+  const out: (number | undefined)[] = next.map((b) => { const id = was.get(b); was.delete(b); return id; });
+  const used = new Set(out);
+  // What is left over was edited in place: pair it with the old line at the same distance from its neighbour.
+  return out.map((id, i) => {
+    if (id !== undefined) return id;
+    const above = i ? ids.indexOf(out[i - 1]!) + 1 : 0;
+    const old = ids[above];
+    out[i] = old !== undefined && !used.has(old) ? old : make();
+    used.add(out[i]);
+    return out[i]!;
+  });
 }
 
 /** Backspace at the very start of line i: join it to the line above. Returns the new blocks and where the cursor
@@ -296,8 +369,13 @@ export const words = (n: NoteLike) => [n.title, ...texts(n)].join(" ").split(/\s
 export function matches(n: NoteLike, q: string) {
   const s = q.trim().toLowerCase();
   if (!s) return true;
-  const hay = [n.title, ...(n.labels || []), ...texts(n)].join("\n").toLowerCase();
+  // A locked note is found by its title only.
+  const hay = [n.title, n.folder || "", ...(n.labels || []), ...(n.locked ? [] : [...texts(n), ...n.blocks.map((b) => b.ocr || "")])].join("\n").toLowerCase();
   return s.split(/\s+/).every((w) => hay.includes(w));
+}
+
+export function allFolders(notes: NoteLike[]) {
+  return [...new Set(notes.filter((n) => !n.archived && n.folder?.trim()).map((n) => n.folder!.trim()))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
 export function allLabels(notes: NoteLike[]) {
@@ -349,7 +427,14 @@ const isRule = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$
 const LOOKS_MD = /^(#{1,6}\s|[-*+•]\s|\d+[.)]\s|>|```|(---|\*\*\*|___)\s*$|\[[ xX]?\]\s|!\s|[▸▾☐☑]\s|\||!\[|\\)/;
 
 /** Blocks as Markdown. Photos only as a kozu-photo: reference when asked (they stay encrypted). */
-export function blocksToMarkdown(blocks: Block[], opts: { photos?: boolean } = {}) {
+const MD: Record<MarkCode, [string, string]> = { b: ["**", "**"], i: ["_", "_"], u: ["<u>", "</u>"], s: ["~~", "~~"], h: ["==", "=="] };
+const formatted = (b: Block) => markRuns(b).map((r) => {
+  const [, a, mid, z] = /^(\s*)([\s\S]*?)(\s*)$/.exec(r.s)!;
+  return mid ? a + r.marks.map((c) => MD[c][0]).join("") + mid + [...r.marks].reverse().map((c) => MD[c][1]).join("") + z : r.s;
+}).join("");
+
+export function blocksToMarkdown(input: Block[], opts: { photos?: boolean; marks?: boolean } = {}) {
+  const blocks = opts.marks ? input.map((b) => (b.m ? { ...b, text: formatted(b) } : b)) : input;
   const nums = numbering(blocks);
   const out: string[] = [];
   blocks.forEach((b, i) => {
@@ -375,7 +460,7 @@ export function blocksToMarkdown(blocks: Block[], opts: { photos?: boolean } = {
 
 /** A whole note as Markdown, for sharing. */
 export function noteToMarkdown(n: Pick<NoteLike, "title" | "blocks">, opts: { photos?: boolean } = {}) {
-  const body = blocksToMarkdown(n.blocks, opts).replace(/^\n+|\n+$/g, "");
+  const body = blocksToMarkdown(n.blocks, { marks: true, ...opts }).replace(/^\n+|\n+$/g, "");
   return [n.title.trim() ? `# ${n.title.trim()}` : "", body].filter(Boolean).join("\n\n");
 }
 
@@ -459,7 +544,7 @@ export function findNote<T extends NoteLike>(notes: T[], title: string): T | und
 export function backlinks<T extends NoteLike>(notes: T[], target: Pick<NoteLike, "id" | "title">): T[] {
   const k = key(target.title);
   if (!k) return [];
-  return notes.filter((n) => !n.archived && (!target.id || n.id !== target.id) && linksIn(n.blocks).some((t) => key(t) === k));
+  return notes.filter((n) => !n.archived && !n.locked && (!target.id || n.id !== target.id) && linksIn(n.blocks).some((t) => key(t) === k));
 }
 
 /** While typing "[[par" at the end of a line: the part typed so far, else null. */
@@ -589,12 +674,25 @@ export function slashItems(q: string) {
   return SLASH.filter((x) => `${x.label} ${x.words || ""} ${x.id}`.toLowerCase().split(/\s+/).some((w) => w.startsWith(s)) || x.label.toLowerCase().includes(s));
 }
 
+/** A Markdown or text file as a note: the first "# " line (or the file name) is the title. */
+export function importNote(file: string, text: string): { title: string; blocks: Block[] } {
+  const body = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+  const head = body.match(/^# +(.+)(\n|$)/);
+  const blocks = fromMarkdown(head ? body.slice(head[0].length).trim() : body);
+  return { title: (head ? head[1] : file.replace(/\.[a-z0-9]{1,8}$/i, "")).trim().slice(0, 200), blocks: blocks.length ? blocks : [{ k: "t", text: "" }] };
+}
+
 export const TEMPLATES = [
   { id: "blank", label: "Blank" },
   { id: "check", label: "Checklist" },
   { id: "meeting", label: "Meeting" },
   { id: "journal", label: "Journal" },
   { id: "shop", label: "Shopping" },
+  { id: "week", label: "Week plan" },
+  { id: "trip", label: "Trip" },
+  { id: "recipe", label: "Recipe" },
+  { id: "study", label: "Study notes" },
+  { id: "habits", label: "Habits" },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]["id"];
 
@@ -614,6 +712,18 @@ export function fromTemplate(id: string, now = new Date()): { title: string; blo
       { k: "h", lv: 2, text: "Grateful for" }, { k: "b", text: "" }, { k: "h", lv: 2, text: "Today" }, { k: "t", text: "" },
       { k: "h", lv: 2, text: "Tomorrow" }, { k: "c", text: "" },
     ] };
+    case "week": return { title: "Week plan", blocks: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].flatMap((d): Block[] => [{ k: "h", lv: 2, text: d }, { k: "c", text: "" }]) };
+    case "trip": return { title: "Trip", blocks: [
+      { k: "tb", text: "| Day | Place | Stay |\n| --- | --- | --- |\n|  |  |  |" }, { k: "h", lv: 2, text: "Book" }, { k: "c", text: "Tickets" }, { k: "c", text: "Stay" },
+      { k: "h", lv: 2, text: "Pack" }, { k: "c", text: "ID" }, { k: "c", text: "Charger" }, { k: "c", text: "Medicine" }, { k: "h", lv: 2, text: "Costs" }, { k: "tb", text: "| What | Amount |\n| --- | --- |\n|  |  |" },
+    ] };
+    case "recipe": return { title: "Recipe", blocks: [
+      { k: "co", text: "Serves 4 · 30 minutes" }, { k: "h", lv: 2, text: "Ingredients" }, { k: "c", text: "" }, { k: "h", lv: 2, text: "Steps" }, { k: "n", text: "" },
+    ] };
+    case "study": return { title: "Study notes", blocks: [
+      { k: "t", text: day }, { k: "h", lv: 2, text: "Main ideas" }, { k: "b", text: "" }, { k: "h", lv: 2, text: "Questions" }, { k: "tg", text: "" }, { k: "h", lv: 2, text: "Summary" }, { k: "t", text: "" },
+    ] };
+    case "habits": return { title: "Habits", blocks: [{ k: "tb", text: "| Habit | M | T | W | T | F | S | S |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n|  |  |  |  |  |  |  |  |\n|  |  |  |  |  |  |  |  |" }] };
     case "shop": return { title: "Shopping", blocks: [{ k: "c", text: "" }] };
     default: return { title: "", blocks: [{ k: "t", text: "" }] };
   }

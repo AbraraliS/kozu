@@ -469,6 +469,13 @@ button.chip {
 .editor { min-inline-size: 0; }
 .editor-actions { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 6px; margin-block-end: 10px; }
 .editor-paper { border-block-start: 4px solid var(--sep); }
+/* A note's own look (app/src/lib/notelook.ts): the page sets the variables, the editor inside follows them. */
+.editor-paper.themed { --lh: calc(var(--size) * 1.6 + 6px); border-color: var(--sep); }
+.editor-paper.themed .kz-editor { background-image: var(--paper); background-size: var(--paper-size); }
+.editor-paper.themed :is(.title, .kz-doc) { font-family: var(--font); color: var(--label); }
+.editor-paper.themed .kz-doc { font-size: var(--size); }
+.note-cover { block-size: 180px; margin-block-end: 14px; border-radius: 18px; background-size: cover; background-position: center; }
+.note-emoji { font-size: 36px; line-height: 1.2; }
 .editor .title {
   padding: 5px 4px;
   background: transparent;
@@ -492,33 +499,12 @@ button.chip {
 .color-options button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .color-options button span { inline-size: 26px; block-size: 26px; border: 1px solid var(--sep); border-radius: 50%; }
 
+.st-b { font-weight: 800; } .st-i { font-style: italic; } .st-u { text-decoration: underline; } .st-s { text-decoration: line-through; }
 .kz-editor, .kz-doc { min-block-size: clamp(170px, 27dvh, 360px); }
-.kz-doc { border-radius: var(--r-row); font-size: 16px; line-height: 1.65; }
-.kz-doc .kb { display: flex; align-items: flex-start; gap: 8px; padding-block: 3px; padding-inline-start: min(var(--kb-indent, 0px), 30%); }
-.kb-check { display: grid; place-items: center; cursor: pointer; }
-.kz-doc .kb-g { inline-size: 24px; flex: none; color: var(--accent-ink); text-align: center; user-select: none; }
-.kz-doc .kb-t { flex: 1; min-inline-size: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.kz-doc .kb.done .kb-t, .share-paper .blk.done { color: var(--label2); text-decoration: line-through; }
-.kz-doc .k-h .kb-t { font-size: 24px; font-weight: 690; letter-spacing: -.025em; }
-.kz-doc .k-h.lv2 .kb-t { font-size: 20px; }
-.kz-doc .k-h.lv3 .kb-t { font-size: 17px; }
-.kz-doc .k-q .kb-t, .share-paper blockquote {
-  border-inline-start: 3px solid var(--accent);
-  padding-inline-start: 12px;
-  color: var(--label2);
-}
-.kz-doc :is(.k-co, .k-cd) .kb-t, .share-paper :is(pre, [data-kind="co"]) {
-  padding: 10px 14px;
-  border: 1px solid var(--sep);
-  border-radius: var(--r-row);
-  background: var(--fill);
-}
-.kz-doc .k-cd .kb-t, .share-paper pre { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
-.kz-doc .kb-fold { border: 0; background: var(--fill); color: inherit; padding: 0; inline-size: 100%; min-block-size: 24px; border-radius: 8px; }
-.kz-doc .ka { padding-block: 6px; overflow-wrap: anywhere; }
-.kz-doc .ka img { display: block; max-inline-size: 100%; border-radius: var(--r-row); }
-.kz-doc .ka.ProseMirror-selectednode { outline: 2px solid var(--accent); border-radius: var(--r-row); }
-.kz-doc .is-empty[data-placeholder]::before { content: attr(data-placeholder); color: var(--label2); pointer-events: none; float: left; height: 0; }
+.share-paper .blk.done { color: var(--label2); text-decoration: line-through; }
+.share-paper blockquote { border-inline-start: 3px solid var(--accent); padding-inline-start: 12px; color: var(--label2); }
+.share-paper :is(pre, [data-kind="co"]) { padding: 10px 14px; border: 1px solid var(--sep); border-radius: var(--r-row); background: var(--fill); }
+.share-paper pre { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
 table.tb { border-collapse: separate; border-spacing: 0; margin: 8px 0; font-size: 14px; border: 1px solid var(--sep); border-radius: 12px; overflow: hidden; }
 table.tb td { padding: 7px 10px; border-inline-end: 1px solid var(--sep); border-block-end: 1px solid var(--sep); }
 table.tb td:last-child { border-inline-end: 0; }
@@ -720,9 +706,6 @@ table.tb tr:first-child td { font-weight: 650; background: var(--fill); }
   .stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr)); }
   .moved-item { flex-wrap: wrap; }
   .balance-change { margin-inline-start: auto; }
-  .kz-doc .kb:is(.k-c, .k-tg) .kb-g { inline-size: 44px; block-size: 44px; display: grid; place-items: center; }
-  .kz-doc .kb:is(.k-c, .k-tg) .kb-t { padding-block-start: 8px; }
-  .kz-doc .kb-fold, .kb-check { inline-size: 44px; min-block-size: 44px; }
   .seg button { font-size: 12px; }
 }
 @media (max-width: 355px) {
@@ -755,6 +738,8 @@ table.tb tr:first-child td { font-weight: 650; background: var(--fill); }
 .inline-form > .btn { justify-self: start; }
 .month-jump { inline-size: min(100%, 205px); }
 .row-link { background: none; border: 0; color: inherit; padding: 0; min-block-size: 44px; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.item:has(> .grow > .row-link) { position: relative; }
+.row-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-row); } /* the whole row opens the entry */
 .row-link:hover { text-decoration: underline; }
 .workspace-toast {
   position: fixed; z-index: 8; inset-block-end: max(14px, var(--bottom-scroll)); inset-inline-end: 14px;
@@ -778,13 +763,3 @@ details > summary { min-block-size: 44px; cursor: pointer; align-content: center
   .calendar { gap: 2px; padding-inline: 5px; }
   .calendar-day { border-color: transparent; background: transparent; box-shadow: none; }
 }
-
-/* Tiptap/ProseMirror base rules (its injectCSS is off for the CSP). */
-.ProseMirror { position: relative; white-space: pre-wrap; word-wrap: break-word; font-variant-ligatures: none; font-feature-settings: "liga" 0; }
-.ProseMirror [contenteditable="false"] { white-space: normal; }
-.ProseMirror pre { white-space: pre-wrap; }
-.ProseMirror-hideselection *::selection { background: transparent; }
-.ProseMirror-hideselection { caret-color: transparent; }
-.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; }
-.ProseMirror-gapcursor { display: none; pointer-events: none; position: absolute; }
-img.ProseMirror-separator { display: inline !important; }

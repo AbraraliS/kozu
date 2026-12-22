@@ -1,0 +1,42 @@
+# Due date on a person, a part payment, a savings goal and the monthly check-up.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "composer" }
+- inputText: "Rahul ko 500 udhar diye"
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil: { visible: { id: "review-save" }, timeout: 10000 }
+- tapOn: { id: "review-save" }
+- tapOn: { id: "tab-khata" }
+- tapOn: "People"
+- tapOn: { id: "person-Rahul" }
+- extendedWaitUntil: { visible: { id: "page-due" }, timeout: 5000 }
+- tapOn: { id: "period-dates" }
+- assertVisible: { id: "dates-from" }
+- takeScreenshot: shots/32-person
+- tapOn: { id: "settle" }
+- tapOn: { id: "settle-half" }
+- assertVisible: ".*stays open.*"
+- takeScreenshot: shots/33-settle
+- tapOn: { id: "settle-go" }
+- assertNotVisible: { id: "settle-sheet" }
+- back
+- tapOn: "Places"
+- scrollUntilVisible: { element: { id: "open-goals" }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: "open-goals" }
+- tapOn: { id: "goal-add" }
+- tapOn: { id: "goal-name" }
+- inputText: "Trip"
+- tapOn: { id: "goal-target" }
+- inputText: "20000"
+- hideKeyboard
+- tapOn: { id: "goal-save" }
+- extendedWaitUntil: { visible: { id: "goal-Trip" }, timeout: 5000 }
+- takeScreenshot: shots/34-goal
+- back
+- tapOn: "Month"
+- scrollUntilVisible: { element: { id: "open-checkup" }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: "open-checkup" }
+- extendedWaitUntil: { visible: { id: "checkup-usual" }, timeout: 5000 }
+- takeScreenshot: shots/35-checkup

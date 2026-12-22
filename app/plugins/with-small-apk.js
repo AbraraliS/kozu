@@ -27,6 +27,16 @@ ${Object.entries(SWAP).map(([from, to]) => `        substitute module('${from}')
     }
 }
 `;
+    // Compress the app's own code inside the APK (~6 MB less to download; Android unpacks it at install).
+    // smartcard_list.txt names card chips for EmvTemplate's readAt, which Kozu's reader leaves off.
+    g += `
+android {
+    packagingOptions {
+        dex { useLegacyPackaging = true }
+        resources { excludes += ['**/smartcard_list.txt'] }
+    }
+}
+`;
     c.modResults.contents = g;
     return c;
   });

@@ -8,7 +8,7 @@ import { HERE } from "./api";
 import * as C from "@app/crypto";
 import { makeShare2, shareLink, shareLink2, type ShareMode } from "./share";
 import { kekInWorker } from "./unlock";
-import { applyRows, binRecord, emptyData, forgetKept, hiddenOnWeb, isWebBin, ofType, photoUrl, recordOf, rowOf, SETTINGS_ID, shareContent, tombstone, type Data, type NoteFields, type Rec, type Row } from "./records";
+import { applyRows, binRecord, emptyData, forgetKept, hiddenOnWeb, isWebBin, ofType, photoUrl, pictureInk, pictureRow, recordOf, rowOf, SETTINGS_ID, shareContent, tombstone, type Data, type NoteFields, type Rec, type Row } from "./records";
 import type { Linked } from "./unlock";
 import type { Account } from "@app/money";
 import type { DiaryRec } from "@app/diary";
@@ -186,7 +186,10 @@ async function doSync(activeKey: Uint8Array) {
     let more = true;
     for (let guard = 0; guard < 500 && key === activeKey; guard++) {
       // Catch up before pushing, so a form saved offline cannot replace a change already on the server.
-      const push = more ? [] : [...queue.values()].filter((p) => !p.guard || !queue.has(p.guard)).slice(0, 100);
+      // Drawings are large: a push stays well under the server's 8 MB limit.
+      let bytes = 0;
+      const push = more ? [] : [...queue.values()].filter((p) => !p.guard || !queue.has(p.guard)).slice(0, 100)
+        .filter((p, i) => (bytes += p.row.blob?.length || 0) < 4_000_000 || i === 0);
       const res = await api.sync(view.url, token, { vaultId: view.vaultId, since: cursor, push: push.map((p) => p.row) });
       if (key !== activeKey) return;
       let changed = 0;
@@ -307,8 +310,8 @@ export function saveSettings(fields: SettingsFields, stamp?: number) {
 
 export function saveNote(id: string | undefined, fields: NoteFields, stamp?: number) {
   const prev = id ? current("note", id, stamp) : undefined;
-  const { title, blocks, labels, color, pinned, archived } = fields;
-  const rec = recordOf("note", prev, { title, blocks, labels, color, pinned, archived });
+  const { title, blocks, folder, labels, color, pinned, archived } = fields;
+  const rec = recordOf("note", prev, { title, blocks, folder, labels, color, pinned, archived });
   write([rec]);
   return rec;
 }
@@ -336,6 +339,21 @@ export function photo(id: string) {
   if (!photoCache.has(id)) photoCache.set(id, photoUrl(view.data, key, id));
   return photoCache.get(id) || null;
 }
+
+/** Save a drawing (new when id is missing); returns its id. */
+export function savePicture(id: string | undefined, dataUrl: string, ink: unknown) {
+  if (!key) throw new Error("Locked");
+  const row = pictureRow(view.data, key, id, dataUrl, ink);
+  queue.set(row.id, { row, base: view.data.stamps.get(row.id) });
+  view.data.photos.set(row.id, row.blob);
+  photoCache.delete(row.id);
+  clearTimeout(soon);
+  soon = setTimeout(() => syncNow(), 600);
+  return row.id;
+}
+export const inkOf = (id: string) => (key ? pictureInk(view.data, key, id) : null);
+/** Something is written here but not on the server yet. */
+export const unsent = () => queue.size > 0;
 
 // ---------- Sharing ----------
 export const SHARE_TTLS = [

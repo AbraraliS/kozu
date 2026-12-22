@@ -90,6 +90,11 @@ function splitStyle(style: StyleProp<ViewStyle>) {
 }
 
 // ---------- Surfaces ----------
+/** The lit edge of a glass surface. Sits on top of the content and lets touches through. */
+export function Rim({ radius: r }: { radius: number }) {
+  const t = useTheme();
+  return <View pointerEvents="none" style={{ position: "absolute", inset: 0, borderRadius: r, borderCurve: "continuous", boxShadow: t.rim }} />;
+}
 /** True inside a Card: inputs there use the grey fill so they stay visible on the white card. */
 export const OnSurface = createContext(false);
 export function Card({ children, style, pad = true, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; pad?: boolean; testID?: string }) {
@@ -97,8 +102,9 @@ export function Card({ children, style, pad = true, testID }: { children: ReactN
   // Reference card: 28 corners, soft lift in light; a faint top-lit hairline in dark. One shadow layer (cheap).
   return (
     <View testID={testID} style={[{ backgroundColor: t.surface, borderRadius: radius.card, borderCurve: "continuous", overflow: "hidden" },
-      t.dark ? { borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(255,255,255,0.10)" } : { boxShadow: "0 10px 28px rgba(0,0,0,0.06)" }, pad && { padding: space.l }, style]}>
+      { boxShadow: t.lift }, pad && { padding: space.l }, style]}>
       <OnSurface.Provider value>{children}</OnSurface.Provider>
+      <Rim radius={radius.card} />
     </View>
   );
 }
@@ -172,8 +178,9 @@ export function Button({ title, onPress, kind = "primary", icon, disabled, loadi
   return (
     <Press testID={testID} accessibilityRole="button" accessibilityLabel={title} disabled={disabled || loading} onPress={onPress} haptics={kind === "primary"}
       style={[{ height: small ? 40 : 50, paddingHorizontal: small ? 16 : 24, borderRadius: radius.pill, borderCurve: "continuous", backgroundColor: bg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: disabled ? 0.4 : 1 },
-        kind === "secondary" && { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: t.glassLine },
-        kind === "primary" && !t.dark && { boxShadow: "0 4px 14px rgba(50,145,255,0.28)" }, style]}>
+        kind === "secondary" && { borderWidth: StyleSheet.hairlineWidth, borderColor: t.glassLine, boxShadow: t.rim },
+        // Tinted glass: a lit top edge and a soft shadow in its own colour.
+        kind === "primary" && { boxShadow: `inset 0px 1px 0px rgba(255,255,255,0.45), inset 0px 0px 0px 1px rgba(255,255,255,0.14)${t.dark ? "" : ", 0px 6px 16px -4px rgba(50,145,255,0.42)"}` }, style]}>
       {loading ? <Logo size={small ? 22 : 28} loading shadow={false} /> : icon ? <Icon name={icon} size={small ? 18 : 20} color={fg} /> : null}
       <Text style={[small ? type.label : type.headline, { color: fg, opacity: loading ? 0.7 : 1, fontSize: small ? 14 : 16 }]}>{title}</Text>
     </Press>
@@ -186,7 +193,7 @@ export function IconButton({ icon, onPress, label, tint, bg, size = 40, testID }
   return (
     <Press testID={testID} accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} scaleTo={1.08}
       style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg ?? t.glassFill, alignItems: "center", justifyContent: "center" },
-        bg == null && { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: t.glassLine }]}>
+        bg == null && { borderWidth: StyleSheet.hairlineWidth, borderColor: t.glassLine, boxShadow: t.rim }]}>
       <Icon name={icon} size={size * 0.5} color={tint ?? t.label} />
     </Press>
   );
@@ -197,7 +204,7 @@ export function Chip({ label, active, onPress, onLongPress, icon, testID }: { la
   return (
     <Press testID={testID} onPress={() => { haptic.tap(); onPress?.(); }} onLongPress={onLongPress} accessibilityRole="button" accessibilityState={{ selected: !!active }}
       style={[{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: active ? t.thumb : t.fill, flexDirection: "row", alignItems: "center", gap: 6 },
-        active && !t.dark && { boxShadow: "0 1px 4px rgba(0,0,0,0.10)" }]}>
+        active && { boxShadow: t.dark ? t.rim : `${t.rim}, 0px 1px 4px rgba(0,0,0,0.12)` }]}>
       {icon ? <Icon name={icon} size={16} color={active ? t.label : t.label2} /> : null}
       <Text style={[type.label, { color: active ? t.label : t.label2, fontFamily: font.semibold, fontSize: 14 }, scriptFix(label, 14)]}>{label}</Text>
     </Press>

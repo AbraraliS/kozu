@@ -34,7 +34,7 @@ class KoshNfcModule : Module() {
 
   private fun viaLibrary(dep: IsoDep): Map<String, String>? {
     val config = EmvTemplate.Config().setContactLess(true).setReadAllAids(true).setReadTransactions(false)
-      .setReadCplc(false).setRemoveDefaultParsers(false).setReadAt(true)
+      .setReadCplc(false).setRemoveDefaultParsers(false).setReadAt(false)
     val card = EmvTemplate.Builder().setProvider(Provider(dep)).setConfig(config).build().readEmvCard()
     val number = card?.cardNumber
     if (number.isNullOrBlank()) return null

@@ -29,6 +29,8 @@ describe("safeNotificationRoute", () => {
   it("opens Kozu's own reminder screens only", () => {
     expect(safeNotificationRoute("/")).toBe("/");
     expect(safeNotificationRoute("/card/c_12ab-CD")).toBe("/card/c_12ab-CD");
+    expect(safeNotificationRoute("/ipo/12ab-CD")).toBe("/ipo/12ab-CD");
+    expect(safeNotificationRoute("/ipo-edit")).toBeNull();
     expect(safeNotificationRoute("/card/x/edit")).toBeNull();
     expect(safeNotificationRoute("/card-edit?id=1")).toBeNull();
     expect(safeNotificationRoute("kosh://card/1")).toBeNull();

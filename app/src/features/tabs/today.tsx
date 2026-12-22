@@ -10,9 +10,10 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { useAnimatedStyle, useSharedValue, withSpring, withTiming, useReducedMotion, Easing } from "react-native-reanimated";
 import { insights, spentByDay, weekPageDays, weekPageOf } from "../../lib/insights";
+import { nextSteps } from "../../lib/ipo";
 import { DatePicker } from "../../ui/DatePicker";
 import { Logo } from "../../ui/Logo";
-import { aiConfig, saveMoment, saveProposals, saveSettings, useBalances, useDiary, usePending, useRecurring, useSettings } from "../../lib/hooks";
+import { aiConfig, saveMoment, saveProposals, saveSettings, useBalances, useDiary, useIpos, usePending, useRecurring, useSettings } from "../../lib/hooks";
 import { describe, dueRecurring, upcomingRecurring, upcomingTotals } from "../../lib/recurring";
 import { flushWriting, loadWriting, noteWriting, saveWriting, useVault } from "../../lib/vault";
 import { Button } from "../../ui/kit";
@@ -47,6 +48,23 @@ export function dayKicker(key: string) {
   const [y, m, d] = key.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
   return `${DAYS[dt.getDay()]}, ${d} ${MONTHS[m - 1]}${y !== new Date().getFullYear() ? " " + y : ""}`;
+}
+
+/** One quiet line when an IPO needs something today. */
+function IpoToday() {
+  const t = useTheme();
+  const list = useIpos();
+  const steps = useMemo(() => nextSteps(list, today()).filter((s) => s.kind !== "collect"), [list]);
+  if (!steps.length) return null;
+  const s = steps[0];
+  const say = { close: "closes today", check: "check the allotment", sell: "listed. Sold it?", collect: "" }[s.kind];
+  return (
+    <Press testID="ipo-banner" onPress={() => (steps.length > 1 ? router.push("/ipo") : router.push({ pathname: "/ipo/[id]", params: { id: s.ipo } }))} style={{ marginTop: space.m, flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: radius.l, backgroundColor: t.accentSoft }}>
+      <Icon name="invest" size={22} color={t.accent} />
+      <T v="callout" style={{ flex: 1 }}>{s.name}: {say}{steps.length > 1 ? ` · ${steps.length - 1} more` : ""}</T>
+      <Icon name="right" size={16} color={t.accent} />
+    </Press>
+  );
 }
 
 export default function TodayScreen() {
@@ -134,6 +152,9 @@ export default function TodayScreen() {
 
       {/* Repeating entries that are due (rent, EMI, SIP...) */}
       {day === today() ? <DueList accounts={accounts} /> : null}
+
+      {/* IPO: closing, allotment and listing days */}
+      {day === today() ? <IpoToday /> : null}
 
       {/* Write the day */}
       <Composer day={day} />

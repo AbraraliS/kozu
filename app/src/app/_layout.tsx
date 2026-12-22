@@ -12,17 +12,19 @@ import * as ScreenCapture from "expo-screen-capture";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { AppState, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { sqliteStore } from "../lib/db";
 import { startAutoSync } from "../lib/autosync";
+import { dues } from "../lib/khata";
+import { today } from "../lib/money";
 import { planReminders } from "../lib/notify";
 import * as Notifications from "expo-notifications";
 import { setStore, useVault, awayAllowed } from "../lib/vault";
-import { DEFAULT_LOCK_MIN, saveSettings, useCards, useSettings } from "../lib/hooks";
+import { DEFAULT_LOCK_MIN, saveSettings, useBalances, useCards, useIpos, useNotes, useSettings } from "../lib/hooks";
 import Lock from "../features/Lock";
 import RecoverySheet from "../features/RecoverySheet";
 import { ToastHost, toast } from "../ui/toast";
@@ -116,9 +118,13 @@ function Open() {
   useEffect(() => startAutoSync(), []);
   useEffect(() => { warnRiskyPhone(); }, []);
   const cards = useCards();
+  const ipos = useIpos();
+  const notes = useNotes();
+  const { accounts, bal } = useBalances();
+  const owed = useMemo(() => dues(accounts, bal, today()), [accounts, bal]);
   useEffect(() => {
-    planReminders(settings, cards).catch(() => {});
-  }, [settings, cards]);
+    planReminders(settings, cards, ipos, notes, owed).catch(() => {});
+  }, [settings, cards, ipos, notes, owed]);
   useEffect(() => {
     // Tapping a reminder opens the right screen.
     const sub = Notifications.addNotificationResponseReceivedListener((r) => {
@@ -146,7 +152,13 @@ function Open() {
         <Stack.Screen name="card-new" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="card-edit" options={{ presentation: "modal" }} />
         <Stack.Screen name="note-share" options={{ presentation: "formSheet", sheetAllowedDetents: [0.9], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="shares" options={{ presentation: "formSheet", sheetAllowedDetents: [0.7, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="note-versions" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="note-new" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.surface } }} />
         <Stack.Screen name="holding" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="ipo-edit" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="ipo-step" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="demat" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
         <Stack.Screen name="passwords" />
         <Stack.Screen name="bin" />
         <Stack.Screen name="reports" />
