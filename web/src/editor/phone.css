@@ -1,5 +1,5 @@
 /* The writing page inside the Android app. The app sends its own colours (receive "theme" in phone.ts). */
-:root { --bg: #fff; --label: #1d1d1f; --label2: #6b6b70; --accent: #3291ff; --accent-ink: #02458f; --accent-soft: rgb(50 145 255 / .14); --fill: rgb(0 0 0 / .055); --fill2: rgb(0 0 0 / .09); --sep: rgb(0 0 0 / .1); --surface: #fff; --r-row: 16px; --pad-b: 0px; --side: 18px; --bg2: var(--bg); --veil: transparent; --paper: none; --paper-size: auto; --size: 17px; --width: 760px; --font: Inter, system-ui, sans-serif; --lh: calc(var(--size) * 1.6 + 6px); }
+:root { --bg: #fff; --label: #1d1d1f; --label2: #6b6b70; --accent: #3291ff; --accent-ink: #02458f; --accent-soft: rgb(50 145 255 / .14); --fill: rgb(0 0 0 / .055); --fill2: rgb(0 0 0 / .09); --sep: rgb(0 0 0 / .1); --surface: #fff; --r-row: 16px; --pad-b: 0px; --pad-t: 0px; --side: 18px; --bg2: var(--bg); --veil: transparent; --paper: none; --paper-size: auto; --size: 17px; --width: 760px; --font: Inter, system-ui, sans-serif; --lh: calc(var(--size) * 1.6 + 6px); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; block-size: 100%; background: var(--bg); color: var(--label); font-family: var(--font); -webkit-text-size-adjust: none; overscroll-behavior: none; }
 ::selection { background: rgb(50 145 255 / .28); }

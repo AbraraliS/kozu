@@ -64,7 +64,7 @@ export function checkup(txns: Txn[], month: string, day: string) {
   const running = month === day.slice(0, 7), upto = day.slice(8);
   const part = running ? txns.filter((t) => t.date.slice(8) <= upto) : txns;
   const months = [1, 2, 3].map((n) => monthBack(month, n)).filter((m) => txns.some((t) => t.date.startsWith(m)));
-  const before = months.map((m) => periodSummary(part, m));
+  const before = months.map((m) => periodSummary(part, m)).filter((s) => s.expense > 0); // a month with nothing written yet says nothing about "usual"
   const avg = (f: (s: ReturnType<typeof periodSummary>) => number) => (before.length ? r2(before.reduce((s, x) => s + f(x), 0) / before.length) : 0);
   const usualOut = avg((s) => s.expense);
   const cats = new Set([...now.byCat.map((c) => c[0]), ...before.flatMap((s) => s.byCat.map((c) => c[0]))]);

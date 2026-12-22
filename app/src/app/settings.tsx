@@ -21,6 +21,7 @@ import { browsers, DEFAULT_SERVER, disableSync, enableSync, linkCode, loginCode,
 import { getStore, integrity, keyInfo, twofaKind, useVault } from "../lib/vault";
 import { newTotpSecret, totp } from "../lib/crypto";
 import { Barcode } from "../ui/Barcode";
+import { allowScreenshots, useScreenGuard } from "../lib/screenguard";
 import { Toggle, Button, Card, Chip, Field, IconButton, Press, Row, Section, Segmented, T, haptic, setHapticsOn } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { NavHeader } from "../ui/Screen";
@@ -193,6 +194,7 @@ function Security() {
   const [bio, setBio] = useState<{ can: boolean; on: boolean }>({ can: false, on: false });
   const refreshBio = async () => setBio({ can: await biometricAvailable(), on: await biometricEnabled() });
   useEffect(() => { refreshBio(); }, []);
+  const shots = useScreenGuard((x) => x.allowed);
   const lockMins: [number, string][] = [[0, "At once"], [1, "1 min"], [5, "5 min"], [10, "10 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"]];
   // How long one fingerprint / PIN check covers opening passwords and cards (0 = 30 seconds, the old default).
   const askMins: [number, string][] = [[0, "Every time"], [5, "5 min"], [10, "10 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"]];
@@ -209,6 +211,16 @@ function Security() {
           </Card>
         </Section>
       ) : null}
+      <Section title="">
+        <Card pad={false}>
+          <Row tile icon="shield" tint={t.green} title="Block screenshots" last right={
+            <Toggle testID="shots-switch" label="Block screenshots" value={!shots} onValueChange={async (block) => {
+              if (!block && !(await verifyUser("Allow screenshots"))) return;
+              try { await allowScreenshots(!block); haptic.light(); } catch (e) { toast(friendlyError(e), { error: true }); }
+            }} />} />
+        </Card>
+        <T v="footnote" c="label3" style={{ marginTop: 6, marginHorizontal: 4 }}>{shots ? "Screenshots, screen recording and other apps you share the screen with can see Kozu. Turn it back on when you are done." : "Also blocks screen recording and the recent-apps picture. Only for this phone."}</T>
+      </Section>
       <Section title="Lock after">
         <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
           {lockMins.map(([m, l]) => <Chip key={m} label={l} active={(s.autoLockMin ?? DEFAULT_LOCK_MIN) === m} onPress={() => { haptic.tap(); saveSettings({ autoLockMin: m }); }} />)}

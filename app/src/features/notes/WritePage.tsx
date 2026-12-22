@@ -4,6 +4,7 @@
 // note that is open and the pictures it asks for, and reports each change as it is typed.
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { View } from "react-native";
+import { showKeyboard } from "../../../modules/kosh-crypto";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { friendlyError } from "../../lib/errors";
 import type { Look } from "../../lib/notelook";
@@ -93,6 +94,7 @@ export const WritePage = forwardRef<WritePageRef, Props>(function WritePage(prop
         const at = life ? undefined : focus;
         if (at) web.current?.requestFocus(); // without this Android moves the caret but shows no keyboard
         send({ t: "open", title: now_.title, blocks: now_.blocks, titles: a.titles, placeholder, focus: at });
+        if (at) setTimeout(showKeyboard, 250); // once the page has put its caret there
         setReady(true);
         return;
       }

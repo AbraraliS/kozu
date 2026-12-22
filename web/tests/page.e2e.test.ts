@@ -104,21 +104,23 @@ run("writing page", () => {
     // An empty item of every kind: the first letter must not double.
     for (const k of ["t", "c", "b", "n", "tg", "q", "co", "h", "cd"] as const) {
       await open([{ k, text: "" }], { focus: "end" });
+      await page.waitForTimeout(120); // the browser moves its input method to the new page first; nobody types sooner
       for (const text of ["द", "दू", "दूध"]) await cdp.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
       await cdp.send("Input.insertText", { text: "दूध" });
-      expect([k, (await blocks())[0].text]).toEqual([k, "दूध"]);
+      await expect.poll(async () => [k, (await blocks())[0]?.text], { timeout: 1500, interval: 20 }).toEqual([k, "दूध"]);
     }
     await open([{ k: "c", text: "" }], { focus: "end" });
+    await page.waitForTimeout(120);
     for (const word of ["दूध लाना", " અને શાક"]) {
       for (let i = 1; i <= word.length; i++) await cdp.send("Input.imeSetComposition", { text: word.slice(0, i), selectionStart: i, selectionEnd: i });
       // What is still being composed has already reached the app, so locking now would keep it.
-      expect((await blocks())[0].text).toContain(word.trim());
+      await expect.poll(async () => (await blocks())[0]?.text, { timeout: 1500, interval: 20 }).toContain(word.trim());
       await cdp.send("Input.insertText", { text: word });
     }
-    expect((await blocks())[0].text).toBe("दूध लाना અને શાક");
+    await expect.poll(async () => (await blocks())[0]?.text, { timeout: 1500, interval: 20 }).toBe("दूध लाना અને શાક");
     await page.keyboard.press("Enter");
     await page.keyboard.type("ok");
-    expect((await blocks()).map((b) => b.text)).toEqual(["दूध लाना અને શાક", "ok"]);
+    await expect.poll(async () => (await blocks()).map((b) => b.text), { timeout: 1500, interval: 20 }).toEqual(["दूध लाना અને શાક", "ok"]);
     clean();
   });
 
@@ -190,6 +192,9 @@ run("writing page", () => {
     await stroke(60, 170);
     await page.waitForFunction(() => (window as any).out.some((m: any) => m.t === "drawn" && m.ink.strokes.length === 3));
     const first = (await sent("drawn")).at(-1);
+    // The app puts the saved picture in the note at once: the text must not take the focus (the keyboard would open).
+    await send({ t: "cmd", cmd: ["insert", { k: "p", text: "p_new", ink: true }] });
+    expect(await page.evaluate(() => document.getElementById("scroll")!.contains(document.activeElement))).toBe(false);
     expect(first.id).toBeUndefined();
     expect(first.jpeg.startsWith("data:image/jpeg;base64,")).toBe(true);
     expect(first.ink.strokes).toHaveLength(3);

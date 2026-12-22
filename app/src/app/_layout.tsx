@@ -8,9 +8,9 @@ import { cleanUpdates } from "../lib/installer";
 import "../lib/polyfills";
 import "../lib/native";
 import { router, Stack } from "expo-router";
-import * as ScreenCapture from "expo-screen-capture";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
+import { blockScreen, loadScreenGuard, useScreenGuard } from "../lib/screenguard";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useMemo, useRef } from "react";
 import { AppState, View } from "react-native";
@@ -72,11 +72,13 @@ export default function Root() {
   // The welcome steps are for a new vault; one that already holds entries (an update, a joined phone) skips them.
   const fresh = useVault((s) => Object.keys(s.data.txn || {}).length === 0);
   useEffect(() => { if (status === "open" && !settings.onboarded && !fresh && !recovery) saveSettings({ onboarded: true }); }, [status, fresh, recovery]);
+  const shots = useScreenGuard((s) => s.allowed);
   useEffect(() => { setHapticsOn(settings.haptics !== false); }, [settings.haptics]);
   useEffect(() => { if (status === "open") setSmsAlerts(!!settings.smsOn && !!settings.smsAlerts); }, [status, settings.smsOn, settings.smsAlerts]);
 
   useEffect(() => {
     useVault.getState().init();
+    void loadScreenGuard();
   }, []);
   useEffect(() => {
     if (status !== "loading") SplashScreen.hideAsync().catch(() => {});
@@ -85,10 +87,10 @@ export default function Root() {
     SystemUI.setBackgroundColorAsync(t.bg).catch(() => {});
   }, [t.bg]);
   useEffect(() => {
-    // Cards and IDs must not show up in screenshots or the recent-apps preview.
-    // Debug builds allow screenshots so the screens can be checked on the emulator.
-    if (!__DEV__) ScreenCapture.preventScreenCaptureAsync("kosh").catch(() => {});
-  }, []);
+    // Cards and IDs must not show up in screenshots or the recent-apps preview, unless the owner allows it in
+    // Settings › Security. Debug builds allow screenshots so the screens can be checked on the emulator.
+    if (!__DEV__) void blockScreen(!(status === "open" && shots));
+  }, [status, shots]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }} onTouchStart={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY)}>

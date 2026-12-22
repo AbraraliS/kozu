@@ -1,6 +1,6 @@
 // Add or edit an IPO: price, lot, days, and the demats you applied from (last time's are ticked already).
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -40,6 +40,14 @@ export default function IpoEdit() {
   const set = (p: Partial<Ipo>) => setD((x) => ({ ...x, ...p }));
   // Demats removed from the list still show on an IPO that used them.
   const rows = useMemo<Demat[]>(() => [...demats, ...(existing?.apps || []).filter((a) => !demats.some((x) => x.id === a.demat)).map((a) => ({ ...a, id: a.demat }))], [demats, existing]);
+  // A demat added from this screen is for this IPO, so it starts ticked.
+  const known = useRef(new Set(demats.map((x) => x.id)));
+  useEffect(() => {
+    const fresh = demats.filter((x) => !known.current.has(x.id));
+    if (!fresh.length) return;
+    fresh.forEach((x) => known.current.add(x.id));
+    setLots((x) => ({ ...x, ...Object.fromEntries(fresh.map((f) => [f.id, 1])) }));
+  }, [demats]);
   const picked = rows.filter((r) => lots[r.id]);
   const each = num(price) * num(lot);
   const total = picked.reduce((s, r) => s + each * lots[r.id], 0);

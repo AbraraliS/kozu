@@ -37,6 +37,9 @@ jobs:
         run: npm run build
       # The web app moved into the Kozu server itself (https://k.kozuapp.workers.dev, see wrangler.jsonc), so it
       # needs no server address. /kozu/app/ only sends visitors there, keeping any #fragment (share links).
+      # The web tests also run the Kozu server itself (worker/index.js), which needs its one package.
+      - name: Install server package
+        run: npm ci --omit=dev --no-audit --no-fund
       - name: Test web app
         working-directory: web
         # The shared files in app/src/lib sit under app/tsconfig.json, which extends Expo's base config. The app's

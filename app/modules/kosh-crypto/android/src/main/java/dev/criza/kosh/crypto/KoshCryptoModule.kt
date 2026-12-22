@@ -27,6 +27,16 @@ class KoshCryptoModule : Module() {
       out
     }
 
+    // Opens the keyboard for the view that has the focus. A WebView focused by code gets a caret but no keyboard.
+    Function("showKeyboard") {
+      val activity = appContext.currentActivity ?: return@Function false
+      activity.runOnUiThread {
+        val v = activity.currentFocus ?: return@runOnUiThread
+        (activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.showSoftInput(v, 0)
+      }
+      true
+    }
+
     AsyncFunction("argon2id") { passwordB64: String, saltB64: String, m: Int, t: Int, p: Int, len: Int ->
       val pw = Base64.decode(passwordB64, Base64.NO_WRAP)
       val salt = Base64.decode(saltB64, Base64.NO_WRAP)

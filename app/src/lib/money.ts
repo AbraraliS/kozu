@@ -128,8 +128,10 @@ export const isCustomCat = (kind: TxnKind, name?: string) => !!name && custom[ki
 export const cleanCatName = (s: string) => s.replace(/[^\p{L}\p{N}&' -]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 24).replace(/(^|\s)(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase());
 /** The known category with this name, ignoring case ("food" -> "Food"), or undefined. */
 export const knownCat = (kind: TxnKind, name?: string) => (name ? categoriesFor(kind).find(([n]) => n.toLowerCase() === name.trim().toLowerCase())?.[0] : undefined);
+/** Written by the IPO tracker, so shown by name but never offered when picking a category. */
+const AUTO_CATS: Cat[] = [["IPO profit", "TrendUp", "#34C759", []], ["IPO loss", "TrendDown", "#FF453A", []]];
 export const catOf = (kind: TxnKind, name?: string): Cat =>
-  categoriesFor(kind).find(([n]) => n === name) || categoriesFor(kind).slice(-1)[0];
+  categoriesFor(kind).find(([n]) => n === name) || AUTO_CATS.find(([n]) => n === name) || categoriesFor(kind).slice(-1)[0];
 
 // ---------- Dates ----------
 const pad = (n: number) => String(n).padStart(2, "0");

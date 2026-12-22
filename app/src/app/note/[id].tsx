@@ -223,6 +223,8 @@ function NoteEditor() {
   const folders = useMemo(() => [...new Set([...(meta.folder ? [meta.folder] : []), ...allFolders(notes)])], [notes, meta.folder]);
   const needSaved = async (run: () => void) => { await flush(); if (exists()) run(); else toast("Write something first"); };
   const row = (icon: IconName, label: string, run: () => void, extra: { testID?: string; danger?: boolean } = {}) => <MenuRow icon={icon} label={label} onPress={() => { setPanel(null); run(); }} {...extra} />;
+  // Keyboard.dismiss only knows the app's own fields, not the writing page.
+  const hideKeys = () => { Keyboard.dismiss(); page.current?.cmd("blur"); };
   const go = (to: Panel) => () => setPanel(to);
 
   const body = panel === "find" ? (
@@ -294,8 +296,8 @@ function NoteEditor() {
         onEvent={(m) => {
           if (m.t === "link") void goNote({ title: m.title });
           else if (m.t === "go") void goNote(m);
-          else if (m.t === "labels") { Keyboard.dismiss(); setPanel("labels"); }
-          else if (m.t === "cover") { Keyboard.dismiss(); setPanel("cover"); }
+          else if (m.t === "labels") { hideKeys(); setPanel("labels"); }
+          else if (m.t === "cover") { hideKeys(); setPanel("cover"); }
           else if (m.t === "found") setFound(m.n);
         }}
         header={
@@ -304,7 +306,7 @@ function NoteEditor() {
             <View style={{ flex: 1 }} />
             {meta.locked ? <Icon name="lock" size={18} color={look.label2} /> : null}
             <IconButton testID="note-pin" icon="pin" label={meta.pinned ? "Unpin" : "Pin"} size={44} tint={meta.pinned ? t.accent : undefined} onPress={() => { haptic.tap(); setMeta({ pinned: !meta.pinned }); }} />
-            <IconButton testID="note-more" icon="more" label="More" size={44} onPress={() => { Keyboard.dismiss(); if (panel) closePanel(); else setPanel("more"); }} />
+            <IconButton testID="note-more" icon="more" label="More" size={44} onPress={() => { hideKeys(); if (panel) closePanel(); else setPanel("more"); }} />
           </View>
         }
         end={meta.locked ? null : <Tool testID="note-ai" icon="ask" label="Kozu AI" tint={t.accent} onPress={() => { haptic.tap(); setPanel(panel === "ai" ? null : "ai"); }} />}

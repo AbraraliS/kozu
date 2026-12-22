@@ -8,6 +8,7 @@ import { BackHandler, Share, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { friendlyError } from "../../lib/errors";
 import { saveSettings, useNotes, useSettings, type Note } from "../../lib/hooks";
+import { iconFor, noteIcon } from "../../lib/noteicon";
 import { noteLook } from "../../lib/notelook";
 import { allFolders, allLabels, importNote, masonry, matches, noteToMarkdown, progress, sortNotes, type NoteSort } from "../../lib/notes";
 import { usePullRefresh } from "../../lib/refresh";
@@ -111,13 +112,13 @@ export default function Notes() {
           )}
           {folders.length ? (
             <Strip>
-              {folders.map((f) => <Chip key={f} testID={`folder-${f}`} icon="folder" label={f} active={folder === f} onPress={() => setFolder(folder === f ? null : f)} />)}
+              {folders.map((f) => <Chip key={f} testID={`folder-${f}`} icon={iconFor(f) || "folder"} label={f} active={folder === f} onPress={() => setFolder(folder === f ? null : f)} />)}
             </Strip>
           ) : null}
           {labels.length || hasArchive ? (
             <Strip>
               <Chip label="All" active={!label} onPress={() => setLabel(null)} />
-              {labels.map((l) => <Chip key={l} label={l} active={label === l} onPress={() => setLabel(label === l ? null : l)} />)}
+              {labels.map((l) => <Chip key={l} icon={iconFor(l) || "tag"} label={l} active={label === l} onPress={() => setLabel(label === l ? null : l)} />)}
               {hasArchive ? <Chip label="Archive" icon="box" active={label === ARCHIVE} onPress={() => setLabel(label === ARCHIVE ? null : ARCHIVE)} /> : null}
             </Strip>
           ) : null}
@@ -180,11 +181,12 @@ function NoteCardImpl({ n, wide, all, on, onPick, folders }: CardProps) {
 
 function CardText({ n, preview, p, voice, on, wide }: { n: Note; preview: Note["blocks"]; p: { done: number; total: number }; voice: boolean; on: boolean | null; wide: boolean }) {
   const t = useTheme();
+  const about = noteIcon(n);
   const soon = !!n.remindAt && n.remindAt > Date.now();
   return (
     <View style={[{ padding: 14, gap: 6 }, wide && { flex: 1 }]}>
       <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
-        {n.emoji ? <T style={{ fontSize: 18, lineHeight: 24 }}>{n.emoji}</T> : null}
+        {n.emoji ? <T style={{ fontSize: 18, lineHeight: 24 }}>{n.emoji}</T> : about && n.title ? <Icon name={about} size={18} color={t.accent} weight="duotone" style={{ marginTop: 3 }} /> : null}
         {n.title || n.locked ? <T v="headline" lines={2} style={{ flex: 1 }}>{n.title || "Locked note"}</T> : <View style={{ flex: 1 }} />}
         {on !== null ? <Icon name={on ? "checkCircle" : "circle"} size={18} color={on ? t.accent : t.label3} weight={on ? "fill" : "regular"} />
           : n.locked ? <Icon name="lock" size={14} color={t.label2} /> : n.pinned ? <Icon name="pin" size={14} color={t.accent} /> : null}

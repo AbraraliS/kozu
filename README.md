@@ -149,7 +149,7 @@ tampered file cannot replace the app.
   the phone's PIN), even while Kozu is open.
 - Kozu locks after 5 minutes away and wipes the key from memory (Settings › Lock & password: at once, 1, 5 or 15 minutes). Fingerprint unlock keeps the key in
   the Android Keystore behind biometric authentication, so opening the app again is instant.
-- Screenshots and screen recording are blocked.
+- Screenshots and screen recording are blocked, with a switch in Settings › Security for when you need one.
 - Passwords, card numbers and ID numbers are never sent to the AI.
 - Sync is optional and goes to your own Cloudflare Worker (`worker/`), which stores only ciphertext of the
   money side. Cards, IDs, passwords and their photos never leave the phone except in the encrypted backup.

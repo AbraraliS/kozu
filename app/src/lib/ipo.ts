@@ -8,6 +8,7 @@
 //   send   I send it to the holder's bank and they apply. They owe it back until it returns.
 // Allotted shares sit at cost on the "IPO shares" page until sold. The sale money lands with whoever owns the
 // demat: my bank for mine, the holder's page for theirs (less the share of the profit they keep).
+import { liveHints, type IpoHint } from "./ipohints";
 import type { Txn, TxnKind } from "./money";
 
 /** Fixed id of the "IPO shares" page, so two phones never make two of them. */
@@ -63,6 +64,11 @@ export type Ipo = {
   /** false: only track it, write nothing in the khata. */
   book?: boolean;
   apps: IpoApp[];
+  /** Registrar whose page shows the allotment (lib/ipohints REGISTRARS). */
+  registrar?: string;
+  /** Results found in messages, waiting for a tap; and the ones dealt with. */
+  hints?: IpoHint[];
+  hintsDone?: string[];
   createdAt?: number;
 };
 
@@ -169,6 +175,19 @@ export function planTxns(ipo: Ipo): Planned[] {
   return out;
 }
 
+/** Applications whose bank page is missing or gone: their money cannot be written in the khata. */
+export const noBank = (ipo: Ipo, has: (id: string) => boolean) => (ipo.book === false ? [] : ipo.apps.filter((a) => !a.bank || !has(a.bank)));
+/** Still in this bank's balance but held for IPOs that are waiting. */
+export const blockedIn = (list: Ipo[], bank: string) => r2(list.reduce((n, i) => n + i.apps.reduce((m, a) => m + (a.bank === bank ? calc(i, a).blocked : 0), 0), 0));
+/** What the whole IPO did to each page: money in and out, both sides of every step. Profit and loss are the only
+ *  amounts with one side, since that money is new or gone. */
+export function effects(plan: Planned[]) {
+  const m = new Map<string, number>();
+  const put = (id: string | undefined, n: number) => { if (id) m.set(id, r2((m.get(id) || 0) + n)); };
+  for (const t of plan) { put(t.from, -t.amount); put(t.to, t.amount); }
+  return [...m].map(([page, change]) => ({ page, change })).filter((x) => x.change);
+}
+
 const SAME = ["kind", "amount", "from", "to", "date", "category", "note"] as const;
 /** What to add, change and remove so the saved entries match the plan. */
 export function reconcile(plan: Planned[], saved: Txn[]) {
@@ -241,7 +260,7 @@ export function nextSteps(list: Ipo[], day: string): Step[] {
   const out: Step[] = [];
   for (const i of list) {
     const waiting = i.apps.some((a) => !a.result);
-    if (waiting && i.allotOn && i.allotOn <= day) out.push({ kind: "check", ipo: i.id, name: i.name });
+    if (waiting && ((i.allotOn && i.allotOn <= day) || liveHints(i).length)) out.push({ kind: "check", ipo: i.id, name: i.name });
     else if (i.closeOn === day && i.apps.some((a) => !a.result && a.route === "block")) out.push({ kind: "close", ipo: i.id, name: i.name });
     if (i.listOn && i.listOn <= day && i.apps.some((a) => calc(i, a).left > 0)) out.push({ kind: "sell", ipo: i.id, name: i.name });
     for (const a of i.apps) {

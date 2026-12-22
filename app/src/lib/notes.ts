@@ -683,16 +683,16 @@ export function importNote(file: string, text: string): { title: string; blocks:
 }
 
 export const TEMPLATES = [
-  { id: "blank", label: "Blank" },
-  { id: "check", label: "Checklist" },
-  { id: "meeting", label: "Meeting" },
-  { id: "journal", label: "Journal" },
-  { id: "shop", label: "Shopping" },
-  { id: "week", label: "Week plan" },
-  { id: "trip", label: "Trip" },
-  { id: "recipe", label: "Recipe" },
-  { id: "study", label: "Study notes" },
-  { id: "habits", label: "Habits" },
+  { id: "blank", label: "Blank", icon: "file" },
+  { id: "check", label: "Checklist", icon: "checklist" },
+  { id: "meeting", label: "Meeting", icon: "people" },
+  { id: "journal", label: "Journal", icon: "diary" },
+  { id: "shop", label: "Shopping", icon: "cart" },
+  { id: "week", label: "Week plan", icon: "calendar" },
+  { id: "trip", label: "Trip", icon: "travel" },
+  { id: "recipe", label: "Recipe", icon: "cook" },
+  { id: "study", label: "Study notes", icon: "school" },
+  { id: "habits", label: "Habits", icon: "target" },
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number]["id"];
 

@@ -12,7 +12,8 @@ import { FlatList, Modal, Pressable, Share, TextInput, View } from "react-native
 import { useBackClose } from "../../lib/back";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useBalances, useSettings } from "../../lib/hooks";
+import { useBalances, useIpos, useSettings } from "../../lib/hooks";
+import { blockedIn } from "../../lib/ipo";
 import { reminderText } from "../../lib/recurring";
 import { agingBuckets, openItems, simpleInterest } from "../../lib/actual";
 import { afterPayment, dayText, dueText, personTotals, statementText } from "../../lib/khata";
@@ -35,6 +36,7 @@ export default function AccountPage() {
   const { id, view: firstView } = useLocalSearchParams<{ id: string; view?: string }>();
   const { accounts, txns, bal } = useBalances();
   const settings = useSettings();
+  const ipos = useIpos();
   const a = accounts.find((x) => x.id === id);
   const [view, setView] = useState<"history" | "ledger">(firstView === "ledger" ? "ledger" : "history");
   const [rate, setRate] = useState(12);
@@ -64,6 +66,7 @@ export default function AccountPage() {
   const v = bal[a.id] || 0;
   const k = kindOf(a.kind);
   const party = isParty(a);
+  const held = blockedIn(ipos, a.id);
   const headline = party ? (v > 0 ? `${a.name} owes you` : v < 0 ? (a.kind === "business" ? `You hold ${a.name}'s` : `You owe ${a.name}`) : "All settled") : "Balance";
   const since = party && v ? oldestOpen(a.id, Number(a.opening) || 0, a.openingDate, txns as Txn[]) : null;
   const sinceDays = since ? Math.max(0, Math.round((Date.parse(today()) - Date.parse(since)) / 86400000)) : 0;
@@ -100,6 +103,7 @@ export default function AccountPage() {
               <T v="sub" c="label2">{headline}</T>
               <Amount testID="page-balance" currency={cur} value={party ? Math.abs(v) : v} v="hero" c={party ? (v > 0 ? "green" : v < 0 ? "red" : "label") : v < 0 ? "red" : "label"} />
               {since ? <T testID="due-since" v="footnote" c={sinceDays > 30 ? "orange" : "label3"}>Open since {shortDate(since)}{sinceDays ? ` · ${sinceDays} day${sinceDays === 1 ? "" : "s"}` : ""}</T> : null}
+              {held ? <T testID="ipo-held" v="footnote" c="label2">{hide ? "Some is blocked for IPOs" : `${rupees(held)} blocked for IPOs · ${rupees(v - held)} free`}</T> : null}
               {dueDays != null ? <T testID="due-on" v="footnote" c={dueDays < 0 ? "orange" : "label2"}>{dueText(dueDays)}</T> : null}
             </LinearGradient>
             </View>
@@ -114,7 +118,7 @@ export default function AccountPage() {
               {party && v > 0 ? <Button testID="remind" title="Remind" icon="send" kind="secondary" style={{ flex: 1 }}
                 onPress={() => away(() => Share.share({ message: reminderText(a.name, v, settings.name, cur) })).catch(() => {})} /> : null}
               {party && v !== 0 ? <Button testID="settle" title="Settle" icon="checkCircle" kind="secondary" style={{ flex: 1 }} onPress={() => { haptic.tap(); setSettling(true); }} /> : null}
-              <Button title="Add entry" icon="add" kind="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: "/entry", params: { kind: party ? "transfer" : "expense" } })} />
+              <Button title="Add" icon="add" kind="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: "/entry", params: { kind: party ? "transfer" : "expense" } })} />
             </View>
             {age && view === "history" ? (
               <Card testID="debt-age" style={{ marginTop: space.l, gap: 8 }}>

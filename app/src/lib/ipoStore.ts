@@ -1,5 +1,6 @@
 // Saving IPOs: the record, the holder's page, the "IPO shares" page and the khata entries, always in step.
 import { IPO_PAGE_ID, planTxns, reconcile, type Demat, type Ipo } from "./ipo";
+import type { IpoHint } from "./ipohints";
 import type { Account, Txn } from "./money";
 import { SETTINGS_ID, useVault, type Rec } from "./vault";
 
@@ -43,8 +44,20 @@ async function bringInStep(ipo: Ipo) {
   if (!v().data.account[IPO_PAGE_ID] && plan.some((t) => t.from === IPO_PAGE_ID || t.to === IPO_PAGE_ID)) {
     await v().put("account", { id: IPO_PAGE_ID, name: "IPO shares", kind: "investment", opening: 0, hideOnToday: true });
   }
+  // The bank's message may have come first and still be waiting as a new payment: join them, or it is counted twice.
+  const waiting = Object.values(v().data.pending || {}) as any[];
+  const used = new Set<string>();
+  const near = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) <= 5 * 86400_000;
+  const bankMsg = (t: { amount: number; from?: string; to?: string; date: string }) => {
+    const p = waiting.find((x) => !used.has(x.id) && x.source === "sms" && x.proposal?.amount === t.amount && near(x.proposal.date, t.date)
+      && ((t.from && t.from !== IPO_PAGE_ID && x.proposal.from === t.from) || (t.to && t.to !== IPO_PAGE_ID && x.proposal.to === t.to)));
+    if (!p) return undefined;
+    used.add(p.id);
+    return [p.smsId, ...(p.also || [])].filter(Boolean).map(String);
+  };
   const { add, change, drop } = reconcile(plan, entriesOf(ipo.id));
-  if (add.length) await v().putMany("txn", add as any);
+  if (add.length) await v().putMany("txn", add.map((t) => { const also = bankMsg(t); return also ? { ...t, also } : t; }) as any);
+  for (const id of used) await v().remove("pending", id, { forever: true });
   for (const t of change) await v().put("txn", t as any); // one by one: put keeps the edit history
   for (const id of drop) await v().remove("txn", id, { forever: true });
 }
@@ -56,6 +69,16 @@ export function saveIpo(ipo: Omit<Ipo, "id"> & { id?: string }): Promise<Ipo> {
     const rec = (await v().put("ipo", { ...ipo, name: ipo.name.trim(), apps } as any)) as unknown as Ipo;
     await bringInStep(rec);
     return rec;
+  });
+}
+
+/** Keep results found in messages on their IPO. Nothing in the khata changes. */
+export function saveHints(found: { ipo: string; hint: IpoHint }[]) {
+  return inTurn(async () => {
+    for (const { ipo, hint } of found) {
+      const i = v().data.ipo[ipo] as unknown as Ipo | undefined;
+      if (i && !(i.hints || []).some((h) => h.id === hint.id)) await v().put("ipo", { ...i, hints: [...(i.hints || []), hint].slice(-20) } as any);
+    }
   });
 }
 

@@ -50,11 +50,14 @@ async function draw(id: string | undefined, raw: unknown) {
   if (!ink && url) ink = await inkOnPhoto(url).catch(() => null);
   // One id for the whole visit: the app makes it with the first save, later saves replace the same picture.
   const key = id || `new-${Date.now()}`;
+  // Nothing behind the drawing may take the focus: the first save puts the picture in the note, and the keyboard would
+  // open over the page and cut off the stroke being drawn.
+  $("scroll").inert = true;
   post({ t: "drawing", open: true });
   drawing = await openDraw({
     ink,
     onSave: (jpeg, next) => post({ t: "drawn", key, id, jpeg, ink: next }),
-    onClose: () => { drawing = null; post({ t: "drawing", open: false }); },
+    onClose: () => { drawing = null; $("scroll").inert = false; post({ t: "drawing", open: false }); },
   });
 }
 
@@ -82,7 +85,7 @@ function receive(m: ToPage) {
         onLink: (x) => post({ t: "link", title: x }),
         onView: (id) => post({ t: "view", id }),
         onDraw: (id) => { wanted = { id, draw: true }; post({ t: "ink", id: id! }); },
-        extras: (["Photo", "Drawing", "Voice note"] as const).map((label) => ({ id: label, label, run: () => (label === "Drawing" ? void draw(undefined, null) : post({ t: "extra", what: label === "Photo" ? "photo" : "voice" })) })),
+        extras: (["Photo", "Drawing", "Voice note"] as const).map((label) => ({ id: label, label, icon: { Photo: "photo", Drawing: "draw", "Voice note": "mic" }[label], run: () => (label === "Drawing" ? void draw(undefined, null) : post({ t: "extra", what: label === "Photo" ? "photo" : "voice" })) })),
       });
       if (m.focus === "title") title.focus(); else if (m.focus) api.focus(m.focus);
       return;
@@ -110,6 +113,7 @@ function receive(m: ToPage) {
     case "cmd": {
       if (!api) return;
       const [name, ...args] = m.cmd as [keyof EditorApi, ...any[]];
+      if (name === "blur") (document.activeElement as HTMLElement | null)?.blur(); // the title too
       const r = (api[name] as (...a: any[]) => unknown)(...args);
       if (name === "find") post({ t: "found", n: r as number });
       return;

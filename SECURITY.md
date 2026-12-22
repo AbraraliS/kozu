@@ -36,7 +36,9 @@ access, or unlocked and in someone else's hands while Kozu is open. See **Limits
 
 ## On the phone
 
-- Leaving Kozu locks it and wipes the key from memory. Screenshots and the recent-apps preview are blocked.
+- Leaving Kozu locks it and wipes the key from memory. Screenshots, screen recording and the recent-apps
+  preview are blocked by default. Settings › Security › Block screenshots turns that off for this phone after a
+  fingerprint or password check; the lock screen stays blocked.
 - A **second check** (fingerprint, face, or the phone's PIN) is needed before a password, card number or
   secret is shown, copied, edited, shared or filled, even while Kozu is open. One check covers 30 seconds.
 - **Two-step login (2FA)** with any authenticator app (Google Authenticator, Authy, Aegis, 2FAS). Kozu asks for

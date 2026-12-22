@@ -13,6 +13,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { MARK_CODES, MAX_IND, blocksToMarkdown, canIndent, fromMarkdown, nextBlock, shortcut, type Block, type BlockKind, type MarkCode } from "@app/notes";
 import type { PageState as EditorState2 } from "@app/pagebridge";
 import { parseTable, tableToMd } from "@app/noteai";
+import { MENU_ICONS } from "./icons";
 import { MARKS, blocksToDoc, docToBlocks } from "../lib/noteAdapter";
 
 export type { PageState as EditorState2 } from "@app/pagebridge";
@@ -33,7 +34,7 @@ export type EditorHost = {
   /** Show a picture large. */
   onView?: (id: string) => void;
   /** Extra "/" choices the host can do (photo, voice note). */
-  extras?: { id: string; label: string; run: () => void }[];
+  extras?: { id: string; label: string; icon?: string; run: () => void }[];
 };
 export type EditorApi = {
   setKind(k: BlockKind, lv?: 2 | 3): void;
@@ -60,6 +61,16 @@ const Doc = Node.create({ name: "doc", topNode: true, content: "(kblock|katom)+"
 const HIDDEN = new PluginKey<DecorationSet>("kozuBlocks");
 const FIND = new PluginKey<{ q: string; at: number; set: DecorationSet; hits: { from: number; to: number }[] }>("kozuFind");
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+/** A small Phosphor icon, drawn as DOM so the page needs no font or picture. */
+function glyph(name: string) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 256 256");
+  s.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", MENU_ICONS[name] || "");
+  s.append(p);
+  return s;
+}
 const button = (cls: string, text: string, label: string, run: (e: MouseEvent) => void) => {
   const b = el("button", cls, text);
   b.type = "button";
@@ -587,20 +598,20 @@ function findPlugin() {
   });
 }
 
-type Choice = { label: string; run: () => void };
-const SLASH: { label: string; words: string; b?: Partial<Block>; atom?: Block }[] = [
-  { label: "Text", words: "text plain", b: { k: "t" } },
-  { label: "Heading", words: "heading title h1", b: { k: "h" } },
-  { label: "Small heading", words: "heading subheading h2", b: { k: "h", lv: 2 } },
-  { label: "Checklist", words: "checklist todo task", b: { k: "c" } },
-  { label: "Bullets", words: "bullets list", b: { k: "b" } },
-  { label: "Numbers", words: "numbers numbered list", b: { k: "n" } },
-  { label: "Toggle", words: "toggle fold", b: { k: "tg" } },
-  { label: "Quote", words: "quote", b: { k: "q" } },
-  { label: "Callout", words: "callout box note", b: { k: "co" } },
-  { label: "Code", words: "code", b: { k: "cd" } },
-  { label: "Table", words: "table grid", atom: { k: "tb", text: "|  |  |\n| --- | --- |\n|  |  |" } },
-  { label: "Line", words: "line divider", atom: { k: "hr", text: "" } },
+type Choice = { label: string; icon?: string; run: () => void };
+const SLASH: { label: string; icon: string; words: string; b?: Partial<Block>; atom?: Block }[] = [
+  { label: "Text", icon: "text", words: "text plain", b: { k: "t" } },
+  { label: "Heading", icon: "heading", words: "heading title h1", b: { k: "h" } },
+  { label: "Small heading", icon: "heading2", words: "heading subheading h2", b: { k: "h", lv: 2 } },
+  { label: "Checklist", icon: "checklist", words: "checklist todo task", b: { k: "c" } },
+  { label: "Bullets", icon: "bullets", words: "bullets list", b: { k: "b" } },
+  { label: "Numbers", icon: "numbers", words: "numbers numbered list", b: { k: "n" } },
+  { label: "Toggle", icon: "toggle", words: "toggle fold", b: { k: "tg" } },
+  { label: "Quote", icon: "quote", words: "quote", b: { k: "q" } },
+  { label: "Callout", icon: "callout", words: "callout box note", b: { k: "co" } },
+  { label: "Code", icon: "code", words: "code", b: { k: "cd" } },
+  { label: "Table", icon: "table", words: "table grid", atom: { k: "tb", text: "|  |  |\n| --- | --- |\n|  |  |" } },
+  { label: "Line", icon: "divider", words: "line divider", atom: { k: "hr", text: "" } },
 ];
 
 export function mountEditor(element: HTMLElement, host: EditorHost): EditorApi {
@@ -678,14 +689,15 @@ export function mountEditor(element: HTMLElement, host: EditorHost): EditorApi {
         const q = link[1].trim().toLowerCase();
         choices = (host.titles?.() || []).filter((x) => x.trim() && x.toLowerCase().includes(q)).slice(0, 6).map((title) => ({
           label: title,
+          icon: "notes",
           run: () => ed.view.dispatch(ed.state.tr.insertText(`[[${title.replace(/[[\]\n]/g, "")}]] `, from - link[0].length, from)),
         }));
       } else if (slash) {
         const q = slash[1].trim().toLowerCase();
         const clear = () => ed.view.dispatch(ed.state.tr.delete(from - slash[0].length, from));
         choices = [
-          ...SLASH.filter((x) => !q || x.words.split(" ").some((w) => w.startsWith(q))).map((x) => ({ label: x.label, run: () => { clear(); if (x.b) api.setKind(x.b.k!, x.b.lv); else api.insert({ ...x.atom! }); } })),
-          ...(host.extras || []).filter((x) => !q || x.label.toLowerCase().startsWith(q)).map((x) => ({ label: x.label, run: () => { clear(); x.run(); } })),
+          ...SLASH.filter((x) => !q || x.words.split(" ").some((w) => w.startsWith(q))).map((x) => ({ label: x.label, icon: x.icon, run: () => { clear(); if (x.b) api.setKind(x.b.k!, x.b.lv); else api.insert({ ...x.atom! }); } })),
+          ...(host.extras || []).filter((x) => !q || x.label.toLowerCase().startsWith(q)).map((x) => ({ label: x.label, icon: x.icon, run: () => { clear(); x.run(); } })),
         ];
       }
       const word = `${b.pos}:${link ? "[" : slash ? "/" : ""}`;
@@ -697,7 +709,7 @@ export function mountEditor(element: HTMLElement, host: EditorHost): EditorApi {
     menu.hidden = !choices.length;
     if (!choices.length) { on = 0; return; }
     menu.textContent = "";
-    choices.forEach((c, i) => { const o = button(i === on ? "on" : "", c.label, c.label, () => take(i)); o.setAttribute("role", "option"); o.setAttribute("aria-selected", String(i === on)); menu.append(o); });
+    choices.forEach((c, i) => { const o = button(i === on ? "on" : "", c.label, c.label, () => take(i)); if (c.icon) o.prepend(glyph(c.icon)); o.setAttribute("role", "option"); o.setAttribute("aria-selected", String(i === on)); menu.append(o); });
     const at = ed.view.coordsAtPos(selection.from);
     const box = element.getBoundingClientRect();
     menu.style.left = `${Math.max(0, Math.min(at.left - box.left, box.width - menu.offsetWidth))}px`;

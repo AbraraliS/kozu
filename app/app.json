@@ -112,7 +112,7 @@
             ],
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
-            "extraProguardRules": "-keep class com.google.mlkit.** { *; }\n-keep class com.websitebeaver.documentscanner.** { *; }\n-dontwarn com.google.mlkit.vision.text.chinese.**\n-dontwarn com.google.mlkit.vision.text.japanese.**\n-dontwarn com.google.mlkit.vision.text.korean.**\n# NFC card reader: parses with reflection on its own annotated classes; logs through slf4j (no binder shipped)\n-keep class com.github.devnied.emvnfccard.** { *; }\n-keep class fr.devnied.bitlib.** { *; }\n-dontwarn org.slf4j.**",
+            "extraProguardRules": "-keep enum expo.modules.haptics.arguments.** { *; }\n-keep enum expo.modules.sqlite.** { *; }\n-keep class com.google.mlkit.** { *; }\n-keep class com.websitebeaver.documentscanner.** { *; }\n-dontwarn com.google.mlkit.vision.text.chinese.**\n-dontwarn com.google.mlkit.vision.text.japanese.**\n-dontwarn com.google.mlkit.vision.text.korean.**\n# NFC card reader: parses with reflection on its own annotated classes; logs through slf4j (no binder shipped)\n-keep class com.github.devnied.emvnfccard.** { *; }\n-keep class fr.devnied.bitlib.** { *; }\n-dontwarn org.slf4j.**",
             "useLegacyPackaging": true,
             "packagingOptions": {
               "exclude": [

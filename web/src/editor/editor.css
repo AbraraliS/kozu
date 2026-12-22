@@ -12,6 +12,8 @@
 .kz-doc .k-h.lv3 .kb-t { font-size: 17px; }
 .kz-doc .k-q .kb-t { border-inline-start: 3px solid var(--accent); padding-inline-start: 12px; color: var(--label2); }
 .kz-doc :is(.k-co, .k-cd) .kb-t { padding: 10px 14px; border: 1px solid var(--sep); border-radius: var(--r-row); background: var(--fill); }
+.kz-doc .k-co .kb-t { position: relative; padding-inline-start: 42px; }
+.kz-doc .k-co .kb-t::before { content: ""; position: absolute; inset-inline-start: 13px; inset-block-start: 12px; inline-size: 20px; block-size: 20px; background: var(--accent-ink); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 256 256%22%3E%3Cpath d=%22M176 232a8 8 0 0 1-8 8H88a8 8 0 0 1 0-16h80a8 8 0 0 1 8 8m40-128a87.55 87.55 0 0 1-33.64 69.21A16.24 16.24 0 0 0 176 186v6a16 16 0 0 1-16 16H96a16 16 0 0 1-16-16v-6a16 16 0 0 0-6.23-12.66A87.59 87.59 0 0 1 40 104.49C39.74 56.83 78.26 17.14 125.88 16A88 88 0 0 1 216 104m-16 0a72 72 0 0 0-73.74-72c-39 .92-70.47 33.39-70.26 72.39a71.65 71.65 0 0 0 27.64 56.3A32 32 0 0 1 96 186v6h64v-6a32.15 32.15 0 0 1 12.47-25.35A71.65 71.65 0 0 0 200 104m-16.11-9.34a57.6 57.6 0 0 0-46.56-46.55 8 8 0 0 0-2.66 15.78c16.57 2.79 30.63 16.85 33.44 33.45A8 8 0 0 0 176 104a9 9 0 0 0 1.35-.11 8 8 0 0 0 6.54-9.23%22/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 256 256%22%3E%3Cpath d=%22M176 232a8 8 0 0 1-8 8H88a8 8 0 0 1 0-16h80a8 8 0 0 1 8 8m40-128a87.55 87.55 0 0 1-33.64 69.21A16.24 16.24 0 0 0 176 186v6a16 16 0 0 1-16 16H96a16 16 0 0 1-16-16v-6a16 16 0 0 0-6.23-12.66A87.59 87.59 0 0 1 40 104.49C39.74 56.83 78.26 17.14 125.88 16A88 88 0 0 1 216 104m-16 0a72 72 0 0 0-73.74-72c-39 .92-70.47 33.39-70.26 72.39a71.65 71.65 0 0 0 27.64 56.3A32 32 0 0 1 96 186v6h64v-6a32.15 32.15 0 0 1 12.47-25.35A71.65 71.65 0 0 0 200 104m-16.11-9.34a57.6 57.6 0 0 0-46.56-46.55 8 8 0 0 0-2.66 15.78c16.57 2.79 30.63 16.85 33.44 33.45A8 8 0 0 0 176 104a9 9 0 0 0 1.35-.11 8 8 0 0 0 6.54-9.23%22/%3E%3C/svg%3E") center / contain no-repeat; }
 .kz-doc .k-cd .kb-t { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
 .kz-doc .kb-fold { border: 0; background: var(--fill); color: inherit; padding: 0; inline-size: 100%; min-block-size: 24px; border-radius: 8px; }
 .kz-doc mark { color: inherit; background: light-dark(#ffe58a, #7a6212); border-radius: 4px; padding-inline: 1px; }
@@ -53,6 +55,8 @@
 
 .kz-menu { position: absolute; z-index: 30; inline-size: 216px; max-block-size: 264px; overflow-y: auto; padding: 5px; border-radius: 18px; background: var(--surface); border: 1px solid var(--sep); box-shadow: 0 12px 36px rgb(0 0 0 / .2); }
 .kz-menu[hidden], .kz-grip[hidden], .kz-drop[hidden] { display: none; }
+.kz-menu svg { inline-size: 20px; block-size: 20px; flex: none; margin-inline-end: 11px; fill: var(--label2); vertical-align: -5px; }
+.kz-menu button.on svg { fill: currentColor; }
 .kz-menu button { display: block; inline-size: 100%; min-block-size: 42px; padding: 0 12px; border: 0; border-radius: 13px; background: transparent; color: var(--label); font: 500 15px/1.2 inherit; font-family: inherit; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kz-menu button.on { background: var(--accent-soft); color: var(--accent-ink); }
 .kz-grip { position: absolute; z-index: 5; inset-inline-end: -14px; inline-size: 32px; block-size: 34px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--label2); opacity: .6; font-size: 17px; cursor: grab; touch-action: none; }
@@ -66,6 +70,7 @@
 .dr .primary { background: var(--accent); color: #fff; }
 .dr-top { display: flex; align-items: center; gap: 2px; padding: 6px 10px; }
 .dr-top button { white-space: nowrap; }
+.dr-top button[aria-label="Undo"], .dr-top button[aria-label="Redo"] { font-size: 24px; }
 .dr-top .grow { flex: 1; }
 .dr-view { position: relative; flex: 1; min-block-size: 0; overflow: hidden; touch-action: none; cursor: crosshair; }
 .dr-sheet { position: absolute; inset-block-start: 0; inset-inline-start: 0; transform-origin: 0 0; background: #fff; box-shadow: 0 6px 30px rgb(0 0 0 / .2); }

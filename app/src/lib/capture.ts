@@ -10,6 +10,9 @@ import DocumentScanner from "react-native-document-scanner-plugin";
 import { listSms, clearNotices, listNotices, setNoticeApps } from "../../modules/kosh-sms";
 import type { Account, Txn } from "./money";
 import { today, isParty } from "./money";
+import type { Ipo } from "./ipo";
+import { findHints, isShareCredit } from "./ipohints";
+import { saveHints } from "./ipoStore";
 import { planSms } from "./sms";
 import { linesOf } from "./statement";
 import { SETTINGS_ID, useVault } from "./vault";
@@ -114,7 +117,10 @@ async function checkSmsOnce(settings: Settings, accounts: Account[], txns: Txn[]
   if (v.status !== "open" || (smsOk && !v.data.settings[SETTINGS_ID]?.smsOn)) return 0;
   const picked = new Set(((v.data.settings[SETTINGS_ID] as any)?.noticeApps || []) as string[]);
   const all = [...list, ...notices.filter((n) => picked.has(n.app)).map((n) => ({ _id: `n:${n.app}:${n.at}`, address: "", title: n.title, body: n.text, date: n.at }))].sort((a, b) => a.date - b.date);
-  const { add, joined, touched } = planSms(all, since, v.data as any, settings.smsDone || [], accounts, settings.rules);
+  // Allotment news for IPOs still waiting: only a suggestion on the IPO's page.
+  const found = findHints(Object.values(v.data.ipo) as unknown as Ipo[], all);
+  if (found.length) await saveHints(found).catch(() => {});
+  const { add, joined, touched } = planSms(all.filter((m) => !isShareCredit(m.body)), since, v.data as any, settings.smsDone || [], accounts, settings.rules);
   if (add.length || joined.length) await v.putMany("pending", [...add, ...joined]);
   if (touched.length) await v.putMany("txn", touched);
   // Where the SMS inbox was read up to; app notifications have their own list, emptied once they are saved here.

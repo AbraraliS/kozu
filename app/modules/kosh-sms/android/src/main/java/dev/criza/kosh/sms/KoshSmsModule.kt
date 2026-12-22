@@ -13,8 +13,8 @@ class KoshSmsModule : Module() {
     // Also in the manifest's <queries>. Bank apps that take UPI are found by themselves.
     private val BANK_APPS = listOf("com.google.android.apps.nbu.paisa.user", "in.org.npci.upiapp", "com.sbi.lotusintouch", "com.sbi.SBIFreedomPlus", "com.snapwork.hdfc",
       "com.csam.icici.bank.imobile", "com.axis.mobile", "com.msf.kbank.mobile", "com.bankofbaroda.mconnect", "com.canarabank.mobility")
-    // Every money verb lib/sms.ts (readBankSms) needs; a message with none of them can never become an entry.
-    private val MONEY = Regex("""(?i)\b(debited|spent|paid|withdrawn|sent|purchase|txn\s+of|transaction\s+of|transferred\s+to|deducted|dr\b|credited|received|deposited|refund|cr\b|added\s+to)""")
+    // Every money verb lib/sms.ts (readBankSms) and lib/ipohints.ts need; a message with none of them can never become an entry.
+    private val MONEY = Regex("""(?i)\b(debited|spent|paid|withdrawn|sent|purchase|txn\s+of|transaction\s+of|transferred\s+to|deducted|dr\b|credited|received|deposited|refund|cr\b|added\s+to|not\s+(?:been\s+)?allott?ed|allott?ed|non-?allotment|un-?blocked|(?:mandate|asba|ipo)\b.{0,80}\b(?:released|revoked))""")
   }
 
   override fun definition() = ModuleDefinition {

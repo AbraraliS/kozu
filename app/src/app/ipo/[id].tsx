@@ -1,15 +1,17 @@
 // One IPO: every demat it was applied from, with one-tap actions. The khata follows by itself.
 import { router, useLocalSearchParams } from "expo-router";
-import { View, ScrollView } from "react-native";
+import { Linking, View, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { STAGE, Stat, appLine, askFor, tintOf, useMoney } from "../../features/ipo";
 import { friendlyError } from "../../lib/errors";
-import { calc, ipoTotals, noneAllotted, patchApp, setResult, stageOf, type Ipo, type IpoApp } from "../../lib/ipo";
+import { useAccounts } from "../../lib/hooks";
+import { calc, effects, ipoTotals, noBank, noneAllotted, patchApp, planTxns, setResult, stageOf, type Ipo, type IpoApp } from "../../lib/ipo";
+import { REGISTRARS, dropHint, liveHints, type IpoHint } from "../../lib/ipohints";
 import { removeIpo, saveIpo } from "../../lib/ipoStore";
-import { today } from "../../lib/money";
-import { useVault } from "../../lib/vault";
+import { isLiquid, today } from "../../lib/money";
+import { away, useVault } from "../../lib/vault";
 import { shortDay } from "../../ui/DateField";
-import { Amount, Bubble, Button, Card, Empty, IconButton, Press, T, haptic } from "../../ui/kit";
+import { Amount, Bubble, Button, Card, Empty, IconButton, Press, Row, Section, T, haptic } from "../../ui/kit";
 import { openMenu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { Page } from "../../ui/Page";
@@ -21,6 +23,8 @@ export default function IpoPage() {
   const money = useMoney();
   const { id } = useLocalSearchParams<{ id: string }>();
   const ipo = useVault((s) => s.data.ipo[id] as unknown as Ipo | undefined);
+
+  const accounts = useAccounts();
 
   const bar = (title: string, right?: React.ReactNode) => (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
@@ -62,6 +66,29 @@ export default function IpoPage() {
     } catch (e) { toast(friendlyError(e), { error: true }); }
   } }] });
 
+  /** The registrar's own page; the PAN is typed there. Kozu remembers which one this IPO uses. */
+  const openPage = (id_: string) => {
+    const r = REGISTRARS.find((x) => x.id === id_);
+    if (!r) return;
+    if (ipo.registrar !== id_) saveIpo({ ...ipo, registrar: id_ }).catch(() => {});
+    away(() => Linking.openURL(r.url)).catch(() => toast("Could not open the page", { error: true }));
+  };
+  const pickPage = () => openMenu({ title: "Who is the registrar?", sub: "It is named in your application message.", items: REGISTRARS.map((r) => ({ label: r.name, icon: "globe" as const, onPress: () => openPage(r.id) })) });
+  const useHint = (h: IpoHint, a: IpoApp) => apply(dropHint(setResult(ipo, a.id, h.result === "yes" ? h.shares || ipo.lot * a.lots : 0, today()), h.id), h.result === "yes" ? `${a.name}: ${h.shares || ipo.lot * a.lots} shares` : `${a.name}: not allotted`);
+  const takeHint = (h: IpoHint) => {
+    const open = ipo.apps.filter((a) => !a.result);
+    const one = open.find((a) => a.id === h.app) || (open.length === 1 ? open[0] : undefined);
+    if (one) return useHint(h, one);
+    openMenu({ title: "Which demat?", items: open.map((a) => ({ label: a.name, icon: "person" as const, onPress: () => useHint(h, a) })) });
+  };
+  const hints = liveHints(ipo);
+  const plan = planTxns(ipo);
+  const nameOf = (pid?: string) => accounts.find((x) => x.id === pid)?.name;
+  const moved = effects(plan);
+  const lost = noBank(ipo, (x) => accounts.some((a) => a.id === x));
+  const fixBank = () => openMenu({ title: "Which bank was used?", items: accounts.filter((x) => isLiquid(x) && x.kind !== "cash" && !x.archived).map((b) => ({ label: b.name, icon: "bank" as const,
+    onPress: () => apply({ ...ipo, apps: ipo.apps.map((a) => (lost.some((l) => l.id === a.id) ? { ...a, bank: b.id } : a)) }, `Using ${b.name}`) })) });
+
   const sum = ipoTotals([ipo]);
   const waiting = ipo.apps.filter((a) => !a.result);
   const out = sum.blocked + sum.withThem;
@@ -86,6 +113,30 @@ export default function IpoPage() {
             </View>
           ) : null}
         </Card>
+        {hints.map((h) => {
+          const who = ipo.apps.find((a) => a.id === h.app)?.name;
+          return (
+            <Card key={h.id} testID="ipo-hint">
+              <T v="callout">{h.result === "yes" ? `Looks allotted${h.shares ? `: ${h.shares} shares` : ""}` : "Looks not allotted"}</T>
+              <T v="footnote" c="label2" style={{ marginTop: 2 }}>{[who, "From a message on this phone"].filter(Boolean).join(" · ")}</T>
+              <View style={{ flexDirection: "row", gap: 8, marginTop: space.m }}>
+                <Button testID="hint-yes" title="Mark it" icon="check" small style={{ flex: 1 }} onPress={() => takeHint(h)} />
+                <Button testID="hint-no" title="Not this" kind="secondary" small style={{ flex: 1 }} onPress={() => { haptic.tap(); saveIpo(dropHint(ipo, h.id)).catch(() => {}); }} />
+              </View>
+            </Card>
+          );
+        })}
+        {lost.length ? (
+          <Card pad={false}>
+            <Row testID="ipo-no-bank" icon="bank" tint={t.orange} title="Pick the bank" sub={`Not in your khata yet: ${lost.map((a) => a.name).join(", ")}`} chevron last onPress={fixBank} />
+          </Card>
+        ) : null}
+        {waiting.length ? (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button testID="ipo-check" title="Check allotment" icon="globe" kind="secondary" small style={{ flex: 1 }} onPress={() => (ipo.registrar ? openPage(ipo.registrar) : pickPage())} />
+            {ipo.registrar ? <IconButton icon="edit" label="Change the registrar" size={44} onPress={pickPage} /> : null}
+          </View>
+        ) : null}
         {waiting.length > 1 ? (
           <Button testID="ipo-none" title={waiting.length === ipo.apps.length ? "None allotted" : "The rest got none"} icon="close" kind="secondary" small onPress={() => apply(noneAllotted(ipo, today()), "Marked not allotted")} />
         ) : null}
@@ -131,6 +182,31 @@ export default function IpoPage() {
             </Card>
           );
         })}
+        {plan.length ? (
+          <Section title="In your accounts">
+            <Card testID="ipo-moves">
+              {plan.map((p) => (
+                <View key={p.ipoKey} accessible accessibilityLabel={`${shortDay(p.date)}, ${nameOf(p.from) || p.category} to ${nameOf(p.to) || p.category}, ${money(p.amount)}`} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <T v="footnote" lines={1}>{nameOf(p.from) || p.category || "Outside"} → {nameOf(p.to) || p.category || "Outside"}</T>
+                    <T v="caption" c="label3">{shortDay(p.date)}</T>
+                  </View>
+                  <T v="footnote" num c={p.kind === "income" ? "green" : p.kind === "expense" ? "red" : "label"}>{money(p.amount)}</T>
+                </View>
+              ))}
+              {moved.length ? (
+                <View style={{ borderTopWidth: 0.5, borderColor: t.sep, marginTop: 6, paddingTop: 10, gap: 6 }}>
+                  {moved.map((m) => (
+                    <View key={m.page} style={{ flexDirection: "row" }}>
+                      <T v="callout" lines={1} style={{ flex: 1 }}>{nameOf(m.page) || "IPO shares"}</T>
+                      <T testID={`moved-${nameOf(m.page)}`} v="callout" num c={m.change > 0 ? "green" : "red"}>{money(m.change, true)}</T>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </Card>
+          </Section>
+        ) : null}
         {ipo.note ? <T v="footnote" c="label2" style={{ marginHorizontal: 4 }}>{ipo.note}</T> : null}
         <T v="footnote" c="label3" style={{ marginHorizontal: 4 }}>{ipo.book === false ? "Only tracked here, not in your khata." : "Your khata is updated by itself."}</T>
       </ScrollView>

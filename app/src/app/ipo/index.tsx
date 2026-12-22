@@ -5,6 +5,7 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { STAGE, Stat, askFor, ipoStage, resultLine, shareIpoCsv, tintOf, useMoney } from "../../features/ipo";
 import { useIpos } from "../../lib/hooks";
+import { liveHints } from "../../lib/ipohints";
 import { byDemat, collectFrom, fyOf, fysOf, ipoDay, ipoTotals, nextSteps } from "../../lib/ipo";
 import { today } from "../../lib/money";
 import { shortDay } from "../../ui/DateField";
@@ -70,7 +71,7 @@ export default function Ipos() {
               <Section title="To do">
                 <Card pad={false}>
                   {steps.map((s, i) => (
-                    <Row key={s.kind + s.ipo} testID={`ipo-todo-${s.kind}`} icon={s.kind === "sell" ? "invest" : s.kind === "close" ? "bell" : "search"} tint={t.accent} title={s.name} sub={STEP[s.kind]} chevron
+                    <Row key={s.kind + s.ipo} testID={`ipo-todo-${s.kind}`} icon={s.kind === "sell" ? "invest" : s.kind === "close" ? "bell" : "search"} tint={t.accent} title={s.name} sub={s.kind === "check" && all.some((i) => i.id === s.ipo && liveHints(i).length) ? "A message has the result" : STEP[s.kind]} chevron
                       last={!people.length && i === steps.length - 1} onPress={() => router.push({ pathname: "/ipo/[id]", params: { id: s.ipo } })} />
                   ))}
                   {people.map((p, i) => (

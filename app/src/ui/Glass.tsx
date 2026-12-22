@@ -38,7 +38,7 @@ export function Glass({ children, style, radius, strong, tint, live }: Props) {
   const target = useContext(GlassTarget);
   const real = live && g.blur && (Platform.OS === "ios" || !!target);
   // Without real blur the body is nearly opaque, so text stays readable over anything.
-  const body = tint || (t.dark ? (real ? "rgba(36,36,40,0.55)" : "rgba(38,38,42,0.94)") : real ? "rgba(255,255,255,0.58)" : "rgba(255,255,255,0.95)");
+  const body = tint || (t.dark ? (real ? "rgba(36,36,40,0.55)" : "rgba(38,38,42,0.98)") : real ? "rgba(255,255,255,0.58)" : "rgba(255,255,255,0.98)");
   if (!g.on) {
     return <View style={[{ borderRadius: radius, backgroundColor: t.surface, borderWidth: 0.5, borderColor: t.sep, overflow: "hidden" }, style]}>{children}</View>;
   }

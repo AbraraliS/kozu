@@ -43,6 +43,15 @@ describe("IPO tracker in the vault", () => {
     await Promise.all([saveIpo(i), saveIpo({ ...i, price: 110 }), saveIpo({ ...i, price: 120 })]);
     expect(txns().filter((t) => t.ipo === i.id).map((t) => t.amount)).toEqual([18000]);
   });
+  it("a bank message that came first is joined, not counted twice", async () => {
+    const d = await saveDemat({ id: "", name: "Me", mine: true, route: "block", bank: bank() });
+    const i = await saveIpo({ name: "Example Ltd", price: 100, lot: 150, apps: [{ ...newApp(d, 1, "2026-12-01"), id: "a1" }] } as Omit<Ipo, "id">);
+    const p = (amount: number, smsId: string) => ({ source: "sms", smsId, at: 1, raw: "", proposal: { kind: "expense", amount, from: bank(), date: "2026-12-04" } });
+    await v().putMany("pending", [p(15000, "s1"), p(700, "s2")] as any);
+    await saveIpo(setResult(i, "a1", 150, "2026-12-04"));
+    expect(Object.values(v().data.pending).map((x: any) => x.smsId)).toEqual(["s2"]);
+    expect((txns().find((t) => t.ipo === i.id) as any).also).toEqual(["s1"]);
+  });
   it("deleting takes its entries along; undo brings everything back", async () => {
     const before = bal()[bank()];
     const i = await start();

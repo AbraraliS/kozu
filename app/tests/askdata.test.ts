@@ -119,4 +119,8 @@ describe("monthly check-up", () => {
     const t = [T("2026-12-01", "expense", 50, { from: "sbi", note: "Tea", ref: "A1" }), T("2026-12-01", "expense", 50, { from: "sbi", note: "Tea", ref: "B2" })];
     expect(checkup(t, "2026-12", DAY).twins).toEqual([]);
   });
+  it("the first month has no \"usual\" to be over", () => {
+    const c = checkup([T("2026-11-28", "income", 100, { to: "sbi" }), T("2026-12-03", "expense", 900, { from: "sbi", category: "Food" })], "2026-12", DAY);
+    expect([c.months, c.moved]).toEqual([0, []]);
+  });
 });

@@ -166,7 +166,7 @@ export async function openDraw(host: DrawHost): Promise<{ close: () => void }> {
   });
   const up = (e: PointerEvent) => {
     if (!touches.delete(e.pointerId)) return;
-    if (cur?.id === e.pointerId) { if (e.type === "pointerup") finish(); else cancel(); }
+    if (cur?.id === e.pointerId) { if (e.type === "pointerup") { add(e); finish(); } else cancel(); } // the last point is where the finger lifts
     pinch = touches.size && pinch ? mid() : null;
   };
   view.addEventListener("pointerup", up);

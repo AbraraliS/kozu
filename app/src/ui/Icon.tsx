@@ -27,7 +27,7 @@ export const CATEGORY_ICON: Record<string, IconName> = {
   Food: "food", Groceries: "cart", Fuel: "fuel", Travel: "travel", Bills: "bolt", Rent: "home", Shopping: "bag",
   Health: "medical", Education: "school", EMI: "bank", Subscriptions: "repeat", Family: "family", Business: "shop",
   Charity: "heart", "Fees & tax": "tax", Other: "other", Salary: "salary", Sales: "shop", Freelance: "laptop",
-  Interest: "percent", Refund: "refund", Gift: "gift",
+  Interest: "percent", Refund: "refund", Gift: "gift", "IPO profit": "invest", "IPO loss": "invest",
 };
 /** Icons offered for a new category. */
 export const CAT_ICON_CHOICES: IconName[] = ["tag", "food", "cart", "bag", "car", "bike", "travel", "home", "bolt", "medical", "health", "school", "family", "heart", "gift", "shop", "laptop", "ticket", "receipt", "star", "medal", "globe", "box", "salary", "percent", "cash"];

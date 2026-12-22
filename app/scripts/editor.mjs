@@ -10,7 +10,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const web = new URL("../../web/", import.meta.url);
 const at = (p) => fileURLToPath(new URL(p, web));
-const { rolldown } = await import(pathToFileURL(createRequire(at("package.json")).resolve("rolldown")).href);
 
 export const SOURCES = ["web/src/editor/phone.ts", "web/src/editor/core.ts", "web/src/editor/draw.ts", "web/src/editor/ink.ts", "web/src/editor/editor.css", "web/src/editor/phone.css", "web/src/lib/noteAdapter.ts", "app/src/lib/notes.ts", "app/src/lib/noteai.ts", "app/src/lib/pagebridge.ts"];
 export const stamp = () => {
@@ -19,6 +18,8 @@ export const stamp = () => {
   return h.digest("hex").slice(0, 16);
 };
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // Only making the page needs the web app's packages; the test that checks the stamp runs without them.
+  const { rolldown } = await import(pathToFileURL(createRequire(at("package.json")).resolve("rolldown")).href);
   const bundle = await rolldown({ input: at("src/editor/phone.ts"), platform: "browser", logLevel: "warn", resolve: { alias: { "@app": fileURLToPath(new URL("../src/lib", import.meta.url)) }, modules: [at("node_modules")] }, transform: { target: "chrome100" } });
   const { output } = await bundle.generate({ format: "iife", minify: true });
   const js = output[0].code.replace(/<\/script/gi, "<\\/script").trim();

@@ -2,7 +2,6 @@
 // blurred page. Call openMenu({ title, items }) from any press; <MenuHost/> (in the root layout) draws it.
 // The root layout reports every touch (noteTouch), so a menu always opens at the place that was tapped.
 import { useBackClose } from "../lib/back";
-import { BlurView } from "expo-blur";
 import { Glass } from "./Glass";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from "react-native-reanimated";
@@ -53,7 +52,6 @@ export function MenuHost() {
   return (
     <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={{ position: "absolute", inset: 0, zIndex: 1000 }}>
       <Pressable style={{ flex: 1 }} onPress={closeMenu} accessibilityLabel="Close menu">
-        <BlurView intensity={30} tint={t.dark ? "dark" : "light"} experimentalBlurMethod="dimezisBlurView" style={{ position: "absolute", inset: 0 }} />
         <View style={{ position: "absolute", inset: 0, backgroundColor: t.dark ? "rgba(0,0,0,0.45)" : "rgba(0,0,0,0.18)" }} />
       </Pressable>
       <View pointerEvents="box-none" style={{ position: "absolute", left, top }}>
