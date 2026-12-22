@@ -37,6 +37,6 @@ Android money diary, encrypted wallet, passwords and notes. AGPL-3.0-only for al
 ## Checks and releases
 
 - In `app/` run `npm test` and `npx tsc --noEmit`. Run `maestro test .maestro` on the kosh emulator before release.
-- Native builds only in `.github/workflows/android.yml`. Use `emulator: true` for Metro debug builds. Avoid local build tool installs.
+- Release builds: `app/scripts/release-local.sh` on this PC (owner's choice since 22 Dec 2026, the free GitHub minutes were used up; put `[skip ci]` in the commit) or `.github/workflows/android.yml`. Use `emulator: true` for Metro debug builds. Avoid local build tool installs.
 - Bump minor per feature batch and patch for fixes. Write plain `release-notes/<version>.md` before tagging `v<version>`. CI publishes the signed APK to GitHub Releases for the updater.
 - Owner-only authorship. No AI attribution.

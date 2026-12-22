@@ -13,8 +13,8 @@ appId: dev.criza.kosh
 - tapOn: { id: "composer-send" }
 - extendedWaitUntil: { visible: { id: "review-save" }, timeout: 15000 }
 - assertVisible: "5 changes"
-- assertVisible: ".*Cash → Kotak.*"
-- assertVisible: ".*UPI → Sister.*"
+- assertVisible: ".*Cash . Kotak.*"
+- assertVisible: ".*UPI . Sister.*"
 - takeScreenshot: shots/10-story-review
 - tapOn: { id: "review-save" }
 - extendedWaitUntil: { visible: { id: "today" }, timeout: 15000 }

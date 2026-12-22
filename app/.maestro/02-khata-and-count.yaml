@@ -9,7 +9,7 @@ appId: dev.criza.kosh
 - tapOn: "People"
 - tapOn: { id: "person-Rahul" }
 - assertVisible: "Rahul owes you"
-- assertVisible: "₹2,000"
+- assertVisible: ".?2,000" # the currency follows the phone's region
 - tapOn: { id: "settle" }
 - assertVisible: "Nothing left after this."
 - tapOn: { id: "settle-go" }

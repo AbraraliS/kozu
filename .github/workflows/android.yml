@@ -2,7 +2,8 @@
 # Every push to main: tests, typecheck, then a signed release APK (download it from the run's Artifacts).
 # A tag like v1.2.0 also publishes the APK as a GitHub Release.
 # Every build is signed with the same key (secrets KOSH_KEYSTORE_B64 + KOSH_STORE_PASSWORD), so each
-# new APK installs over the old one and keeps your data. The versionCode is the run number, so it always goes up.
+# new APK installs over the old one and keeps your data. The versionCode comes from the version
+# (app/scripts/version-code.mjs), the same as a build on a PC (app/scripts/release-local.sh).
 name: Android
 
 on:
@@ -74,10 +75,7 @@ jobs:
         run: |
           VERSION=$(node -p "require('./app.json').expo.version")
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VERSION="${GITHUB_REF#refs/tags/v}"; fi
-          node -e "
-            const fs=require('fs');const j=require('./app.json');
-            j.expo.version='$VERSION';j.expo.android.versionCode=${{ github.run_number }};
-            fs.writeFileSync('app.json',JSON.stringify(j,null,2));"
+          node scripts/version-code.mjs "$VERSION"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Native project

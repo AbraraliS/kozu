@@ -1,0 +1,11 @@
+// Windows only: paths of compiled C++ would pass the 260-character limit inside node_modules, so each library builds
+// in KOZU_CXX/<module> instead, and longer object names are shortened by CMake.
+def root = System.getenv("KOZU_CXX")
+if (root) allprojects { p ->
+  ["com.android.library", "com.android.application"].each { id ->
+    p.plugins.withId(id) {
+      p.android.externalNativeBuild.cmake.buildStagingDirectory = new File(root, p.name)
+      p.android.defaultConfig.externalNativeBuild.cmake.arguments("-DCMAKE_OBJECT_PATH_MAX=200")
+    }
+  }
+}
