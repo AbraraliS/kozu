@@ -40,7 +40,7 @@ for (const page of pages) {
         name: 'Kozu',
         description,
         operatingSystem: 'Android 13+',
-        softwareVersion: '1.26.0',
+        softwareVersion: '1.26.1',
         featureList: [
           'Money diary that reads plain English, Hindi, Gujarati and Hinglish',
           'Khata pages for cash, bank, UPI, cards and people',

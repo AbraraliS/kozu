@@ -12,6 +12,8 @@ appId: dev.criza.kosh
 - tapOn: "People"
 - tapOn: { id: "person-Rahul" }
 - extendedWaitUntil: { visible: { id: "page-due" }, timeout: 5000 }
+- tapOn: "Ledger"
+- scrollUntilVisible: { element: { id: "period-dates" }, direction: DOWN, timeout: 8000 }
 - tapOn: { id: "period-dates" }
 - assertVisible: { id: "dates-from" }
 - takeScreenshot: shots/32-person

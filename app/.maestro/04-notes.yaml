@@ -9,6 +9,14 @@ appId: dev.criza.kosh
 - inputText: "Shopping"
 - pressKey: Enter
 - inputText: "Milk and bread"
+# Enter makes a new line: each stays its own line.
+- pressKey: Enter
+- inputText: "Eggs"
+- pressKey: Enter
+- inputText: "Tea"
+- assertVisible: "Milk and bread"
+- assertVisible: "Eggs"
+- assertVisible: "Tea"
 - takeScreenshot: shots/09-note-page
 - hideKeyboard
 - tapOn: { id: "note-more" }

@@ -20,7 +20,8 @@ run("writing page", () => {
   beforeAll(async () => {
     const pw = await import(/* @vite-ignore */ "file:///" + process.env.PW_CORE!.replace(/\\/g, "/") + "/index.js");
     browser = await (pw.default || pw).chromium.launch({ executablePath: process.env.PW_CHROME || undefined });
-    ctx = await browser.newContext({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    // An Android phone, not a desktop: there the editor leaves Enter to the browser, which is a different path.
+    ctx = await browser.newContext({ userAgent: "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36", viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
     await ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
   }, 60_000);
   afterAll(() => browser?.close());
@@ -121,6 +122,41 @@ run("writing page", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.type("ok");
     await expect.poll(async () => (await blocks()).map((b) => b.text), { timeout: 1500, interval: 20 }).toEqual(["दूध लाना અને શાક", "ok"]);
+    clean();
+  });
+
+  it("Enter from a phone keyboard: a new line at the end, in the middle, while a word is still being typed", async () => {
+    const cdp = await ctx.newCDPSession(page);
+    const texts = () => blocks().then((all) => all.map((b) => `${b.k}:${b.text}`));
+    const shown = () => page.locator(".kz-doc > .kb .kb-t").allInnerTexts().then((all: string[]) => all.map((x) => x.replace(/\n/g, "")));
+    for (const k of ["t", "c", "b", "n", "q"] as const) {
+      const next = k === "q" ? "t" : k; // after a quote comes plain text
+      await open([{ k, text: "hello world" }], { focus: "end" });
+      await page.waitForTimeout(120);
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("two");
+      await expect.poll(texts, { timeout: 1500, interval: 20 }).toEqual([`${k}:hello world`, `${next}:two`]);
+      // In the middle of a line: what follows the caret moves down, nothing else.
+      await page.keyboard.press("Home");
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("Enter");
+      await expect.poll(texts, { timeout: 1500, interval: 20 }).toEqual([`${k}:hello world`, `${next}:t`, `${next}:wo`]);
+      expect(await shown()).toEqual(["hello world", "t", "wo"]);
+      // Back again with the delete key.
+      await page.keyboard.press("Backspace");
+      if (next !== "t") await page.keyboard.press("Backspace");
+      await expect.poll(texts, { timeout: 1500, interval: 20 }).toEqual([`${k}:hello world`, `${next}:two`]);
+    }
+    // The word is still underlined by the keyboard when Enter comes.
+    await open([{ k: "t", text: "" }], { focus: "end" });
+    await page.waitForTimeout(120);
+    for (const word of ["milk", "bread", "eggs"]) {
+      for (let i = 1; i <= word.length; i++) await cdp.send("Input.imeSetComposition", { text: word.slice(0, i), selectionStart: i, selectionEnd: i });
+      await page.keyboard.press("Enter");
+    }
+    await page.keyboard.type("end");
+    await expect.poll(texts, { timeout: 1500, interval: 20 }).toEqual(["t:milk", "t:bread", "t:eggs", "t:end"]);
+    expect(await shown()).toEqual(["milk", "bread", "eggs", "end"]);
     clean();
   });
 

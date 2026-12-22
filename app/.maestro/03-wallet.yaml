@@ -21,6 +21,7 @@ appId: dev.criza.kosh
 - tapOn: { id: "card-pan-0" }
 - tapOn: { id: "lift-open" }
 - assertVisible: "ABCDE1234F"
-- tapOn: { id: "copy-number" }
-- assertVisible: ".*copied.*"
+- tapOn: { id: "copy-number", waitToSettleTimeoutMs: 300 } # the message shows for 2.5 s
+# Without a screen lock on the phone (a plain emulator), a release build refuses to copy and says why.
+- assertVisible: ".*(copied|Set a screen lock).*"
 - takeScreenshot: shots/09-card-detail

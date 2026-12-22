@@ -210,7 +210,8 @@ const KBlock = Node.create({
       return {
         dom,
         contentDOM: body,
-        ignoreMutation: (m) => m.type !== "selection" && !body.contains(m.target),
+        // The bullet and the classes are ours. A change to the line's own children is the browser's edit: never skip it.
+        ignoreMutation: (m) => m.type !== "selection" && !body.contains(m.target) && !(m.type === "childList" && m.target === dom),
         update: (n, decos) => {
           if (n.type !== node.type) return false;
           paint(n, decos as any);
@@ -625,6 +626,23 @@ export function mountEditor(element: HTMLElement, host: EditorHost): EditorApi {
     content: blocksToDoc(host.blocks) as any,
     editorProps: {
       attributes: { class: "kz-doc", "aria-label": host.label || "Note", role: "textbox", "aria-multiline": "true", autocapitalize: "sentences" },
+      handleDOMEvents: {
+        // On Android ProseMirror leaves the Enter key to the browser and reads the result back. The browser splits the
+        // text inside our line instead of making a new one, so the line break is done here, before it can.
+        beforeinput: (view, e) => {
+          const type = (e as InputEvent).inputType;
+          if ((type !== "insertParagraph" && type !== "insertLineBreak") || !e.cancelable || !view.editable) return false;
+          e.preventDefault();
+          // What the keyboard was still writing goes in first, and the caret is read from where it is now.
+          // lastKeyCode: ProseMirror would take a caret that moves right after Enter for a second Enter.
+          (view as any).input.lastKeyCode = 0;
+          (view as any).domObserver.forceFlush();
+          (view as any).domObserver.flush();
+          const key = new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, shiftKey: type === "insertLineBreak" });
+          view.someProp("handleKeyDown", (f) => f(view, key) || undefined);
+          return true;
+        },
+      },
       // Plain text that looks like Markdown (from another notes app) becomes real lines.
       handlePaste: (view, e) => {
         const text = e.clipboardData?.getData("text/plain") || "";

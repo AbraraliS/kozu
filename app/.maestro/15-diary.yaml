@@ -9,7 +9,7 @@ appId: dev.criza.kosh
 - tapOn: { id: "composer-send" }
 - extendedWaitUntil: { visible: { id: "review-save" }, timeout: 10000 }
 - tapOn: { id: "review-save" }
-- extendedWaitUntil: { visible: { id: "today-diary" }, timeout: 5000 }
+- scrollUntilVisible: { element: { id: "today-diary" }, direction: DOWN, centerElement: true, timeout: 10000 }
 - tapOn: { id: "today-diary" }
 - extendedWaitUntil: { visible: { id: "diary-date" }, timeout: 5000 }
 - assertVisible: ".*Met Ravi at college.*"
