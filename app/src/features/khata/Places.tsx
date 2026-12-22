@@ -32,25 +32,23 @@ export function Places({ live, bal, inv, ipo }: { live: Account[]; bal: Record<s
   };
   const goals = (settings.goals || []).filter((g) => !g.done);
   const next = goals.map((g) => ({ g, s: goalState(g, bal, today()) })).sort((a, b) => b.s.share - a.s.share)[0];
-  const ipoSub = !ipo.applied ? "Applications, allotment, profit" : hide ? `${ipo.applied} applied` : ipo.due ? `${rupees(ipo.due)} to come back`
-    : `${ipo.allotted} of ${ipo.applied} allotted · ${ipo.profit < 0 ? "−" : "+"}${rupees(Math.abs(ipo.profit))}`;
-  const link = (testID: string, icon: IconName, tint: string, title: string, sub: string, to: "/invest" | "/ipo" | "/goals", share?: number) => (
-    <Press testID={testID} accessibilityRole="button" onPress={() => { haptic.tap(); router.push(to); }} scaleTo={0.98}
-      style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 20, backgroundColor: t.surface, boxShadow: t.rim }}>
-      <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: tint + "22", alignItems: "center", justifyContent: "center" }}><Icon name={icon} size={19} color={tint} weight="duotone" /></View>
-      <View style={{ flex: 1 }}>
-        <T v="callout">{title}</T>
-        <T v="caption" c="label2" lines={1}>{sub}</T>
-        {share != null ? <View style={{ height: 4, borderRadius: 2, marginTop: 6, backgroundColor: t.fill, overflow: "hidden" }}><View style={{ width: `${Math.round(share * 100)}%`, height: 4, backgroundColor: tint }} /></View> : null}
-      </View>
-      <Icon name="right" size={16} color={t.label3} />
+  const ipoSub = !ipo.applied ? "" : hide ? `${ipo.applied} applied` : ipo.due ? `${rupees(ipo.due)} due` : ipo.profit ? `${ipo.profit < 0 ? "−" : "+"}${rupees(Math.abs(ipo.profit))}` : `${ipo.allotted} of ${ipo.applied}`;
+  // Three small tiles in one line, so the places below start higher.
+  const link = (testID: string, icon: IconName, tint: string, title: string, sub: string, spoken: string, to: "/invest" | "/ipo" | "/goals") => (
+    <Press testID={testID} accessibilityRole="button" accessibilityLabel={spoken ? `${title}, ${spoken}` : title} onPress={() => { haptic.tap(); router.push(to); }} scaleTo={0.97}
+      style={{ flex: 1, minHeight: 64, alignItems: "center", justifyContent: "center", gap: 3, paddingVertical: 9, paddingHorizontal: 6, borderRadius: 18, backgroundColor: t.surface, boxShadow: t.rim }}>
+      <Icon name={icon} size={20} color={tint} weight="duotone" />
+      <T v="footnote" lines={1} style={{ fontFamily: font.semibold }}>{title}</T>
+      {sub ? <T v="caption" c="label2" num lines={1}>{sub}</T> : null}
     </Press>
   );
   return (
     <View style={{ marginTop: space.m, gap: 8 }}>
-      {link("open-invest", "chart", t.green, "Investments", inv.count ? `${inv.count} holdings · ${hide ? "••" : rupees(inv.current)}` : "Shares, funds, FDs, crypto, gold", "/invest")}
-      {link("open-ipo", "invest", t.accent, "IPOs", ipoSub, "/ipo")}
-      {link("open-goals", "medal", t.gold, "Goals", next ? `${next.g.name} · ${Math.round(next.s.share * 100)}%${goals.length > 1 ? ` · ${goals.length - 1} more` : ""}` : "Save towards something", "/goals", next?.s.share)}
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {link("open-invest", "chart", t.green, "Investments", inv.count ? (hide ? "••" : rupees(inv.current)) : "", inv.count ? `${inv.count} holdings` : "", "/invest")}
+        {link("open-ipo", "invest", t.accent, "IPOs", ipoSub, ipo.applied ? `${ipo.allotted} of ${ipo.applied} allotted${ipo.due ? ", money to come back" : ""}` : "", "/ipo")}
+        {link("open-goals", "medal", t.gold, "Goals", next ? `${Math.round(next.s.share * 100)}%` : "", next ? `${next.g.name}, ${Math.round(next.s.share * 100)}%` : "", "/goals")}
+      </View>
       <Card pad={false} style={{ marginTop: 4 }}>
         <MovableRows items={places} onMove={movePlace} render={(a, i) => (
           <Row key={a.id} testID={`page-${a.name}`} icon={KIND_ICON[a.kind]} tint={a.color || kindOf(a.kind).tint} title={a.name} sub={[sameWord(kindOf(a.kind).label, a.name) ? "" : kindOf(a.kind).label, a.holder ? `with ${a.holder}` : "", a.hideOnToday ? "Hidden on Today" : ""].filter(Boolean).join(" · ") || undefined}
