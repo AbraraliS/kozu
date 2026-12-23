@@ -2,7 +2,7 @@ import * as C from "@app/crypto";
 import { withRevision } from "@app/audit";
 import { BINNABLE } from "@app/bin";
 
-export const WEB_TYPES = ["account", "txn", "note", "diary", "holding", "settings"] as const;
+export const WEB_TYPES = ["account", "txn", "note", "diary", "holding", "settings", "ipo"] as const;
 export type WebType = (typeof WEB_TYPES)[number];
 export type Rec = { id: string; type: string; createdAt: number; updatedAt: number; [k: string]: any };
 export type Row = { id: string; updatedAt: number; deleted?: number | boolean; blob?: string };
@@ -23,7 +23,8 @@ export function hiddenOnWeb(rec: any): boolean {
     || (rec.type === "note" && (!!rec.locked || !!rec.tpl));
 }
 
-const secretField = /password|passwd|passphrase|passcode|autofill|card(number|holder|type|bin|fields|details|data|order|digits|no$|pin|expiry|expiration|ids?$|name)|(?:^|bank|credit|debit|visa|master)cards?$|aadhaar|aadhar|passport|licen[cs]e(number|no)|cvv|cvc|totp|(^pin(code|number)?$)|^last4$|^secret$|^otp$|^pan$|idnumber|documentnumber|logins?data|walletitems|securitycode|recoverycodes?/i;
+// "demats": the people applied from carry a PAN, UPI ID and account numbers in settings. The web never needs the list.
+const secretField = /password|passwd|passphrase|passcode|autofill|card(number|holder|type|bin|fields|details|data|order|digits|no$|pin|expiry|expiration|ids?$|name)|(?:^|bank|credit|debit|visa|master)cards?$|aadhaar|aadhar|passport|licen[cs]e(number|no)|cvv|cvc|totp|(^pin(code|number)?$)|^last4$|^secret$|^otp$|^pan$|idnumber|documentnumber|logins?data|walletitems|securitycode|recoverycodes?|^demats$/i;
 function scrub(value: any): any {
   if (!value || typeof value !== "object") return value;
   if (hiddenOnWeb(value) && (value.type === "card" || value.type === "pending" || value.type === "bin" || "cardType" in value)) return undefined;

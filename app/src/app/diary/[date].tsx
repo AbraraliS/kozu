@@ -2,7 +2,7 @@
 // (worked out from your records, never copied), and the same day last month and last year. Swipe sideways for the
 // day before or after. Saves as you write and before Kozu locks.
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Share, TextInput, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -10,20 +10,26 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { chat } from "../../lib/ai";
-import { MOODS, dayInKozu, diaryBlocks, diaryMarkdown, editMoment, onThisDay, sortMoments, withBlocks, type DiaryRec } from "../../lib/diary";
+import { dayInKozu, diaryBlocks, diaryMarkdown, editMoment, onThisDay, sortMoments, withBlocks, type DiaryRec, dayTimeline, hasWriting } from "../../lib/diary";
+import { MoodRow, writeDay } from "../../features/DiaryFeed";
 import { friendlyError } from "../../lib/errors";
 import { aiConfig, saveDiary, saveMoment, useAccounts, useDiaries, useSettings } from "../../lib/hooks";
 import { addDays, today } from "../../lib/money";
 import { blocksToMarkdown, fromMarkdown, isBlank } from "../../lib/notes";
 import { BlocksView } from "../../features/notes/BlocksView";
 import { away, useVault } from "../../lib/vault";
+import { DatePicker } from "../../ui/DatePicker";
 import { Icon, type IconName } from "../../ui/Icon";
-import { Amount, Card, IconButton, Press, Section, T, haptic } from "../../ui/kit";
+import { Amount, Card, IconButton, Press, Section, T, haptic, Button, Chip } from "../../ui/kit";
 import { openMenu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { Page } from "../../ui/Page";
 import { font, radius, space, useTheme } from "../../ui/theme";
 
+/** Easy ways to begin; the one tapped becomes a heading on the page. */
+const ASKS = ["Best part of the day", "Who I met", "What I learned", "Thankful for"];
+/** "Wed, 23 December": the year stands above it for other days. */
+const titleDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "long" });
 const longDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
 export default function DiaryDay() {
@@ -43,7 +49,13 @@ export default function DiaryDay() {
   // Your words are written on a full page (diary/write); here they are read.
   const blocks = useMemo(() => diaryBlocks(rec), [rec]);
   const text = useMemo(() => blocksToMarkdown(blocks), [blocks]);
-  const write = () => { haptic.tap(); router.push({ pathname: "/diary/write", params: { date: day } }); };
+  const write = () => writeDay(day);
+  const written = useMemo(() => new Set((diaries as DiaryRec[]).filter(hasWriting).map((d) => d.date)), [diaries]);
+  const line = useMemo(() => dayTimeline(rec?.moments, kozu), [rec, kozu]);
+  const marks = useMemo(() => new Map([...written].map((d) => [d, 1])), [written]);
+  const [picking, setPicking] = useState(false);
+  const [all, setAll] = useState(false);
+  useEffect(() => setAll(false), [day]);
 
   const [moment, setMoment] = useState("");
   const addLine = async () => {
@@ -52,10 +64,6 @@ export default function DiaryDay() {
     setMoment("");
     haptic.light();
     await saveMoment(day, s, "written").catch((e) => toast(friendlyError(e), { error: true }));
-  };
-  const setMood = (m: number) => {
-    haptic.tap();
-    saveDiary({ ...(rec || { date: day }), date: day, mood: rec?.mood === m ? undefined : m } as DiaryRec).catch(() => toast("Could not save the mood.", { error: true }));
   };
 
   // Kozu AI "Write my day": a draft from the day's moments and money. Nothing is kept until you tap Keep.
@@ -126,46 +134,38 @@ export default function DiaryDay() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 6, paddingHorizontal: space.m, paddingBottom: 4 }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
         <View style={{ flex: 1 }} />
-        <IconButton testID="diary-month" icon="calendar" label="All days" onPress={() => router.push("/diary")} />
+        <IconButton testID="diary-month" icon="search" label="Search the diary" onPress={() => router.push("/diary")} />
         <IconButton icon="share" label="Share this day" onPress={share} />
       </View>
       <GestureDetector gesture={swipe}>
         <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: insets.bottom + 60, maxWidth: 760, width: "100%", alignSelf: "center" }}>
-          <View style={{ flexDirection: "row", alignItems: "center", marginTop: space.s }}>
-            <View style={{ flex: 1 }}>
-              <T v="footnote" c="label2">{day === today() ? "Today" : day === addDays(today(), -1) ? "Yesterday" : "Diary"}</T>
-              <T v="title" testID="diary-date">{longDay(day)}</T>
+          <Press onPress={() => { haptic.tap(); setPicking(true); }} scaleTo={0.98} accessibilityRole="button" accessibilityLabel={`${longDay(day)}. Choose a date`} style={{ marginTop: space.s, alignSelf: "flex-start" }}>
+            <T v="footnote" c="label2">{day === today() ? "Today" : day === addDays(today(), -1) ? "Yesterday" : day.slice(0, 4)}</T>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <T v="title" testID="diary-date">{titleDay(day)}</T>
+              <Icon name="down" size={18} color={t.label2} />
             </View>
-            <IconButton icon="left" label="Day before" size={36} onPress={() => go(-1)} />
-            <IconButton icon="right" label="Day after" size={36} tint={day < today() ? t.label : t.label3} onPress={() => go(1)} />
-          </View>
+          </Press>
+          <DatePicker visible={picking} onClose={() => setPicking(false)} mode="day" value={day} onPick={(d) => router.setParams({ date: d })} marks={marks} />
 
-          {/* Mood: optional, five faces */}
-          <View accessibilityRole="radiogroup" accessibilityLabel="Mood" style={{ flexDirection: "row", gap: 8, marginTop: space.m }}>
-            {MOODS.map((label, i) => {
-              const on = rec?.mood === i + 1;
-              return (
-                <Press key={label} testID={`mood-${i + 1}`} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={label} onPress={() => setMood(i + 1)} scaleTo={0.9}
-                  style={{ flex: 1, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.accentSoft : t.surface }}>
-                  <Icon name={`mood${i + 1}` as IconName} size={22} color={on ? t.accent : t.label3} weight={on ? "fill" : "regular"} />
-                </Press>
-              );
-            })}
-          </View>
+          <Days day={day} written={written} />
+          <Card style={{ marginTop: space.l, padding: 8 }}><MoodRow day={day} rec={rec} /></Card>
 
           {/* Your words */}
-          <View style={{ marginTop: space.m, backgroundColor: t.surface, borderRadius: radius.l, paddingHorizontal: 14, paddingVertical: 8, minHeight: 140 }}>
-            <Press testID="diary-words" accessibilityRole="button" accessibilityLabel="Write" onPress={write} scaleTo={0.995} style={{ minHeight: 84, paddingVertical: 4 }}>
-              {isBlank(blocks) ? <T v="body" c="label3">How was the day?</T> : <BlocksView blocks={blocks} />}
+          <Card style={{ marginTop: space.m, gap: space.m }}>
+            <Press testID="diary-words" accessibilityRole="button" accessibilityLabel="Write" onPress={write} scaleTo={0.995} style={{ minHeight: 44, justifyContent: "center" }}>
+              {isBlank(blocks) ? <T v="body" c="label2">{day === today() ? "How was your day?" : "What happened this day?"}</T> : <BlocksView blocks={blocks} />}
             </Press>
-            {cfg ? (
-              <Press testID="diary-ai" onPress={writeMyDay} disabled={writing} scaleTo={0.96}
-                style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, height: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: t.accentSoft, marginTop: 8 }}>
-                <Icon name="sparkle" size={15} color={t.accent} />
-                <T v="label" c="accent">{writing ? "Writing..." : "Write my day"}</T>
-              </Press>
+            {isBlank(blocks) ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {ASKS.map((q) => <Chip key={q} label={q} onPress={() => writeDay(day, q)} />)}
+              </View>
             ) : null}
-          </View>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button small icon="edit" title="Write" style={{ flex: 1 }} onPress={write} />
+              {cfg ? <Button testID="diary-ai" small kind="secondary" icon="sparkle" title={writing ? "Writing..." : "Write it for me"} disabled={writing} style={{ flex: 1.3 }} onPress={writeMyDay} /> : null}
+            </View>
+          </Card>
           {draft !== null ? (
             <Animated.View entering={FadeIn} style={{ marginTop: space.s, padding: 14, borderRadius: radius.l, borderWidth: 1, borderColor: t.accent + "55", gap: 10 }}>
               <T v="caption" c="label2">Kozu AI's draft. Nothing is kept until you tap Keep.</T>
@@ -182,55 +182,39 @@ export default function DiaryDay() {
             </Animated.View>
           ) : null}
 
-          {/* Moments */}
-          <Section title="Moments">
+          {/* The whole day by the clock: quick lines and what Kozu already holds */}
+          <Section title="The day">
             <Card pad={false}>
-              {sortMoments(rec?.moments).map((m) => (
-                editing?.id === m.id ? (
-                  <TextInput key={m.id} autoFocus value={editing.text} onChangeText={(s) => setEditing({ id: m.id, text: s })} onSubmitEditing={saveEdit} onBlur={saveEdit}
+              {kozu.entries.length ? (
+                <View style={{ flexDirection: "row", gap: space.l, padding: space.l, borderBottomWidth: 0.5, borderColor: t.sep }}>
+                  <View style={{ flex: 1 }}><T v="caption" c="label2">Spent</T><Amount value={kozu.spent} v="headline" /></View>
+                  <View style={{ flex: 1 }}><T v="caption" c="label2">Got</T><Amount value={kozu.earned} v="headline" c="green" /></View>
+                  {kozu.moved ? <View style={{ flex: 1 }}><T v="caption" c="label2">Moved</T><Amount value={kozu.moved} v="headline" c="label2" /></View> : null}
+                </View>
+              ) : null}
+              {(all ? line : line.slice(0, 12)).map((x) => x.kind === "moment" ? (
+                editing?.id === x.moment.id ? (
+                  <TextInput key={x.moment.id} autoFocus value={editing!.text} onChangeText={(s: string) => setEditing({ id: x.moment.id, text: s })} onSubmitEditing={saveEdit} onBlur={saveEdit}
                     style={{ minHeight: 48, paddingHorizontal: 16, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
                 ) : (
-                  <Press key={m.id} testID={`moment-${m.at}`} onLongPress={() => momentMenu(m.id, m.text)} onPress={() => momentMenu(m.id, m.text)} scaleTo={0.99}
-                    style={{ flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 0.5, borderColor: t.sep }}>
-                    <T v="footnote" c="label2" num style={{ width: 44, marginTop: 2 }}>{m.at}</T>
-                    <T v="callout" style={{ flex: 1 }}>{m.text}</T>
-                    {m.source && m.source !== "written" ? <Icon name={m.source === "voice" ? "mic" : m.source === "scan" ? "scan" : "sms"} size={14} color={t.label3} /> : null}
-                  </Press>
+                  <Line key={x.moment.id} testID={`moment-${x.at}`} at={x.at} icon={x.moment.source === "voice" ? "mic" : x.moment.source === "scan" ? "scan" : x.moment.source === "sms" ? "sms" : "edit"} text={x.moment.text} wrap onPress={() => momentMenu(x.moment.id, x.moment.text)} />
                 )
+              ) : x.kind === "txn" ? (
+                <Line key={x.txn.id} at={x.at} icon={x.txn.kind === "income" ? "in" : x.txn.kind === "transfer" ? "move" : "out"} tint={x.txn.kind === "income" ? t.green : undefined}
+                  text={x.txn.note || x.txn.category || (x.txn.kind === "transfer" ? `${name(x.txn.from)} → ${name(x.txn.to)}` : "Entry")} right={<Amount value={x.txn.amount} v="callout" />} onPress={() => router.push({ pathname: "/entry", params: { id: x.txn.id } })} />
+              ) : (
+                <Line key={x.kind + x.id} icon={x.kind === "note" ? "notes" : x.kind === "card" ? "card" : "count"} text={x.text} right={x.total != null ? <Amount value={x.total} v="callout" /> : undefined}
+                  onPress={x.kind === "note" ? () => router.push({ pathname: "/note/[id]", params: { id: x.id } }) : x.kind === "card" ? () => router.push({ pathname: "/card/[id]", params: { id: x.id } }) : undefined} />
               ))}
-              <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 6 }}>
+              {line.length > 12 && !all ? <Press onPress={() => setAll(true)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 16 }}><T v="callout" c="accent">Show all {line.length}</T></Press> : null}
+              <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 6, minHeight: 52 }}>
                 <TextInput testID="moment-add" value={moment} onChangeText={setMoment} onSubmitEditing={addLine} returnKeyType="done" blurOnSubmit={false}
-                  placeholder="Add a moment (time is now)" placeholderTextColor={t.label3}
+                  placeholder={day === today() ? "Add a line, like: met Sam" : "Add a line"} placeholderTextColor={t.label2}
                   style={{ flex: 1, minHeight: 48, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
-                {moment.trim() ? <IconButton icon="add" label="Add moment" size={36} onPress={addLine} /> : null}
+                {moment.trim() ? <IconButton icon="add" label="Add line" size={44} onPress={addLine} /> : null}
               </View>
             </Card>
           </Section>
-
-          {/* The day in Kozu: from your records */}
-          {kozu.entries.length || kozu.notes.length || kozu.counts.length || kozu.cards.length ? (
-            <Section title="The day in Kozu">
-              <Card>
-                {kozu.entries.length ? (
-                  <View style={{ flexDirection: "row", gap: space.l, marginBottom: space.s }}>
-                    <View style={{ flex: 1 }}><T v="caption" c="label2">Spent</T><Amount value={kozu.spent} v="headline" /></View>
-                    <View style={{ flex: 1 }}><T v="caption" c="label2">Got</T><Amount value={kozu.earned} v="headline" c="green" /></View>
-                    <View style={{ flex: 1 }}><T v="caption" c="label2">Moved</T><Amount value={kozu.moved} v="headline" c="label2" /></View>
-                  </View>
-                ) : null}
-                {kozu.entries.slice(0, 30).map((e) => (
-                  <Press key={e.id} onPress={() => router.push({ pathname: "/entry", params: { id: e.id } })} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 40 }}>
-                    <Icon name={e.kind === "income" ? "in" : e.kind === "transfer" ? "move" : "out"} size={16} color={e.kind === "income" ? t.green : t.label2} />
-                    <T v="callout" lines={1} style={{ flex: 1 }}>{e.note || e.category || (e.kind === "transfer" ? `${name(e.from)} → ${name(e.to)}` : "Entry")}</T>
-                    <Amount value={e.amount} v="callout" />
-                  </Press>
-                ))}
-                {kozu.counts.map((c) => <Line key={c.id} icon="count" text="Cash counted" right={<Amount value={c.total} v="callout" />} />)}
-                {kozu.notes.map((n) => <Line key={n.id} icon="notes" text={`${n.made ? "Note made" : "Note edited"}: ${n.title}`} onPress={() => router.push({ pathname: "/note/[id]", params: { id: n.id } })} />)}
-                {kozu.cards.map((c) => <Line key={c.id} icon="card" text={`Added to wallet: ${c.name}`} onPress={() => router.push({ pathname: "/card/[id]", params: { id: c.id } })} />)}
-              </Card>
-            </Section>
-          ) : null}
 
           {/* On this day */}
           {back.length ? (
@@ -249,13 +233,35 @@ export default function DiaryDay() {
   );
 }
 
-function Line({ icon, text, right, onPress }: { icon: IconName; text: string; right?: React.ReactNode; onPress?: () => void }) {
+function Line({ at, icon, tint, text, right, wrap, onPress, testID }: { at?: string; icon: IconName; tint?: string; text: string; right?: React.ReactNode; wrap?: boolean; onPress?: () => void; testID?: string }) {
   const t = useTheme();
   return (
-    <Press onPress={onPress} disabled={!onPress} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 40 }}>
-      <Icon name={icon} size={16} color={t.label2} />
-      <T v="callout" lines={1} style={{ flex: 1 }}>{text}</T>
+    <Press testID={testID} onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} scaleTo={0.99} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 0.5, borderColor: t.sep }}>
+      <Icon name={icon} size={18} color={tint || t.label2} />
+      <T v="callout" lines={wrap ? undefined : 1} style={{ flex: 1 }}>{text}</T>
       {right}
+      {at ? <T v="caption" c="label2" num>{at}</T> : null}
     </Press>
+  );
+}
+
+/** The seven days ending near the open one; a dot marks a written day. */
+function Days({ day, written }: { day: string; written: Set<string> }) {
+  const t = useTheme();
+  const end = addDays(day, 3) > today() ? today() : addDays(day, 3);
+  return (
+    <View style={{ flexDirection: "row", marginTop: space.m }}>
+      {Array.from({ length: 7 }, (_, i) => addDays(end, i - 6)).map((d) => {
+        const on = d === day, at = new Date(`${d}T12:00:00`);
+        return (
+          <Press key={d} testID={`strip-${d}`} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${longDay(d)}${written.has(d) ? ", written" : ""}`} onPress={() => { haptic.tap(); router.setParams({ date: d }); }} scaleTo={0.92}
+            style={{ flex: 1, alignItems: "center", gap: 4, minHeight: 64 }}>
+            <T v="caption" c={on ? "label" : "label2"}>{at.toLocaleDateString("en-IN", { weekday: "narrow" })}</T>
+            <View key={on ? "on" : "off"} style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.accent : "transparent" }}><T v="callout" num style={{ color: on ? t.accentInk : t.label, fontFamily: font.semibold }}>{at.getDate()}</T></View>
+            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: written.has(d) ? t.accent : "transparent" }} />
+          </Press>
+        );
+      })}
+    </View>
   );
 }

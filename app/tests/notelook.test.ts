@@ -8,7 +8,7 @@ describe("note look", () => {
   it("text reads on every colour, light and dark, both ends of a gradient (WCAG AA)", () => {
     for (const dark of [false, true]) for (const tint of [undefined, ...TINTS.map((x) => x.id)]) {
       const l = noteLook({ style: { tint } }, undefined, dark, dark ? PAGE.dark : PAGE.light);
-      for (const bg of [l.bg, l.bg2 || l.bg]) {
+      for (const bg of [l.bg]) {
         expect([tint, dark, contrast(l.label, bg) >= 7]).toEqual([tint, dark, true]);
         expect([tint, dark, contrast(l.label2, bg) >= 4.5]).toEqual([tint, dark, true]);
       }

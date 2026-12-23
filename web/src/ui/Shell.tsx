@@ -54,7 +54,7 @@ export function Shell() {
   setCurrency(settings?.currency);
   setHomeCurrency(settings?.currency, settings?.rates);
   setCustomCategories(settings?.categories);
-  const tabs = TABS.filter((t) => t !== "Invest" || m.holdings.length);
+  const tabs = TABS.filter((t) => t !== "Invest" || m.holdings.length || m.ipos.length);
   const tab = tabs.includes(picked) ? picked : "Days";
   const vertical = useSyncExternalStore(subscribeLayout, isDesktop);
   const [idle, setIdle] = useState(session.idleMinutes());

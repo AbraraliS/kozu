@@ -1,8 +1,9 @@
 // Live prices, fetched only when the owner taps "Update prices". What leaves the phone: fund codes, stock symbols
 // and coin ids, never amounts or units. Free sources without keys:
 // - Mutual funds: mfapi.in (AMFI NAVs), https://api.mfapi.in/mf/{code}/latest
-// - Crypto in INR: CoinGecko public API, /api/v3/simple/price
+// - Crypto in the home currency: CoinGecko public API, /api/v3/simple/price
 // Shares have no free keyless source that allows apps, so their price is typed by hand on the holding.
+import { homeCurrency } from "./currency";
 import type { Holding } from "./invest";
 
 const get = async (url: string) => {
@@ -20,9 +21,10 @@ export async function fetchPrices(list: Holding[]): Promise<{ prices: Record<str
   if (coins.length) {
     try {
       const ids = [...new Set(coins.map((h) => h.code!.trim().toLowerCase()))].join(",");
-      const j = await get(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids)}&vs_currencies=inr`);
+      const cur = homeCurrency().toLowerCase();
+      const j = await get(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids)}&vs_currencies=${cur}`);
       for (const h of coins) {
-        const p = j?.[h.code!.trim().toLowerCase()]?.inr;
+        const p = j?.[h.code!.trim().toLowerCase()]?.[cur];
         if (typeof p === "number") prices[h.id] = p; else failed.push(h.name);
       }
     } catch { failed.push(...coins.map((h) => h.name)); }

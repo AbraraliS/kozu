@@ -6,6 +6,7 @@ import { Platform } from "react-native";
 import { expiries, typeOf } from "./cards";
 import type { Card, Note, Settings } from "./hooks";
 import { dueReminders, type Due } from "./khata";
+import { maturityReminders, type Holding } from "./invest";
 import { ipoReminders, type Ipo } from "./ipo";
 import { today } from "./money";
 
@@ -22,11 +23,12 @@ export async function notifyAllowed(ask = false) {
 }
 
 /** Re-plan every reminder. Cheap; skipped when nothing relevant changed. */
-export async function planReminders(settings: Settings, cards: Card[], ipos: Ipo[] = [], notes: Note[] = [], owed: Due[] = []) {
+export async function planReminders(settings: Settings, cards: Card[], ipos: Ipo[] = [], notes: Note[] = [], owed: Due[] = [], holdings: Holding[] = []) {
   const dueDays = dueReminders(owed, today()).slice(0, 60);
   const noteDays = notes.filter((n) => n.remindAt && !n.archived && !n.tpl).sort((a, b) => a.remindAt! - b.remindAt!).slice(0, 100);
   const ipoDays = ipoReminders(ipos, today());
-  const key = JSON.stringify([dueDays, noteDays.map((n) => [n.id, n.remindAt, n.locked ? "" : n.title]), settings.diaryRemind, settings.diaryAt, settings.remindClose, settings.closeAt, settings.remindExpiry, cards.map((c) => [c.id, ...expiries(c).map((e) => e.value)]), ipoDays]);
+  const matureDays = maturityReminders(holdings, today());
+  const key = JSON.stringify([matureDays, dueDays, noteDays.map((n) => [n.id, n.remindAt, n.locked ? "" : n.title]), settings.diaryRemind, settings.diaryAt, settings.remindClose, settings.closeAt, settings.remindExpiry, cards.map((c) => [c.id, ...expiries(c).map((e) => e.value)]), ipoDays]);
   if (key === lastKey) return;
   if (!(await notifyAllowed())) return;
   lastKey = key;
@@ -57,6 +59,15 @@ export async function planReminders(settings: Settings, cards: Card[], ipos: Ipo
     if (at.getTime() <= Date.now()) continue;
     await Notifications.scheduleNotificationAsync({
       content: { title: r.title, body: r.body, data: { url: `/page/${r.page}` } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: "reminders" },
+    });
+  }
+
+  for (const r of matureDays) {
+    const at = new Date(`${r.date}T10:00:00`);
+    if (at.getTime() <= Date.now()) continue;
+    await Notifications.scheduleNotificationAsync({
+      content: { title: r.title, body: r.body, data: { url: "/invest" } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: "reminders" },
     });
   }

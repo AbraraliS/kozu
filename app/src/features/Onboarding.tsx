@@ -14,6 +14,7 @@ import { notifyAllowed } from "../lib/notify";
 import { away } from "../lib/vault";
 import { Icon, IconName } from "../ui/Icon";
 import { Button, Card, T, haptic } from "../ui/kit";
+import { Page } from "../ui/Page";
 import { radius, space, useTheme } from "../ui/theme";
 
 const REPO = "https://github.com/AbraraliS/kozu/blob/main/";
@@ -49,7 +50,8 @@ export default function Onboarding() {
 
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => { if (step > 0) setStep(step - 1); }} statusBarTranslucent>
-      <ScrollView style={{ flex: 1, backgroundColor: t.bg }} contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: insets.top + 28, paddingBottom: insets.bottom + 24 }}>
+      <Page>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: insets.top + 28, paddingBottom: insets.bottom + 24 }}>
         <View style={{ flexDirection: "row", gap: 6, marginBottom: 28 }}>
           {[0, 1, 2].map((i) => <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? t.accent : t.fill }} />)}
         </View>
@@ -78,7 +80,7 @@ export default function Onboarding() {
         ) : step === 1 ? (
           <Animated.View key="s1" entering={FadeIn.duration(220)} style={{ flex: 1 }}>
             <T v="largeTitle">Allow what you want</T>
-            <T v="sub" c="label2" style={{ marginTop: 6 }}>All optional. You can change these later in Settings.</T>
+            <T v="sub" c="label2" style={{ marginTop: 6 }}>All optional. Change them any time.</T>
             <Card style={{ marginTop: 22, gap: 4, paddingVertical: 6 }}>
               {PERMS.map((p, i) => (
                 <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderTopWidth: i ? 0.5 : 0, borderColor: t.sep }}>
@@ -102,7 +104,7 @@ export default function Onboarding() {
         ) : (
           <Animated.View key="s2" entering={FadeIn.duration(220)} style={{ flex: 1 }}>
             <T v="largeTitle">Kozu AI</T>
-            <T v="sub" c="label2" style={{ marginTop: 6 }}>Reads long stories, bills and photos, tidies entries and answers questions about your money.</T>
+            <T v="sub" c="label2" style={{ marginTop: 6 }}>Reads long stories, bills and photos, and answers questions.</T>
             <View style={{ gap: 12, marginTop: 22 }}>
               {([
                 ["bolt", "Fastest", "A free Groq or Gemini key: answers in seconds."],
@@ -115,13 +117,14 @@ export default function Onboarding() {
                 </View>
               ))}
             </View>
-            <T v="footnote" c="label2" style={{ marginTop: space.m }}>Without AI, Kozu still reads your words on the phone, instantly.</T>
+            <T v="footnote" c="label2" style={{ marginTop: space.m }}>Without it, Kozu still reads your words on the phone.</T>
             <View style={{ flex: 1 }} />
             <Button testID="onboard-ai" title="Set up Kozu AI" style={{ marginTop: 24 }} onPress={() => finish(true)} />
             <Button testID="onboard-done" title="Later" kind="plain" style={{ marginTop: 6 }} onPress={() => finish(false)} />
           </Animated.View>
         )}
       </ScrollView>
+      </Page>
     </Modal>
   );
 }

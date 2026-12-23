@@ -1,0 +1,49 @@
+# The simple paths: hold the add button and let go, pick a year in the calendar, start a list from Notes, tick it on
+# its card, the diary beside the notes, and a search with a typing mistake.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- longPressOn: { id: "fab" }
+- assertVisible: "Count cash"
+- takeScreenshot: shots/40-hold
+- back
+- tapOn: { id: "title-press" }
+- tapOn: { id: "picker-title" }
+- tapOn: { id: "picker-title" }
+- takeScreenshot: shots/41-years
+- tapOn: { id: "pick-y-2025" }
+- tapOn: { id: "pick-m-2025-03" }
+- tapOn: { id: "pick-2025-03-14" }
+- assertNotVisible: { id: "date-picker" }
+- tapOn: { id: "title-press" }
+- tapOn: { id: "pick-now" }
+- tapOn: { id: "tab-notes" }
+- tapOn: { id: "quick-list" }
+- extendedWaitUntil: { visible: { id: "tool-insert" }, timeout: 15000 }
+- waitForAnimationToEnd
+- inputText: "Trip"
+- pressKey: Enter
+- inputText: "Bags"
+- pressKey: Enter
+- inputText: "Tickets"
+- takeScreenshot: shots/42-list
+- tapOn: "Back"
+- extendedWaitUntil: { visible: { id: "note-Trip" }, timeout: 8000 }
+- tapOn: "Bags"
+- assertVisible: "1/2 done"
+- takeScreenshot: shots/43-ticked
+- tapOn: "Diary"
+- extendedWaitUntil: { visible: { id: "diary-feed" }, timeout: 5000 }
+- takeScreenshot: shots/44-diary
+- tapOn: { id: "feed-pick" }
+- assertVisible: { id: "date-picker" }
+- back
+- tapOn: "Notes"
+- tapOn: { id: "tab-today" }
+- tapOn: { id: "search" }
+- tapOn: { id: "search-input" }
+- inputText: "bakcup"
+- hideKeyboard
+- assertVisible: { id: "go-data" }
+- takeScreenshot: shots/45-search

@@ -17,6 +17,7 @@ import { sqliteStore } from "../../lib/db";
 import { setStore, useVault } from "../../lib/vault";
 import { loadLook } from "../../lib/appearance";
 import { Icon } from "../../ui/Icon";
+import { Avatar } from "../../ui/glassy";
 import { Button, Field, IconButton, Press, T, haptic } from "../../ui/kit";
 import { ToastHost, toast } from "../../ui/toast";
 import { radius, space, useTheme } from "../../ui/theme";
@@ -149,9 +150,7 @@ function Picker() {
         renderItem={({ item: l, index }) => (
           <Press testID={`fill-${index}`} onPress={() => pick(l)} scaleTo={0.98}
             style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, marginBottom: 8, borderRadius: radius.l, backgroundColor: t.surface }}>
-            <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center" }}>
-              <T v="headline" c="accent">{(l.site || l.bank || l.title || "?").charAt(0).toUpperCase()}</T>
-            </View>
+            <Avatar square name={l.site || l.bank || l.title || "?"} />
             <View style={{ flex: 1 }}>
               <T v="callout" lines={1}>{l.site || l.bank || l.title || typeOf(l.cardType).label}</T>
               <T v="footnote" c="label2" lines={1}>{l.username || "No username"}</T>

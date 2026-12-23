@@ -1,5 +1,6 @@
 // Today: the money diary. What you hold and whose it is, today's page of entries, the places that
 // changed, and a box to write or speak the day in your own words.
+import { inIndia } from "../../lib/currency";
 import { usePullRefresh } from "../../lib/refresh";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -19,6 +20,8 @@ import { flushWriting, loadWriting, noteWriting, saveWriting, useVault } from ".
 import { Button } from "../../ui/kit";
 import { type Account, addDays, dayPage, flowOf, isLiquid, today, totals } from "../../lib/money";
 import { readWords, recentTxns } from "../../lib/read";
+import { FORM_LABEL, guessForm, readForm } from "../../lib/fill";
+import { formFromWords, openForm } from "../FillBox";
 import { parseDiary } from "../../lib/parse";
 import { useDraft } from "../../lib/draft";
 import { checkSms } from "../../lib/capture";
@@ -32,7 +35,6 @@ import { openMenu } from "../../ui/menu";
 import { friendlyError } from "../../lib/errors";
 import { moveId } from "../../lib/order";
 import { font, radius, space, useTheme } from "../../ui/theme";
-import { LinearGradient } from "expo-linear-gradient";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -101,7 +103,7 @@ export default function TodayScreen() {
   }, [settings.smsOn]);
 
   return (
-    <Screen topButtons={4}
+    <Screen topButtons={3}
       testID="today"
       title={dayTitle(day)}
       kicker={dayKicker(day)}
@@ -114,7 +116,7 @@ export default function TodayScreen() {
       {/* What I hold: swipe sideways to move between days */}
       <SwipeDay day={day} setDay={setDay}>
       <Card testID="inhand" pad={false}>
-        <LinearGradient colors={[t.accentSoft, t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ padding: space.l }}>
+        <View style={{ padding: space.l }}>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           <T v="footnote" c="label2" style={{ flex: 1 }}>{day === today() ? "In hand now" : "In hand that night"}</T>
           {day !== today() ? (
@@ -122,8 +124,6 @@ export default function TodayScreen() {
               <T v="label" c="accent">Today</T>
             </Press>
           ) : null}
-          <IconButton icon="left" label="Previous day" size={32} onPress={() => { haptic.tap(); setDay(addDays(day, -1)); }} />
-          <IconButton icon="right" label="Next day" size={32} onPress={() => { if (day < today()) { haptic.tap(); setDay(addDays(day, 1)); } }} tint={day < today() ? t.label : t.label3} />
         </View>
         <Press onPress={() => { haptic.tap(); useTabs.getState().go("khata"); }} scaleTo={0.98} accessibilityLabel="Open Khata">
           <Amount testID="inhand-amount" value={tot.inHand} v="hero" roll style={{ marginTop: 2 }} />
@@ -134,7 +134,7 @@ export default function TodayScreen() {
           <Stat label="Out" value={page.expense} c="label" on={only === "expense"} onPress={() => setOnly(only === "expense" ? null : "expense")} />
           <Stat label="Moved" value={page.moved} c="label2" on={only === "transfer"} onPress={() => setOnly(only === "transfer" ? null : "transfer")} />
         </View>
-        </LinearGradient>
+        </View>
       </Card>
       </SwipeDay>
 
@@ -173,7 +173,7 @@ export default function TodayScreen() {
           <Card><T v="footnote" c="label3" center>None on this day.</T></Card>
         ) : (
           <Card>
-            <Empty icon="today" title="Nothing on this page yet" sub="Write or speak what happened. Try: 450 petrol cash, 5000 SBI me jama kiya" />
+            <Empty icon="today" title="Nothing on this page yet" sub={`Try: ${inIndia() ? "450 petrol cash" : "45 fuel cash"}`} />
           </Card>
         )}
       </Section>
@@ -224,6 +224,7 @@ function Composer({ day }: { day: string }) {
   const t = useTheme();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tall, setTall] = useState(false);
   const input = useRef<TextInputInstance>(null);
   const { accounts } = useBalances();
   const settings = useSettings();
@@ -239,12 +240,14 @@ function Composer({ day }: { day: string }) {
   useEffect(() => { useTabs.getState().setWriting(has); return () => useTabs.getState().setWriting(false); }, [has]);
   useEffect(() => { const h = setTimeout(() => setQuiet(text), 220); return () => clearTimeout(h); }, [text]);
   const live = useMemo(() => (quiet.trim().length > 2 ? parseDiary(quiet, accounts, day, recentTxns(day)) : null), [quiet, accounts, day]);
+  const form = useMemo(() => guessForm(quiet), [quiet]);
   const autoAi = !!live && (live.story || live.unsure.length > 0 || (!live.entries.length && /\d/.test(quiet)));
   const useAi = aiPick ?? autoAi;
   const nameOf = (id?: string) => (id?.startsWith("new:") ? id.slice(4) : accounts.find((a) => a.id === id)?.name || "");
   const send = async () => {
     const s = text.trim();
     if (!s) return;
+    if (formFromWords(s, accounts)) { setText(""); setAiPick(null); saveWriting(""); input.current?.blur(); return; }
     setBusy(true);
     try {
       const r = await readWords(s, accounts, day, settings, (e) => toast("Kozu AI not reached. Using the quick reader.", { error: true }), hasAi ? useAi : false);
@@ -279,10 +282,13 @@ function Composer({ day }: { day: string }) {
           ref={input}
           value={text}
           onChangeText={setText}
-          placeholder="Write your day… petrol 450 cash, Rahul ko 2000 diye"
+          placeholder={inIndia() ? "Petrol 450 cash, Rahul ko 2000 diye" : "Fuel 45 cash, lent Sam 200"}
           placeholderTextColor={t.label3}
           selectionColor={t.accent}
           multiline
+          // It scrolls itself only when the text is taller than the box; otherwise it would catch the page's swipe.
+          scrollEnabled={tall}
+          onContentSizeChange={(e) => setTall(e.nativeEvent.contentSize.height > 130)}
           style={{ flex: 1, color: t.label, fontFamily: font.regular, fontSize: 17, lineHeight: 24, paddingVertical: 12, maxHeight: 160 }}
         />
         {text.trim() ? (
@@ -294,6 +300,13 @@ function Composer({ day }: { day: string }) {
           <IconButton testID="composer-mic" icon="mic" label="Speak" bg={t.accentSoft} tint={t.accent} size={44} onPress={() => router.push({ pathname: "/capture", params: { voice: "1" } })} />
         )}
       </View>
+      {form ? (
+        <Press testID="composer-form" onPress={() => { haptic.tap(); openForm(readForm(form.kind, text, today(), accounts), text); setText(""); saveWriting(""); input.current?.blur(); }} scaleTo={0.96} accessibilityRole="button"
+          hitSlop={6} style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, height: 36, borderRadius: 18, marginBottom: 8, backgroundColor: t.accentSoft }}>
+          <Icon name="ask" size={15} color={t.accent} />
+          <T v="footnote" c="accent" style={{ fontFamily: font.semibold }}>{form.kind === "note" && /rem|yaad|yad/i.test(quiet) ? "Set the reminder" : `Fill ${form.kind === "ipo" || form.kind === "holding" ? "an" : "a"} ${form.kind === "ipo" ? "IPO" : FORM_LABEL[form.kind].toLowerCase()}`}</T>
+        </Press>
+      ) : null}
       {has && hasAi ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 8, paddingRight: 8 }}>
           <Press testID="composer-ai" onPress={() => { haptic.tap(); setAiPick(!useAi); }} scaleTo={0.95} accessibilityRole="switch" accessibilityState={{ checked: useAi }} accessibilityLabel="Read with Kozu AI"
@@ -307,7 +320,7 @@ function Composer({ day }: { day: string }) {
       {live?.story && !hasAi ? (
         <Animated.View entering={FadeIn.duration(140)} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 10, paddingRight: 8 }}>
           <Icon name="ask" size={15} color={t.accent} />
-          <T v="footnote" c="label2" style={{ flex: 1 }}>A long story: connect Kozu AI to read it right. You can still check each entry.</T>
+          <T v="footnote" c="label2" style={{ flex: 1 }}>Long story. Check each entry, or connect Kozu AI.</T>
         </Animated.View>
       ) : live?.story ? null : live && (live.entries.length || live.unsure.length) ? (
         <Animated.View entering={FadeIn.duration(140)} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingBottom: 8, paddingRight: 8 }}>
@@ -324,7 +337,7 @@ function Composer({ day }: { day: string }) {
           {live.unsure.length ? <T v="footnote" c="orange" style={{ alignSelf: "center" }}>{live.unsure.length} unclear{hasAi && useAi ? ": Kozu AI will read it" : ""}</T> : null}
         </Animated.View>
       ) : null}
-      {busy ? <Animated.View entering={FadeIn.duration(120)} style={{ position: "absolute", inset: 0, borderRadius: radius.l, backgroundColor: t.surface + "E6", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10 }}><Logo size={30} loading shadow={false} /><T v="sub" c="label2">Reading</T></Animated.View> : null}
+      {busy ? <Animated.View entering={FadeIn.duration(120)} style={{ position: "absolute", inset: 0, borderRadius: radius.l, backgroundColor: t.solid + "E6", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10 }}><Logo size={30} loading shadow={false} /><T v="sub" c="label2">Reading</T></Animated.View> : null}
     </Animated.View>
   );
 }

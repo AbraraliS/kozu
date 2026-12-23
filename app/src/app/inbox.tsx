@@ -47,7 +47,7 @@ export default function Inbox() {
             ))}
           </Card>
         ) : (
-          <Empty icon="sms" title="All caught up" sub="New bank and UPI messages show up here." />
+          <Empty icon="sms" title="All caught up" sub="New bank messages show here." />
         )}
       </ScrollView>
       {pending.length ? (

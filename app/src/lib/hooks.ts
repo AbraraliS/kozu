@@ -9,6 +9,7 @@ import type { Proposal } from "./parse";
 import { addMoment, diaryBlocks, diaryText, tagsFor } from "./diary";
 import { useVault, SETTINGS_ID, Rec } from "./vault";
 import { setHomeCurrency } from "./currency";
+import { useLook } from "./appearance";
 import { DEFAULT_MODEL, healed, type AiConfig } from "./ai";
 
 /** Lock after 5 minutes away unless the owner picks another time. */
@@ -43,6 +44,9 @@ export type Settings = {
   rules?: import("./rules").Rule[];
   /** Think longer before answering in Ask (slower, better). */
   aiThink?: boolean;
+  /** Short facts Kozu AI keeps in mind in every chat; the owner saved each one. */
+  aiMemory?: string[];
+  /** What was searched last, newest first. */ searches?: string[];
   /** Demats I apply for IPOs from (lib/ipo). */
   demats?: import("./ipo").Demat[];
   /** How notes look unless a note has its own style; sorting and view of the list. */
@@ -82,7 +86,7 @@ export type Settings = {
   /** Evening "Write today?" diary reminder, off by default; time as "HH:mm" (default 21:30). */
   diaryRemind?: boolean;
   diaryAt?: string;
-  /** Liquid glass on the tab bar, menus and sheets: "auto" (on where the phone can blur fast) or "off". */
+  /** The style of the whole app: "auto" = liquid glass (blur where the phone can do it fast), "off" = classic. */
   glass?: "auto" | "off";
   /** Bank messages already added or skipped (newest 600), so a message never comes back for review. */
   smsDone?: string[];
@@ -195,6 +199,8 @@ useVault.subscribe((st) => {
   // Home currency and rates, read by every amount on screen (lib/currency).
   const cs = st.data.settings[SETTINGS_ID] as any;
   setHomeCurrency(cs?.currency, cs?.rates);
+  // Glass or classic, for every screen (lib/appearance). While locked there are no settings: the last choice stays.
+  if (cs) useLook.getState().setGlass(cs.glass !== "off");
 });
 export function useCategories(kind: TxnKind) {
   // Re-render when they change; the list itself is cheap (about 20 items), so read it fresh every time.

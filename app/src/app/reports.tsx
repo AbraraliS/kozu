@@ -70,7 +70,7 @@ export default function Reports() {
                 <T v="headline">{pl.net >= 0 ? "Kept" : "Spent more than earned"}</T>
                 <T testID="pl-net" v="title3" c={pl.net >= 0 ? "green" : "red"}>{m(Math.abs(pl.net))}</T>
               </View>
-              <T v="footnote" c="label3" style={{ marginTop: 4 }}>Split bills count only your share. Balance fixes are left out.</T>
+              <T v="footnote" c="label3" style={{ marginTop: 4 }}>Only your share of split bills.</T>
             </Card>
           </>
         ) : null}
@@ -99,7 +99,7 @@ export default function Reports() {
 
         {tab === "tb" ? (
           <>
-            <T v="footnote" c="label3">As on {asOn}. Every entry is posted twice, so Dr and Cr always match.</T>
+            <T v="footnote" c="label3">As on {asOn}</T>
             <View style={{ borderRadius: 20, backgroundColor: t.surface, overflow: "hidden" }}>
               <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 9, backgroundColor: t.accentSoft }}>
                 <T style={{ flex: 1, fontFamily: font.semibold, fontSize: 12, color: t.label2 }}>Account</T>

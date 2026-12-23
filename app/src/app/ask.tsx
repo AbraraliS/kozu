@@ -22,18 +22,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ASK_SYSTEM, chat, extractJson, FREE_SYSTEM } from "../lib/ai";
 import { moneyNote } from "../lib/currency";
 import { jpegBase64, pickImage } from "../lib/capture";
-import { ACT_RULES, beforeActs, readActs, type Act } from "../lib/askact";
+import { ACT_RULES, beforeActs, needsLooks, NEED_RULE, readActs, type Act } from "../lib/askact";
 import { citations, lookPrompt, ownSums, planLocal, readLooks, Refs, runLooks, type AskData, type Look, type Source } from "../lib/askdata";
 import { aiConfig, type Settings, saveSettings, useAccounts, applyProposals, useBalances, useCards, useDiaries, useHoldings, useIpos, useNotes, useRecurring, useSettings } from "../lib/hooks";
 import { plain } from "../lib/md";
 import { isStory } from "../lib/aiplan";
 import { readWords } from "../lib/read";
+import { FORM_LABEL } from "../lib/fill";
+import { formFromWords, openForm } from "../features/FillBox";
 import { useDraft } from "../lib/draft";
 import { dayText } from "../lib/khata";
 import { categoriesFor, planFor, today } from "../lib/money";
 import { notifyAllowed } from "../lib/notify";
 import { loadPhoto, savePhoto, useVault } from "../lib/vault";
 import { Icon, type IconName } from "../ui/Icon";
+import { Notice } from "../ui/glassy";
 import { Button, Chip, Empty, IconButton, Press, rupees, T, haptic } from "../ui/kit";
 import { Logo } from "../ui/Logo";
 import { Glass } from "../ui/Glass";
@@ -45,19 +48,19 @@ import { font, radius, space, useTheme } from "../ui/theme";
 
 type Offer = Act & { done?: boolean };
 /** sums: money the AI worked out itself. looking: what is being looked up right now (never saved). */
-type Msg = { role: "user" | "assistant"; content: string; photo?: string; at?: number; sources?: Source[]; sums?: string[]; acts?: Offer[]; looking?: string };
+type Msg = { role: "user" | "assistant"; content: string; photo?: string; at?: number; sources?: Source[]; sums?: string[]; acts?: Offer[]; /** Questions to ask next. */ next?: string[]; looking?: string };
 type Chat = { id: string; title: string; msgs: Msg[]; data?: boolean; pinned?: boolean; updatedAt?: number };
 
 const STARTERS: { icon: IconName; q: string; data: boolean }[] = [
   { icon: "cash", q: "How much cash do I have, and whose is it?", data: true },
   { icon: "people", q: "Who owes me money?", data: true },
-  { icon: "chart", q: "Where did most money go this month?", data: true },
+  { icon: "chart", q: "Compare this month with last month", data: true },
+  { icon: "wallet", q: "How much can I safely spend till month end?", data: true },
   { icon: "checklist", q: "What is still open in my notes?", data: true },
-  { icon: "bolt", q: "Give me 5 ways to save money on daily spending", data: false },
   { icon: "edit", q: "Write a polite message asking a friend to return money", data: false },
 ];
 
-const LOOK_WORDS: Record<Look["tool"], string> = { balances: "balances", entries: "entries", spending: "spending", person: "a page", notes: "notes", diary: "diary", ipos: "IPOs", investments: "investments", budget: "budget", upcoming: "what is coming up", checkup: "the month" };
+const LOOK_WORDS: Record<Look["tool"], string> = { balances: "balances", entries: "entries", spending: "spending", person: "a page", notes: "notes", diary: "diary", ipos: "IPOs", investments: "investments", budget: "budget", upcoming: "what is coming up", checkup: "the month", compare: "the period before", forecast: "the month ahead" };
 const openSource = (s: Source) => {
   haptic.tap();
   if (s.type === "txn") router.push({ pathname: "/entry", params: { id: s.id } });
@@ -99,6 +102,7 @@ export default function Ask() {
   /** Turn a message that tells what happened with money into entries, then show them for review. */
   const book = async (i: number) => {
     if (booking !== null) return;
+    if (formFromWords(msgs[i].content, accounts)) return;
     setBooking(i);
     haptic.tap();
     try {
@@ -120,7 +124,7 @@ export default function Ask() {
   }, []);
 
   // ---- voice ----
-  useSpeechRecognitionEvent("result", (e) => setText(e.results[0]?.transcript || ""));
+  useSpeechRecognitionEvent("result", (e) => listening && setText(e.results[0]?.transcript || ""));
   useSpeechRecognitionEvent("end", () => setListening(false));
   useSpeechRecognitionEvent("error", () => setListening(false));
   const listen = async () => {
@@ -163,12 +167,20 @@ export default function Ask() {
     let reply = "", given = "", cut = false;
     const refs = new Refs();
     try {
-      let sys = `${FREE_SYSTEM}\n\n${moneyNote()}`;
+      const facts = settings.aiMemory?.length ? `\n\nWhat the owner asked you to remember:\n${settings.aiMemory.map((x) => `- ${x}`).join("\n")}` : "";
+      const own = ai.provider === "ollama" || !ai.provider;
+      let sys = `${FREE_SYSTEM}${facts}\n\n${moneyNote()}`, d: AskData | undefined;
+      const build = (more: boolean) => {
+        const now = new Date();
+        return `${ASK_SYSTEM}\n\n${ACT_RULES}${more ? `\n\n${NEED_RULE}` : ""}${facts}\n\nIt is ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}. My places and people: ${accounts.filter((a) => !a.archived).map((a) => a.name).join(", ")}.\n\nLOOKED-UP DATA\n${given}`;
+      };
+      const looking = (looks: Look[]) => setMsgs([...history, { role: "assistant", content: "", looking: `Looking at ${[...new Set(looks.map((l) => l.name || LOOK_WORDS[l.tool]))].join(", ")}` }]);
       if (useData) {
-        const d: AskData = { day: today(), accounts, txns, notes, cards, holdings, ipos, diary, recurring, goals: settings.goals || [], plans: settings.spendingPlans || {}, rollover: settings.budgetRollover };
+        d = { day: today(), accounts, txns, notes, cards, holdings, ipos, diary, recurring, goals: settings.goals || [], plans: settings.spendingPlans || {}, rollover: settings.budgetRollover };
         const looks = await plan(history, d);
-        if (looks.length) setMsgs([...history, { role: "assistant", content: "", looking: `Looking at ${[...new Set(looks.map((l) => l.name || LOOK_WORDS[l.tool]))].join(", ")}` }]);
-        given = runLooks(looks, d, refs, ai.provider === "ollama" || !ai.provider);
+        if (looks.length) looking(looks);
+        given = runLooks(looks, d, refs, own);
+        sys = build(!own);
         const now = new Date();
         sys = `${ASK_SYSTEM}\n\n${ACT_RULES}\n\nIt is ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}. My places and people: ${accounts.filter((a) => !a.archived).map((a) => a.name).join(", ")}.\n\nLOOKED-UP DATA\n${given}`;
       }
@@ -183,14 +195,24 @@ export default function Ask() {
       // Paint the streamed reply at most every 60 ms instead of on every token: far fewer renders.
       let paint: ReturnType<typeof setTimeout> | null = null;
       const flush = () => { paint = null; setMsgs((m) => { const c = m.slice(); c[c.length - 1] = { role: "assistant", content: citations(beforeActs(reply), refs.list).text }; return c; }); };
-      await chat(ai, [{ role: "system", content: sys }, ...wire], {
-        signal: abort.current.signal,
-        think: !!settings.aiThink,
-        onToken: (tok) => {
-          reply += tok;
-          if (!paint) paint = setTimeout(flush, 60);
-        },
-      });
+      // The AI may ask for more look-ups before it answers, twice at most; the last round must answer.
+      for (let round = 0; ; round++) {
+        await chat(ai, [{ role: "system", content: sys }, ...wire], {
+          signal: abort.current.signal,
+          think: !!settings.aiThink,
+          onToken: (tok) => {
+            reply += tok;
+            if (!paint) paint = setTimeout(flush, 60);
+          },
+        });
+        const more = d && !own && round < 2 ? needsLooks(reply) : [];
+        if (!more.length) break;
+        if (paint) { clearTimeout(paint); paint = null; }
+        reply = "";
+        looking(more);
+        given += `\n\n${runLooks(more, d!, refs)}`;
+        sys = build(round < 1);
+      }
       if (paint) clearTimeout(paint);
       flush();
     } catch (e: any) {
@@ -199,10 +221,10 @@ export default function Ask() {
     } finally {
       setBusy(false);
       // An answer that was cut off offers nothing to do: the block may be half written.
-      const { text: said, acts } = useData ? readActs(reply, accounts, today()) : { text: reply, acts: [] };
+      const { text: said, acts, next } = useData ? readActs(reply, accounts, today(), Date.now(), refs.list) : { text: reply, acts: [] as Act[], next: undefined };
       const { text: clean, used } = citations(said, refs.list);
       const sums = given ? ownSums(clean, `${given} ${history.map((m) => m.content).join(" ")}`) : [];
-      const done: Msg[] = [...history, { role: "assistant" as const, content: clean || (acts.length ? "Check it below." : "(stopped)"), at: Date.now(), ...(used.length ? { sources: used.slice(0, 12) } : {}), ...(sums.length ? { sums } : {}), ...(acts.length && !cut ? { acts } : {}) }];
+      const done: Msg[] = [...history, { role: "assistant" as const, content: clean || (acts.length ? "Check it below." : cut || abort.current?.signal.aborted ? "(stopped)" : "I could not find that in Kozu."), at: Date.now(), ...(used.length ? { sources: used.slice(0, 12) } : {}), ...(sums.length ? { sums } : {}), ...(acts.length && !cut ? { acts } : {}), ...(next && !cut ? { next } : {}) }];
       setMsgs(done);
       persist(done);
       haptic.light();
@@ -229,6 +251,7 @@ export default function Ask() {
       useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, proposals: [act.p], words: [], text: act.p.note, source: "diary", photo: undefined, pendingIds: [] });
       return router.push("/review");
     }
+    if (act.type === "form") return openForm(act.form, ""); // saved on its own screen
     const mark = (done: boolean) => { const next = msgs.map((m, k) => (k === i ? { ...m, acts: m.acts!.map((x, j) => (j === n ? { ...x, done } : x)) } : m)); setMsgs(next); return persist(next); };
     try {
       const v = useVault.getState();
@@ -238,6 +261,30 @@ export default function Ask() {
         const before = v.data.settings[settings.id]?.spendingPlans as Settings["spendingPlans"] || {};
         await saveSettings({ spendingPlans: { ...before, [act.month]: { ...planFor(before, act.month), [act.category]: act.amount } } });
         undo = () => saveSettings({ spendingPlans: before }); word = "Budget set";
+      } else if (act.type === "remember") {
+        const before = v.data.settings[settings.id]?.aiMemory as string[] | undefined || [];
+        await saveSettings({ aiMemory: [...before.filter((x) => x !== act.text), act.text].slice(-30) });
+        undo = () => saveSettings({ aiMemory: before }); word = "Kozu AI will remember";
+      } else if (act.type === "change" || act.type === "delete") {
+        const old = v.data.txn[act.id] as any;
+        if (!old) return void toast("That entry is gone.");
+        if (old.ipoKey) return void toast("This entry comes from an IPO. Change it there.");
+        if (act.type === "change" && act.set.amount && old.splits?.length) return void router.push({ pathname: "/entry", params: { id: act.id } }); // its parts must add up again
+        if (act.type === "delete") { await v.remove("txn", act.id); word = "Entry deleted"; }
+        else { await v.put("txn", { ...old, ...act.set, ...(old.kind === "transfer" ? { category: old.category } : {}) }); word = "Entry changed"; }
+        undo = () => useVault.getState().put("txn", old);
+      } else if (act.type === "append" || act.type === "tick") {
+        const old = v.data.note[act.id] as any;
+        if (!old || old.locked) return void toast("That note is gone or locked.");
+        let blocks = [...old.blocks];
+        if (act.type === "append") blocks = [...blocks, ...act.blocks];
+        else {
+          const w = act.text.toLowerCase(), at = blocks.findIndex((b) => b.k === "c" && !b.done && b.text.toLowerCase().includes(w));
+          if (at < 0) return void toast("That to-do was not found.");
+          blocks[at] = { ...blocks[at], done: true };
+        }
+        await v.put("note", { ...old, blocks });
+        undo = () => useVault.getState().put("note", old); word = act.type === "append" ? "Added to the note" : "Ticked";
       } else {
         const r = await v.put("note", { title: act.title, blocks: act.type === "note" ? act.blocks : [{ k: "t", text: "" }], ...(act.type === "remind" ? { remindAt: act.at } : {}) } as any);
         if (act.type === "remind" && !(await notifyAllowed(true))) toast("Notifications are off for Kozu, so it will not ring.", { error: true });
@@ -278,7 +325,7 @@ export default function Ask() {
 
   const title = chatId ? chats[chatId]?.title || "Kozu AI" : "Kozu AI";
   const h = useRef<Handlers>(null as any);
-  h.current = { editAt, book, regenerate, title, doAct };
+  h.current = { editAt, book, regenerate, title, doAct, send };
   const renderItem = useCallback(({ item, index }: { item: Msg; index: number }) => (
     <MsgRow item={item} index={index} last={index === msgs.length - 1} streaming={busy && index === msgs.length - 1} booking={booking === index} h={h as any} />
   ), [msgs.length, busy, booking]);
@@ -335,7 +382,7 @@ export default function Ask() {
       {!ai ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl, paddingBottom: insets.bottom + 80 }}>
           <Logo size={72} animate />
-          <Empty title="Kozu AI" sub="Your own private AI. Connect your server once. Your questions never leave it." action="Connect Kozu AI"
+          <Empty title="Kozu AI" sub="Connect your own server once." action="Connect Kozu AI"
             onAction={() => router.replace({ pathname: "/settings", params: { section: "ai" } })} />
         </View>
       ) : (
@@ -404,7 +451,7 @@ export default function Ask() {
   );
 }
 
-type Handlers = { editAt: (i: number) => void; book: (i: number) => void; regenerate: () => void; title: string; doAct: (i: number, n: number) => void };
+type Handlers = { editAt: (i: number) => void; book: (i: number) => void; regenerate: () => void; title: string; doAct: (i: number, n: number) => void; send: (q: string) => void };
 type RowProps = { item: Msg; index: number; last: boolean; streaming: boolean; booking: boolean; h: { current: Handlers } };
 
 // One message. Memoized: typing in the box or a new token re-renders only the message that changed, and the
@@ -440,7 +487,7 @@ const MsgRow = memo(function MsgRow({ item, index, last, streaming, booking, h }
             {streaming ? <Caret /> : null}
           </View>
         ) : <View style={{ gap: 4 }}><Typing />{item.looking ? <T testID="ask-looking" v="footnote" c="label2">{item.looking}</T> : null}</View>}
-        {streaming ? null : <Extras item={item} index={index} h={h} />}
+        {streaming ? null : <Extras item={item} index={index} last={last} h={h} />}
         {item.content && !(streaming) ? (
           <View style={{ flexDirection: "row", gap: 2, marginLeft: -8 }}>
             <Tiny icon="copy" label="Copy" onPress={() => { Clipboard.setStringAsync(plain(item.content)); haptic.light(); toast("Copied"); }} />
@@ -462,14 +509,20 @@ const actLine = (a: Act, name: (id?: string) => string): [IconName, string, stri
   a.type === "entry" ? ["add", `${rupees(a.p.amount)}${a.p.note ? ` · ${a.p.note}` : ""}`, [a.p.kind === "transfer" ? "Moved" : a.p.kind === "income" ? "Income" : "Spent", [name(a.p.from), name(a.p.to)].filter(Boolean).join(" → "), a.p.category, dayText(a.p.date)].filter(Boolean).join(" · "), "Add"]
   : a.type === "note" ? ["notes", a.title, a.blocks.map((b) => b.text).filter(Boolean).join(" · ").slice(0, 160), "Save"]
   : a.type === "remind" ? ["bell", a.title, new Date(a.at).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }), "Set"]
+  : a.type === "change" ? ["edit", a.label, Object.entries(a.set).map(([k, v]) => (k === "amount" ? rupees(v as number) : k === "date" ? dayText(v as string) : String(v))).join(" · "), "Change"]
+  : a.type === "delete" ? ["trash", a.label, "Goes to the recycle bin", "Delete"]
+  : a.type === "append" ? ["notes", a.label, a.blocks.map((b) => b.text).filter(Boolean).join(" · ").slice(0, 160), "Add"]
+  : a.type === "tick" ? ["checklist", a.text, a.label, "Tick"]
+  : a.type === "remember" ? ["ask", a.text, "In every chat", "Remember"]
+  : a.type === "form" ? ["edit", (a.form as { name?: string }).name || `New ${FORM_LABEL[a.form.kind]}`, `${FORM_LABEL[a.form.kind]}, filled for you`, "Open"]
   : ["chart", `${a.category} · ${rupees(a.amount)}`, `Budget for ${a.month}`, "Set"];
 
 /** Under an answer: what it offers to do, where its facts came from, and sums that are the AI's own. */
-function Extras({ item, index, h }: { item: Msg; index: number; h: { current: Handlers } }) {
+function Extras({ item, index, last, h }: { item: Msg; index: number; last: boolean; h: { current: Handlers } }) {
   const t = useTheme();
   const accounts = useAccounts();
   const name = (id?: string) => (id?.startsWith("new:") ? id.slice(4) : accounts.find((a) => a.id === id)?.name || "");
-  if (!item.acts?.length && !item.sources?.length && !item.sums?.length) return null;
+  if (!item.acts?.length && !item.sources?.length && !item.sums?.length && !(last && item.next?.length)) return null;
   return (
     <View style={{ gap: 8 }}>
       {item.acts?.map((a, n) => {
@@ -482,10 +535,20 @@ function Extras({ item, index, h }: { item: Msg; index: number; h: { current: Ha
           </View>
         );
       })}
-      {item.sums?.length ? <T testID="own-sums" v="caption" c="orange">Worked out by the AI, not by Kozu: {item.sums.join(", ")}. Check before you rely on it.</T> : null}
+      {item.sums?.length ? <Notice testID="own-sums">{`The AI worked this out, not Kozu: ${item.sums.join(", ")}. Check it.`}</Notice> : null}
       {item.sources?.length ? (
         <View testID="sources" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           {item.sources.map((s) => <Chip key={s.ref} icon={s.type === "note" ? "notes" : s.type === "diary" ? "diary" : s.type === "page" ? "khata" : s.type === "ipo" ? "invest" : "cash"} label={s.label.length > 28 ? `${s.label.slice(0, 27)}…` : s.label} onPress={() => openSource(s)} />)}
+        </View>
+      ) : null}
+      {last && item.next?.length ? (
+        <View testID="ask-next" style={{ gap: 6, alignItems: "flex-start" }}>
+          {item.next.map((q) => (
+            <Press key={q} onPress={() => h.current.send(q)} scaleTo={0.97} accessibilityRole="button" style={{ minHeight: 44, maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, backgroundColor: t.accentSoft }}>
+              <T v="footnote" c="accent" style={{ flexShrink: 1 }}>{q}</T>
+              <Icon name="right" size={12} color={t.accent} />
+            </Press>
+          ))}
         </View>
       ) : null}
     </View>
@@ -545,7 +608,7 @@ function History({ chats, current, onClose, onOpen, onNew }: { chats: Record<str
       <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={{ position: "absolute", inset: 0, backgroundColor: "rgba(0,0,0,0.35)" }}>
         <Press onPress={onClose} scaleTo={1} accessibilityLabel="Close chats" style={{ flex: 1 }} />
       </Animated.View>
-      <Animated.View entering={SlideInLeft.duration(260)} exiting={SlideOutLeft.duration(200)}
+      <Animated.View entering={SlideInLeft.duration(200)} exiting={SlideOutLeft.duration(150)}
         style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: Math.min(340, width * 0.84), backgroundColor: t.bg, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12, borderTopRightRadius: 28, borderBottomRightRadius: 28 }}>
         <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, marginBottom: space.m }}>
           <T v="title" style={{ flex: 1 }}>Chats</T>

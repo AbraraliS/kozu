@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { moveBudget, tagTotals } from "../../lib/actual";
 import { saveSettings, useSettings } from "../../lib/hooks";
 import { averageSpend, budgetLeft, budgetPace, categoriesFor, coverOverspending, leftToPlan, monthKey, periodSummary, planFor, savingsRate, today } from "../../lib/money";
+import { Progress } from "../../ui/glassy";
 import { Amount, Button, Card, Chip, Field, Press, rupees, Section, T, Toggle, haptic } from "../../ui/kit";
 import { space, useTheme } from "../../ui/theme";
 import { toast } from "../../ui/toast";
@@ -85,9 +86,7 @@ export function SpendingPlan({ month, txns }: { month: string; txns: any[] }) {
                 <Amount value={Math.abs(left)} c={left < 0 ? "red" : "green"} />
                 <T v="caption">{left < 0 ? "over" : "left"}</T>
               </View>
-              <View style={{ height: 4, borderRadius: 2, backgroundColor: t.fill, overflow: "hidden" }}>
-                <View style={{ width: `${Math.round(pace.share * 100)}%`, height: 4, backgroundColor: left < 0 ? t.red : pace.ahead ? t.orange : t.green }} />
-              </View>
+              <Progress height={6} value={pace.share} color={left < 0 ? t.red : pace.ahead ? t.orange : t.green} label={name} />
             </Press>
           );
         })}
@@ -140,7 +139,7 @@ export function SpendingPlan({ month, txns }: { month: string; txns: any[] }) {
             <Toggle label="Carry unspent to next month" value={rollover} onValueChange={(on) => { void saveSettings({ budgetRollover: on }); }} />
           </View>
         ) : null}
-        {!Object.keys(plan).length && !editing ? <T v="footnote" c="label2">Set a category target to track what is left this month.</T> : null}
+        {!Object.keys(plan).length && !editing ? <T v="footnote" c="label2">Set a target to see what is left.</T> : null}
         {editing ? <View style={{ gap: space.s }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {Array.from(new Set([...categoriesFor("expense").map(([name]) => name), ...Object.keys(plan)])).map((name) => <Chip key={name} label={name} active={category === name} onPress={() => select(name)} />)}

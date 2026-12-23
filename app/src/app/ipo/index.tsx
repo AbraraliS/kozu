@@ -3,12 +3,14 @@ import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { STAGE, Stat, askFor, ipoStage, resultLine, shareIpoCsv, tintOf, useMoney } from "../../features/ipo";
-import { useIpos } from "../../lib/hooks";
+import { STAGE, STAGE_TITLE, Stat, askFor, confirmDelete, resultLine, shareIpoCsv, tintOf, useMoney } from "../../features/ipo";
+import { useIpos, useSettings } from "../../lib/hooks";
 import { liveHints } from "../../lib/ipohints";
-import { byDemat, collectFrom, fyOf, fysOf, ipoDay, ipoTotals, nextSteps } from "../../lib/ipo";
+import { byDemat, byStage, collectFrom, dematWord, fyOf, fysOf, ipoDay, ipoStage, ipoTotals, nextSteps, type Ipo } from "../../lib/ipo";
+import { openMenu } from "../../ui/menu";
 import { today } from "../../lib/money";
 import { shortDay } from "../../ui/DateField";
+import { Avatar } from "../../ui/glassy";
 import { Amount, Card, Chip, Empty, IconButton, Row, Section, T } from "../../ui/kit";
 import { Fab } from "../../ui/Screen";
 import { Page } from "../../ui/Page";
@@ -28,7 +30,20 @@ export default function Ipos() {
   const now = useMemo(() => ipoTotals(all), [all]);
   const people = useMemo(() => collectFrom(all), [all]);
   const steps = useMemo(() => nextSteps(all, day).filter((s) => s.kind !== "collect"), [all, day]);
-  const demats = useMemo(() => byDemat(list), [list]);
+  const saved = useSettings().demats || [];
+  // Every saved demat, with how it did; ones removed since still show if they applied.
+  const demats = useMemo(() => {
+    const done = byDemat(list);
+    return [...done, ...saved.filter((d) => !done.some((x) => x.demat === d.id)).map((d) => ({ demat: d.id, name: d.name, broker: d.broker, applied: 0, allotted: 0, profit: 0 }))];
+  }, [list, saved]);
+  const sections = useMemo(() => byStage(list, ipoStage), [list]);
+  const [allDone, setAllDone] = useState(false);
+  const openIpo = (id: string) => router.push({ pathname: "/ipo/[id]", params: { id } });
+  const quick = (i: Ipo) => openMenu({ title: i.name, items: [
+    { label: "Open", icon: "right", onPress: () => openIpo(i.id) },
+    { label: "Edit", icon: "edit", onPress: () => router.push({ pathname: "/ipo-edit", params: { id: i.id } }) },
+    { label: "Delete", icon: "trash", danger: true, onPress: () => confirmDelete(i) },
+  ] });
   const STEP = { close: "Closes today. Approve every mandate", check: "Check the allotment", sell: "Listed. Sold it?", collect: "" };
   return (
     <Page>
@@ -40,7 +55,7 @@ export default function Ipos() {
       <ScrollView testID="ipos" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}>
         {!all.length ? (
           <Card>
-            <Empty icon="invest" title="Track your IPOs" sub="Apply from many demats and see who got shares, whose money is to come back, and what you earned."
+            <Empty icon="invest" title="Track your IPOs" sub="Every account, result and profit in one place."
               action="Add an IPO" onAction={() => router.push("/ipo-edit")} />
           </Card>
         ) : (
@@ -82,32 +97,39 @@ export default function Ipos() {
               </Section>
             ) : null}
 
-            <Section title="Applied">
+            {sections.map((g) => {
+              const items = g.stage === "done" && !allDone ? g.items.slice(0, 5) : g.items;
+              return (
+            <Section key={g.stage} title={STAGE_TITLE[g.stage]} action={items.length < g.items.length ? `All ${g.items.length}` : undefined} onAction={() => setAllDone(true)}>
               <Card pad={false}>
-                {list.map((i, k) => {
-                  const st = ipoStage(i);
+                {items.map((i, k) => {
+                  const st = g.stage;
                   const c = ipoTotals([i]);
                   const day_ = ipoDay(i);
                   return (
                     <Row key={i.id} testID={`ipo-${i.name}`} icon={STAGE[st].icon} tint={tintOf(t, st)} title={i.name} sub={[shortDay(day_), resultLine(i)].filter(Boolean).join(" · ")}
                       right={c.profit ? money(c.profit, true) : c.blocked + c.withThem ? money(c.blocked + c.withThem) : undefined}
-                      rightColor={c.profit > 0 ? "green" : c.profit < 0 ? "red" : "label2"} rightSub={STAGE[st].label}
-                      last={k === list.length - 1} onPress={() => router.push({ pathname: "/ipo/[id]", params: { id: i.id } })} />
+                      rightColor={c.profit > 0 ? "green" : c.profit < 0 ? "red" : "label2"} 
+                      last={k === items.length - 1} onPress={() => openIpo(i.id)} onLongPress={() => quick(i)} />
                   );
                 })}
               </Card>
             </Section>
+              );
+            })}
 
-            {demats.length > 1 ? (
-              <Section title="By demat">
-                <Card pad={false}>
-                  {demats.map((d, i) => (
-                    <Row key={d.demat} icon="person" title={d.name} sub={`${d.broker ? d.broker + " · " : ""}${d.allotted} of ${d.applied} allotted`}
-                      right={money(d.profit, true)} rightColor={d.profit > 0 ? "green" : d.profit < 0 ? "red" : "label2"} last={i === demats.length - 1} />
-                  ))}
-                </Card>
-              </Section>
-            ) : null}
+            <Section title={dematWord() === "demat" ? "Demats" : "Broker accounts"} action="Add" onAction={() => router.push("/demat")}>
+              <Card pad={false}>
+                {demats.map((d, i) => {
+                  const live = saved.some((x) => x.id === d.demat);
+                  return (
+                    <Row key={d.demat} testID={`demat-row-${d.name}`} lead={<Avatar name={d.name} size={38} />} title={d.name} sub={[d.broker, d.applied ? `${d.allotted} of ${d.applied} allotted` : "Not used yet"].filter(Boolean).join(" · ")}
+                      right={d.profit ? money(d.profit, true) : undefined} rightColor={d.profit > 0 ? "green" : "red"} last={i === demats.length - 1}
+                      chevron={live} onPress={live ? () => router.push({ pathname: "/demat", params: { id: d.demat } }) : undefined} />
+                  );
+                })}
+              </Card>
+            </Section>
           </>
         )}
       </ScrollView>

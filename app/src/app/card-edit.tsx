@@ -27,6 +27,7 @@ import { Toggle, Button, Chip, Field, IconButton, Press, T, haptic } from "../ui
 import { toast } from "../ui/toast";
 import { Page } from "../ui/Page";
 import { radius, space, useTheme } from "../ui/theme";
+import { DateField } from "../ui/DateField";
 import { WalletCard } from "../ui/WalletCard";
 
 /** The edit form shows every value unmasked, so opening it (also by a kosh:// link) needs the second check. */
@@ -129,7 +130,7 @@ function CardEdit() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }} style={{ marginTop: space.l, marginBottom: space.l, display: isSecretType(c.cardType) ? "none" : "flex" }}>
           {Object.entries(STYLES).map(([k, s]) => (
             <Press key={k} onPress={() => { haptic.tap(); set("style", k); }} accessibilityLabel={`Finish ${k}`}
-              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: s.c[0], borderWidth: 3, borderColor: (c.style || ty.style) === k ? t.accent : t.surface }} />
+              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: s.c, borderWidth: 3, borderColor: (c.style || ty.style) === k ? t.accent : t.sep }} />
           ))}
         </ScrollView>
         {ty.fields.map((f) => (
@@ -141,6 +142,9 @@ function CardEdit() {
                   {f.options.map((o) => <Chip key={o} label={o} active={(c as any)[f.key] === o} onPress={() => set(f.key, (c as any)[f.key] === o ? "" : o)} />)}
                 </View>
               </View>
+            ) : f.date && /^(\d{4}-\d{2}-\d{2})?$/.test(String((c as any)[f.key] || "")) ? (
+              // Picked, not typed. A date written another way (from a scan) stays as text, so nothing is lost.
+              <DateField testID={`f-${f.key}`} label={f.label + (found.has(f.key) ? "  ·  scanned" : "")} value={String((c as any)[f.key] || "")} onChange={(v) => set(f.key, v)} />
             ) : (
               <Field
                 testID={`f-${f.key}`}

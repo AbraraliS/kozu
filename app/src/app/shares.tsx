@@ -4,6 +4,7 @@ import { ActivityIndicator, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { friendlyError } from "../lib/errors";
 import { sharedLinks, stopSharedLink, type SharedLink } from "../lib/sync";
+import { SkeletonRows } from "../ui/glassy";
 import { Button, Card, Empty, T, haptic } from "../ui/kit";
 import { Page } from "../ui/Page";
 import { SheetScroll } from "../ui/SheetScroll";
@@ -26,7 +27,7 @@ export default function Shares() {
     <Page>
       <SheetScroll testID="shares" contentContainerStyle={{ padding: space.l, paddingTop: space.xl, paddingBottom: insets.bottom + 40, gap: space.m }}>
         <T v="title">Shared links</T>
-        {list === null ? <ActivityIndicator color={t.accent} /> : list.length ? (
+        {list === null ? <Card pad={false}><SkeletonRows rows={2} /></Card> : list.length ? (
           <Card pad={false}>
             {list.map((s, i) => (
               <View key={s.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: space.l, paddingVertical: 12, borderBottomWidth: i === list.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
@@ -38,7 +39,7 @@ export default function Shares() {
               </View>
             ))}
           </Card>
-        ) : <Empty icon="link" title={say ? "Nothing to show" : "No links are open"} sub={say || "Share a note as a link and it shows here."} />}
+        ) : <Empty icon="link" title={say ? "Nothing to show" : "No links are open"} sub={say || "Shared notes show here."} />}
       </SheetScroll>
     </Page>
   );

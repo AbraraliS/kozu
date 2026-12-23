@@ -9,6 +9,7 @@
 // Allotted shares sit at cost on the "IPO shares" page until sold. The sale money lands with whoever owns the
 // demat: my bank for mine, the holder's page for theirs (less the share of the profit they keep).
 import { liveHints, type IpoHint } from "./ipohints";
+import { inIndia } from "./currency";
 import type { Txn, TxnKind } from "./money";
 
 /** Fixed id of the "IPO shares" page, so two phones never make two of them. */
@@ -42,6 +43,10 @@ export const DEMAT_IDS: { key: keyof DematIds; label: string; hint: string }[] =
   { key: "upi", label: "UPI ID", hint: "name@bank" },
   { key: "account", label: "Bank account", hint: "Account number" },
 ];
+/** The numbers asked for here: outside India there is no PAN, UPI or demat, only a tax and an account number. */
+export const dematIds = () => (inIndia() ? DEMAT_IDS : DEMAT_IDS.filter((x) => x.key !== "upi").map((x) => ({ ...x, hint: "", label: x.key === "pan" ? "Tax ID" : x.key === "demat" ? "Broker account number" : x.label })));
+/** What a demat is called: a broker account anywhere else. */
+export const dematWord = () => (inIndia() ? "demat" : "broker account");
 /** Trims and tidies the numbers; an empty one is left out. */
 export function cleanIds(ids?: DematIds): DematIds | undefined {
   const out: DematIds = {};
@@ -67,6 +72,7 @@ export function walletPan(cards: Record<string, any>[], name: string): string | 
 }
 /** What looks mistyped, in words, or nothing. */
 export function idsProblem(ids?: DematIds): string | undefined {
+  if (!inIndia()) return;
   const x = cleanIds(ids);
   if (x?.pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(x.pan)) return "A PAN is 5 letters, 4 digits and a letter.";
   if (x?.demat && !/^(\d{16}|IN\d{14})$/.test(x.demat)) return "A demat number is 16 digits, or IN and 14 digits.";
@@ -154,6 +160,24 @@ export function stageOf(ipo: Ipo, a: IpoApp): Stage {
   const c = calc(ipo, a);
   return c.left > 0 ? "holding" : c.due > 0.005 ? "collect" : "done";
 }
+
+export const STAGES: Stage[] = ["applied", "holding", "collect", "done"];
+/** The stage of the whole IPO: the first one that still needs you. */
+export const ipoStage = (i: Ipo): Stage => (["applied", "collect", "holding", "done"] as Stage[]).find((s) => i.apps.some((a) => stageOf(i, a) === s)) || "done";
+/** A list split by stage in the order it needs you, empty ones left out. */
+export function byStage<X>(list: X[], stage: (x: X) => Stage): { stage: Stage; items: X[] }[] {
+  return STAGES.map((s) => ({ stage: s, items: list.filter((x) => stage(x) === s) })).filter((g) => g.items.length);
+}
+/** What is wrong with an edited application, or nothing. */
+export function appProblem(ipo: Ipo, a: Pick<IpoApp, "lots" | "on" | "result" | "shares" | "resultOn" | "bank" | "cut" | "cutIn">) {
+  if (!(a.lots >= 1) || !Number.isInteger(a.lots)) return "At least one lot.";
+  if (a.result === "yes" && (a.shares || 0) > a.lots * ipo.lot) return `${a.shares} shares were allotted. That is more than these lots.`;
+  if (a.resultOn && a.on > a.resultOn) return "Applied after the result? Check the day.";
+  if (!a.bank && ipo.book !== false) return "Pick the bank the money left from.";
+  if ((a.cut || 0) < 0 || (a.cutIn !== "amount" && (a.cut || 0) > 100)) return "A share is between 0 and 100%.";
+  return null;
+}
+export const dropApp = (ipo: Ipo, appId: string): Ipo => ({ ...ipo, apps: ipo.apps.filter((a) => a.id !== appId) });
 
 /** Record the allotment: 0 shares means not allotted. */
 export function setResult(ipo: Ipo, appId: string, shares: number, on: string): Ipo {
@@ -243,8 +267,9 @@ export function reconcile(plan: Planned[], saved: Txn[]) {
 }
 
 // ---------- Totals ----------
-/** Indian financial year of a day: April to March, "2026-27". */
+/** The year a day counts in: April to March in India ("2026-27"), the calendar year elsewhere. */
 export function fyOf(day: string) {
+  if (!inIndia()) return day.slice(0, 4);
   const [y, m] = day.split("-").map(Number);
   const a = m >= 4 ? y : y - 1;
   return `${a}-${String((a + 1) % 100).padStart(2, "0")}`;

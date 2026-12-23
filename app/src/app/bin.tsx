@@ -67,7 +67,7 @@ export default function Bin() {
             </View>
           );
         }}
-        ListEmptyComponent={<Card><Empty icon="trash" title="Recycle bin is empty" sub={`Deleted entries, pages, notes and wallet items wait here for ${BIN_DAYS} days.`} /></Card>}
+        ListEmptyComponent={<Card><Empty icon="trash" title="Recycle bin is empty" sub={`Deleted items stay ${BIN_DAYS} days.`} /></Card>}
       />
     </Page>
   );

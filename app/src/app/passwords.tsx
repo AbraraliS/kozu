@@ -19,6 +19,7 @@ import { autofillOn, autofillSupported, openAutofillSettings } from "../../modul
 import { saveSettings, useCards, useSettings, type Card } from "../lib/hooks";
 import { useVault } from "../lib/vault";
 import { CARD_ICON, Icon } from "../ui/Icon";
+import { Avatar, CheckMark } from "../ui/glassy";
 import { Button, Card as Box, Chip, Empty, Field, IconButton, Press, Segmented, T, haptic } from "../ui/kit";
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
@@ -87,7 +88,7 @@ export default function Passwords() {
     const file = new File(r.assets[0].uri);
     try {
       const found = loginsFromCsv(await file.text());
-      if (!found.length) return toast("No passwords found in that file. Export as CSV from Google Password Manager or Bitwarden.", { error: true });
+      if (!found.length) return toast("No passwords in that file. Use a Google or Bitwarden CSV.", { error: true });
       const fresh = found.filter((x) => !cards.some((c) => sameLogin(c as any, x)));
       if (fresh.length) await useVault.getState().putMany("card", fresh as any);
       haptic.success();
@@ -112,9 +113,7 @@ export default function Passwords() {
   const Row = ({ c, last }: { c: Item; last: boolean }) => (
     <Press testID={`pw-${c.id}`} onPress={() => router.push({ pathname: "/card/[id]", params: { id: c.id } })} scaleTo={0.99}
       style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: space.l, paddingRight: 6, minHeight: 64, borderBottomWidth: last ? 0 : 0.5, borderColor: t.sep }}>
-      <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center" }}>
-        <T v="headline" style={{ color: t.accent }}>{String(titleOf(c)).slice(0, 1).toUpperCase() || "•"}</T>
-      </View>
+      <Avatar square name={String(titleOf(c))} size={38} />
       <View style={{ flex: 1, paddingVertical: 10 }}>
         <T v="body" lines={1}>{titleOf(c)}</T>
         <T v="footnote" c="label2" lines={1}>{c.username || c.holder || typeOf(c.cardType).label}{c.totp ? " · 2FA" : ""}</T>
@@ -144,7 +143,7 @@ export default function Passwords() {
                   <Icon name="lock" size={22} color={t.accent} />
                   <View style={{ flex: 1 }}>
                     <T v="headline">Fill passwords in apps</T>
-                    <T v="footnote" c="label2">Make Kozu your autofill, in place of Google. It fills and saves logins.</T>
+                    <T v="footnote" c="label2">Let Kozu fill and save logins.</T>
                   </View>
                 </View>
                 <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
@@ -206,7 +205,7 @@ export default function Passwords() {
         )}
         ListEmptyComponent={!sections ? (
           <Box>
-            <Empty icon="lock" title={q || only ? "Nothing matches" : "Your passwords, on your phone"} sub={q || only ? undefined : "Save logins, PINs and keys, or bring them from Google Password Manager or Bitwarden."}
+            <Empty icon="lock" title={q || only ? "Nothing matches" : "Your passwords, on your phone"} sub={q || only ? undefined : "Add one, or import from Google or Bitwarden."}
               action={q || only ? undefined : "Import passwords"} onAction={doImport} />
           </Box>
         ) : undefined}
@@ -246,7 +245,7 @@ function NewGroup({ items, onDone }: { items: Item[]; onDone: () => void }) {
         return (
           <Press key={c.id} onPress={() => setPick((x) => { const n = new Set(x); on ? n.delete(c.id) : n.add(c.id); return n; })}
             style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 }}>
-            <Icon name={on ? "checkCircle" : "circle"} size={22} color={on ? t.accent : t.label3} />
+            <CheckMark on={on} />
             <View style={{ flex: 1 }}>
               <T v="body" lines={1}>{titleOf(c)}</T>
               <T v="caption" c="label3" lines={1}>{typeOf(c.cardType).label}{c.group ? ` · in ${c.group}` : ""}</T>

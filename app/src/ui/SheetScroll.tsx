@@ -6,7 +6,10 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, type ComponentProps, type RefObject } from "react";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 
-const SETTLE_MS = 420; // the sheet's slide-up
+const SETTLE_MS = 300; // the sheet's slide-up (240 ms, plugins/with-fast-sheets.js) and a little more
+
+// Space kept under the field being typed in: the Save bar that rides on the keyboard, and a little air.
+const BAR = 104;
 
 type Props = ComponentProps<typeof KeyboardAwareScrollView> & {
   /** Focused once the sheet is open (instead of autoFocus on the field). */
@@ -25,7 +28,7 @@ export const SheetScroll = forwardRef<any, Props>(function SheetScroll({ focus, 
     return () => clearTimeout(h);
   }, []);
   return (
-    <KeyboardAwareScrollView ref={inner} nestedScrollEnabled bottomOffset={32} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" {...rest}>
+    <KeyboardAwareScrollView ref={inner} nestedScrollEnabled bottomOffset={BAR} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" {...rest}>
       {children}
     </KeyboardAwareScrollView>
   );

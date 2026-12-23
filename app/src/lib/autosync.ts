@@ -11,8 +11,8 @@ export function startAutoSync() {
   };
   const off = onChange(soon);
   // Near-instant with the web app: changes go up 1.5 s after the last edit; while Kozu is on screen it looks for
-  // changes from the web every 20 s, and at once when it comes back to the front. Nothing runs in the background.
-  const iv = setInterval(() => { if (AppState.currentState === "active") syncNow().catch(() => {}); }, 20_000);
+  // changes from the web every minute, and at once when it comes back to the front. Nothing runs in the background.
+  const iv = setInterval(() => { if (AppState.currentState === "active") syncNow().catch(() => {}); }, 60_000);
   const sub = AppState.addEventListener("change", (s) => { if (s === "active") soon(); });
   syncNow().catch(() => {});
   return () => {

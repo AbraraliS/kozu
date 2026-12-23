@@ -42,8 +42,8 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
   // Inside the tabs, header buttons and the add button live in the home's floating layer instead.
   const inTabs = useContext(InTabs);
   const { width } = useWindowDimensions();
-  // Width the floating buttons take (42 each, 2 apart, 3 padding each side) plus a gap; the small title stays left of it.
-  const room = topButtons * 42 + (topButtons - 1) * 2 + 6 + 12;
+  // Width the floating buttons take (44 each, 2 apart, 3 padding each side) plus a gap; the small title stays left of it.
+  const room = topButtons * 44 + (topButtons - 1) * 2 + 6 + 12;
   const titleMax = Math.max(80, Math.min(width, 760) - space.l * 2 - room);
   return (
     <Page testID={testID}>
@@ -84,7 +84,7 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
           <Animated.View pointerEvents="none" style={[inTabs
             ? { position: "absolute", left: space.l, alignItems: "flex-start" }
             : { position: "absolute", left: 0, right: 0, alignItems: "center" }, barStyle]}>
-            <View style={{ maxWidth: inTabs ? titleMax : undefined, paddingHorizontal: 16, height: 36, borderRadius: 18, justifyContent: "center", backgroundColor: t.surface, borderWidth: 0.5, borderColor: t.sep, boxShadow: t.dark ? "0 4px 14px rgba(0,0,0,0.5)" : "0 4px 14px rgba(0,0,0,0.08)" }}>
+            <View style={{ maxWidth: inTabs ? titleMax : undefined, paddingHorizontal: 16, height: 36, borderRadius: 18, justifyContent: "center", backgroundColor: t.surface, ...(t.glass ? { boxShadow: t.rim } : { borderWidth: 0.5, borderColor: t.sep, boxShadow: t.dark ? "0 4px 14px rgba(0,0,0,0.5)" : "0 4px 14px rgba(0,0,0,0.08)" }) }}>
               <T v="headline" lines={1}>{title}</T>
             </View>
           </Animated.View>

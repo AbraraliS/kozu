@@ -56,7 +56,6 @@ export function Places({ live, bal, inv, ipo }: { live: Account[]; bal: Record<s
               onPress={() => router.push({ pathname: "/page/[id]", params: { id: a.id } })} />
         )} />
       </Card>
-      {places.length > 1 ? <T v="footnote" c="label2" style={{ marginHorizontal: 4 }}>Hold a place to move it.</T> : null}
     </View>
   );
 }

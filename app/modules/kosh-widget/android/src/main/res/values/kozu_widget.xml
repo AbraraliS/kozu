@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="kozu_widget_bar">Kozu: add</string>
+  <string name="kozu_widget_bar_info">Speak, write, scan or note</string>
+  <string name="kozu_widget_voice">Kozu: speak</string>
+  <string name="kozu_widget_voice_info">Say an entry</string>
+  <string name="kozu_widget_square">Kozu: add, square</string>
+  <string name="kozu_widget_square_info">Four buttons in a square</string>
+  <string name="kozu_widget_ask">Kozu: ask AI</string>
+  <string name="kozu_widget_ask_info">Ask by typing or speaking</string>
+  <string name="kozu_widget_day">Kozu: diary</string>
+  <string name="kozu_widget_day_info">Today, and a place to write it</string>
+  <string name="kozu_widget_places">Kozu: open</string>
+  <string name="kozu_widget_places_info">Khata, Wallet, Notes and Investments</string>
+  <string name="kozu_w_speak">Speak</string>
+  <string name="kozu_w_write">Write</string>
+  <string name="kozu_w_scan">Scan</string>
+  <string name="kozu_w_note">Note</string>
+  <string name="kozu_w_ask">Ask Kozu AI</string>
+  <string name="kozu_w_khata">Khata</string>
+  <string name="kozu_w_wallet">Wallet</string>
+  <string name="kozu_w_notes">Notes</string>
+  <string name="kozu_w_invest">Invest</string>
+  <string name="kozu_w_diary">Write your day</string>
+  <color name="kozu_w_bg">#FFFFFF</color>
+  <color name="kozu_w_ink">#1D1D1F</color>
+  <color name="kozu_w_ink2">#99000000</color>
+  <color name="kozu_w_well">#0F000000</color>
+  <color name="kozu_w_gold">#9A6D14</color>
+</resources>

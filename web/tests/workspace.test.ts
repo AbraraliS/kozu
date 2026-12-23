@@ -27,6 +27,7 @@ describe("phone-format writes", () => {
       recordOf("diary", undefined, diaryFields(addMoment({ date: "2026-12-10", mood: 5 }, "2026-12-10", "Paid cash", new Date(2026, 11, 10, 9, 30)), [cash]), 100),
       recordOf("holding", undefined, { asset: "fd", name: "Sample deposit", invested: 300 }, 100),
       recordOf("settings", undefined, { spendingPlans: { "2026-12": { Food: 120, Postcards: 15 } }, categories: [{ name: "Books", kind: "expense" }], hiddenCats: ["expense:Other"], rules: [] }, 100),
+      recordOf("ipo", undefined, { name: "Sample", price: 100, lot: 10, apps: [{ id: "a", demat: "d1", name: "Me", mine: true, route: "block", lots: 1, on: "2026-12-10" }] }, 100),
     ];
     expect(cases.map((rec) => rec.type)).toEqual(WEB_TYPES);
     const data = emptyData();
@@ -123,6 +124,15 @@ describe("web data boundary", () => {
     const updated = recordOf("settings", cleaned, { password: secret, spendingPlans: { "2026-12": { Food: 100 } } }, 200);
     expect(C.decryptJson(key, updated.id, rowOf(key, updated).blob!)).toMatchObject({ spendingPlans: { "2026-12": { Food: 100 } } });
     expect(JSON.stringify(updated)).not.toContain(secret);
+  });
+
+  it("never holds the ID numbers of IPO people, and gives them back to the phone untouched", () => {
+    const data = emptyData();
+    const demats = [{ id: "d1", name: "Sample", ids: { pan: secret, upi: secret, account: secret, demat: secret } }];
+    applyRows(data, key, [wire(raw("settings", { id: SETTINGS_ID, currency: "INR", demats }))]);
+    expect(JSON.stringify([...data.recs.values()])).not.toContain(secret);
+    const saved = recordOf("settings", settingsOf(data), { budgetRollover: true }, 300);
+    expect(C.decryptJson(key, saved.id, rowOf(key, saved).blob!)).toMatchObject({ budgetRollover: true, demats });
   });
 
   it("searches only public record text, exports only entries, and shares only notes", () => {

@@ -1,23 +1,24 @@
 // The Kozu mark: a gold coin split in two by a Z, the halves a little apart: money shared between people
 // (my share, their share), the Z living in the gap. The motion is the mark itself:
-// `animate` settles the whole coin, then splits it along the Z and passes a light over it (lock, setup);
-// `loading` keeps the halves breathing apart and together, so every spinner in the app is the logo.
+// `animate` brings the two halves together and passes a glint over them (opening, lock, setup);
+// `loading` parts them, turns half way round and closes again, so every spinner in the app is the logo.
 // Reduced motion shows the finished mark.
 import { useEffect } from "react";
 import { View } from "react-native";
 import Animated, {
-  Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue,
+  cancelAnimation, Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue,
   withDelay, withRepeat, withSequence, withSpring, withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Circle, ClipPath, Defs, G, Path, Polygon, Rect } from "react-native-svg";
 
 const AnimatedG = Animated.createAnimatedComponent(G);
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
-export const LOGO_INK = "#121116";
-export const LOGO_GOLD = ["#FBE7B0", "#D9A945", "#A87418"] as const;
+export const LOGO_INK = "#17161B";
+/** My share is the lighter gold, theirs the deeper one (scripts/logo.mjs draws the icons with the same numbers). */
+export const LOGO_HALVES = { a: "#F2C968", b: "#C8922F" } as const;
 
 /** The Z cut, in the 100 box: top bar, diagonal, bottom bar, running past the coin's edge. */
 export const Z_CUT = "M8 37 H63 L37 63 H92";
@@ -29,71 +30,70 @@ const SPLIT = 1.8; // how far each half sits from the middle when settled
 export function Logo({ size = 72, animate = false, loading = false, shadow = true }: { size?: number; animate?: boolean; loading?: boolean; shadow?: boolean }) {
   const reduced = useReducedMotion();
   const play = (animate || loading) && !reduced;
-  const split = useSharedValue(play ? 0 : SPLIT);
+  // Small marks: no engraved ring, a wider cut, so the Z stays clear at 16 px.
+  const tiny = size < 40;
+  const cut = tiny ? 7.4 : 5.6;
+  const split = useSharedValue(play && !loading ? 15 : SPLIT);
   const shine = useSharedValue(-70);
-  const tile = useSharedValue(play ? 0 : 1);
+  const tile = useSharedValue(play && !loading ? 0 : 1);
+  const spin = useSharedValue(0);
 
   useEffect(() => {
     if (!play) return;
     const rm = ReduceMotion.System;
-    tile.set(withTiming(1, { duration: 280, easing: EASE_OUT, reduceMotion: rm }));
-    const open = withDelay(260, withSpring(SPLIT, { duration: 520, dampingRatio: 0.62, reduceMotion: rm }));
-    split.set(loading
-      ? withSequence(open, withRepeat(withSequence(withTiming(0.4, { duration: 620, easing: EASE_IN_OUT }), withTiming(SPLIT + 0.8, { duration: 620, easing: EASE_IN_OUT })), -1, true))
-      : open);
-    const pass = withTiming(170, { duration: 950, easing: EASE_IN_OUT, reduceMotion: rm });
-    shine.set(loading
-      ? withDelay(600, withRepeat(withSequence(withTiming(-70, { duration: 0 }), pass, withTiming(170, { duration: 700 })), -1))
-      : withDelay(600, pass));
+    if (loading) {
+      // Part, turn half way round, meet: the Z reads the same upside down, so every half turn lands on the mark.
+      const beat = (to: number, ms: number) => withTiming(to, { duration: ms, easing: EASE_IN_OUT });
+      split.set(withRepeat(withSequence(beat(SPLIT + 3.4, 300), beat(SPLIT, 420), withTiming(SPLIT, { duration: 260 })), -1));
+      spin.set(withRepeat(withSequence(withTiming(0, { duration: 90 }), beat(180, 640), withTiming(180, { duration: 250 })), -1));
+      return () => { cancelAnimation(split); cancelAnimation(spin); };
+    }
+    // The two halves come in from their corners and meet; the light passes once they touch.
+    tile.set(withTiming(1, { duration: 240, easing: EASE_OUT, reduceMotion: rm }));
+    split.set(withDelay(60, withSpring(SPLIT, { duration: 620, dampingRatio: 0.68, reduceMotion: rm })));
+    shine.set(withDelay(420, withTiming(170, { duration: 820, easing: EASE_IN_OUT, reduceMotion: rm })));
   }, [play, loading]);
 
-  // Each half slides out along the cut's diagonal: up-right and down-left.
+  // Each half slides along the cut's diagonal: up-right and down-left.
   const aProps = useAnimatedProps(() => ({ transform: [{ translateX: split.get() }, { translateY: -split.get() }] }));
   const bProps = useAnimatedProps(() => ({ transform: [{ translateX: -split.get() }, { translateY: split.get() }] }));
   const shineProps = useAnimatedProps(() => ({ x: shine.get() }));
-  const tileStyle = useAnimatedStyle(() => ({ opacity: tile.get(), transform: [{ scale: 0.9 + tile.get() * 0.1 }] }));
+  const tileStyle = useAnimatedStyle(() => ({ opacity: tile.get(), transform: [{ scale: 0.92 + tile.get() * 0.08 }] }));
+  const coinStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.get()}deg` }] }));
   const id = `z${size}`;
 
-  const coin = (
+  const coin = (g: "a" | "b") => (
     <>
-      <Circle cx="50" cy="50" r="33" fill={`url(#${id}g)`} />
-      <Circle cx="50" cy="50" r="33" fill={`url(#${id}l)`} />
-      <Circle cx="50" cy="50" r="28.6" stroke="#5E400B" strokeOpacity={0.12} strokeWidth={0.9} fill="none" />
+      <Circle cx="50" cy="50" r="33" fill={LOGO_HALVES[g]} />
+      {tiny ? null : <Circle cx="50" cy="50" r="28.4" stroke="#6B470C" strokeOpacity={0.34} strokeWidth={0.8} fill="none" />}
+      {tiny ? null : <Circle cx="50" cy="50" r="27.7" stroke="#FFF6D8" strokeOpacity={0.38} strokeWidth={0.6} fill="none" />}
+      <Circle cx="50" cy="50" r="32.6" stroke="#FFF1C4" strokeOpacity={0.4} strokeWidth={0.9} fill="none" />
     </>
   );
 
   return (
-    <Animated.View style={[{ width: size, height: size, borderRadius: size * 0.28 }, shadow ? { boxShadow: `0 ${Math.round(size * 0.06)}px ${Math.round(size * 0.18)}px rgba(0,0,0,0.22)` } : null, tileStyle]}
+    <Animated.View style={[{ width: size, height: size, borderRadius: size * 0.28, borderCurve: "continuous", backgroundColor: LOGO_INK },
+      { boxShadow: `${shadow ? `0px ${Math.round(size * 0.07)}px ${Math.round(size * 0.2)}px rgba(0,0,0,0.26), ` : ""}inset 0px 1px 0px rgba(255,255,255,0.30), inset 0px 0px 0px 0.5px rgba(255,255,255,0.10)` }, tileStyle] as any}
       accessibilityRole={loading ? "progressbar" : "image"} accessibilityLabel={loading ? "Loading" : "Kozu"}>
+      <Animated.View style={coinStyle}>
       <Svg width={size} height={size} viewBox="0 0 100 100">
         <Defs>
-          <LinearGradient id={`${id}g`} x1="0.15" y1="0.1" x2="0.85" y2="0.95">
-            <Stop offset="0" stopColor={LOGO_GOLD[0]} />
-            <Stop offset="0.5" stopColor={LOGO_GOLD[1]} />
-            <Stop offset="1" stopColor={LOGO_GOLD[2]} />
-          </LinearGradient>
-          <RadialGradient id={`${id}l`} cx="0.35" cy="0.28" r="0.6">
-            <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.35" />
-            <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
-          </RadialGradient>
-          <LinearGradient id={`${id}s`} x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0" />
-            <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.5" />
-            <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
-          </LinearGradient>
           <ClipPath id={`${id}a`}><Polygon points={HALF_A} /></ClipPath>
           <ClipPath id={`${id}b`}><Polygon points={HALF_B} /></ClipPath>
           <ClipPath id={`${id}c`}><Circle cx="50" cy="50" r="33" /></ClipPath>
         </Defs>
-        <Rect width="100" height="100" rx="28" fill={LOGO_INK} />
-        <AnimatedG animatedProps={aProps}><G clipPath={`url(#${id}a)`}>{coin}</G></AnimatedG>
-        <AnimatedG animatedProps={bProps}><G clipPath={`url(#${id}b)`}>{coin}</G></AnimatedG>
-        {/* the cut itself, always the tile's colour, so the gap stays clean while the halves move */}
-        <Path d={Z_CUT} stroke={LOGO_INK} strokeWidth={5.4} strokeLinejoin="round" fill="none" />
-        <G clipPath={`url(#${id}c)`}>
-          <AnimatedRect animatedProps={shineProps} y="-20" width="30" height="140" fill={`url(#${id}s)`} transform="rotate(20 50 50)" />
-        </G>
+        <AnimatedG animatedProps={aProps}><G clipPath={`url(#${id}a)`}>{coin("a")}</G></AnimatedG>
+        <AnimatedG animatedProps={bProps}><G clipPath={`url(#${id}b)`}>{coin("b")}</G></AnimatedG>
+        {/* A lit edge, then the cut itself in the tile's colour, so the gap stays clean while the halves move */}
+        {loading ? null : <G clipPath={`url(#${id}c)`}><Path d={Z_CUT} stroke="#FFF3CC" strokeOpacity={0.62} strokeWidth={cut + 1} strokeLinejoin="round" fill="none" /></G>}
+        <Path d={Z_CUT} stroke={LOGO_INK} strokeWidth={cut} strokeLinejoin="round" fill="none" />
+        {animate && !loading ? (
+          <G clipPath={`url(#${id}c)`}>
+            <AnimatedRect animatedProps={shineProps} y="-20" width="12" height="140" fill="#FFFFFF" fillOpacity={0.4} transform="rotate(20 50 50)" />
+          </G>
+        ) : null}
       </Svg>
+      </Animated.View>
     </Animated.View>
   );
 }

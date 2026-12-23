@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { catOf, flows, monthKey, periodSummary, today, type Account } from "../../lib/money";
 import { DatePicker } from "../../ui/DatePicker";
 import { catIcon, Icon } from "../../ui/Icon";
+import { Progress } from "../../ui/glassy";
 import { Amount, Card, IconButton, Press, Row, rupees, Section, T, haptic, usePrivacy } from "../../ui/kit";
 import { font, space, useTheme } from "../../ui/theme";
 import { SpendingPlan } from "./Budget";
@@ -52,7 +53,7 @@ export function Month({ accounts, txns }: { accounts: Account[]; txns: any[] }) 
         ))}
       </View>
       <Card pad={false} style={{ marginTop: space.m }}>
-        <Row testID="open-checkup" icon="chart" tint={t.accent} title="Month check-up" sub="What changed, repeats and doubles" chevron last onPress={() => router.push({ pathname: "/checkup", params: { month: m } })} />
+        <Row testID="open-checkup" icon="chart" tint={t.accent} title="Month check-up" chevron last onPress={() => router.push({ pathname: "/checkup", params: { month: m } })} />
       </Card>
       <SpendingPlan key={m} month={m} txns={txns} />
       <Section title="Where it went">
@@ -67,9 +68,7 @@ export function Month({ accounts, txns }: { accounts: Account[]; txns: any[] }) 
                     <T v="sub" style={{ flex: 1 }}>{cat}</T>
                     <T v="sub" num style={{ fontFamily: font.semibold }}>{hide ? "••••" : rupees(v)}</T>
                   </View>
-                  <View style={{ height: 6, borderRadius: 3, backgroundColor: t.fill }}>
-                    <View style={{ width: `${(v / max) * 100}%`, height: 6, borderRadius: 3, backgroundColor: tint }} />
-                  </View>
+                  <Progress height={6} value={v / max} color={tint} label={cat} />
                 </View>
               );
             })}
@@ -87,9 +86,7 @@ export function Month({ accounts, txns }: { accounts: Account[]; txns: any[] }) 
                   <T v="footnote" lines={1} style={{ flex: 1 }}>{name(f.to)}</T>
                   <T v="footnote" num c="label2">{hide ? "••••" : rupees(f.value)}</T>
                 </View>
-                <View style={{ height: 4, borderRadius: 2, backgroundColor: t.fill }}>
-                  <View style={{ width: `${(f.value / maxFlow) * 100}%`, height: 4, borderRadius: 2, backgroundColor: f.from.startsWith("in:") ? t.green : f.to.startsWith("out:") ? t.orange : t.blue }} />
-                </View>
+                <Progress height={6} value={f.value / maxFlow} color={f.from.startsWith("in:") ? t.green : f.to.startsWith("out:") ? t.orange : t.blue} label={name(f.to)} />
               </View>
             ))}
           </Card>

@@ -34,6 +34,7 @@ export function MovableRows<T extends { id: string }>({ items, onMove, render }:
 
 function MovableRow({ children, onDrop, onHeight }: { children: ReactNode; onDrop: (dy: number) => void; onHeight: (h: number) => void }) {
   const t = useTheme();
+  const solid = t.solid;
   const y = useSharedValue(0);
   const on = useSharedValue(false);
   const hold = (h: boolean) => {
@@ -47,12 +48,13 @@ function MovableRow({ children, onDrop, onHeight }: { children: ReactNode; onDro
     .onFinalize(() => { on.set(false); y.set(0); scheduleOnRN(hold, false); });
   const style = useAnimatedStyle(() => ({
     zIndex: on.get() ? 10 : 0,
+    backgroundColor: on.get() ? solid : "rgba(0,0,0,0)",
     transform: [{ translateY: y.get() }, { scale: on.get() ? 1.02 : 1 }],
     boxShadow: on.get() ? "0 10px 24px rgba(0,0,0,0.18)" : "0 0 0 rgba(0,0,0,0)",
   }));
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View onLayout={(e) => onHeight(e.nativeEvent.layout.height)} style={[{ backgroundColor: t.surface }, style]}>{children}</Animated.View>
+      <Animated.View onLayout={(e) => onHeight(e.nativeEvent.layout.height)} style={style}>{children}</Animated.View>
     </GestureDetector>
   );
 }

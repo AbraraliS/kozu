@@ -14,6 +14,8 @@ import { aiConfig, saveSettings, useAccounts, useSettings } from "../lib/hooks";
 import { type Proposal } from "../lib/parse";
 import { readImageAi } from "../lib/ai";
 import { readWords } from "../lib/read";
+import { guessForm, readForm } from "../lib/fill";
+import { openForm } from "../features/FillBox";
 import { useDraft } from "../lib/draft";
 import { jpegBase64, pickImage, pickImages, readQr, readText, scanDocuments } from "../lib/capture";
 import { readBill, readPaymentScreenshot, readUpiQr, whatIs, type Money } from "../lib/scan";
@@ -44,7 +46,7 @@ function toProposal(m: Money, kind: "bill" | "shot", accounts: Account[], day: s
 
 export default function Capture() {
   const t = useTheme();
-  const params = useLocalSearchParams<{ voice?: string; write?: string }>();
+  const params = useLocalSearchParams<{ voice?: string; write?: string; scan?: string }>();
   const accounts = useAccounts();
   const settings = useSettings();
   const [listening, setListening] = useState(false);
@@ -89,6 +91,7 @@ export default function Capture() {
 
   useEffect(() => {
     if (params.voice) listen();
+    if (params.scan) scanAnything();
     return () => ExpoSpeechRecognitionModule.abort();
   }, []);
 
@@ -101,6 +104,9 @@ export default function Capture() {
 
   const finish = async (text: string, source: "diary" | "voice" = "voice") => {
     if (reading.current || !mounted.current) return;
+    // "Applied for an IPO...", "remind me to...": its own form, filled, takes this screen's place.
+    const g = guessForm(text);
+    if (g?.sure) { router.back(); openForm(readForm(g.kind, text, today(), accounts), text); return; }
     reading.current = true;
     try {
       setBusy(source === "diary" ? "Reading your entry" : "Reading what you said");

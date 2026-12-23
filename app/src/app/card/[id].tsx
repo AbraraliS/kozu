@@ -14,6 +14,7 @@ import type { Card } from "../../lib/hooks";
 import { loadPhoto, useVault, deletePhoto } from "../../lib/vault";
 import { Icon } from "../../ui/Icon";
 import { Barcode, isSquare } from "../../ui/Barcode";
+import { Avatar, Notice } from "../../ui/glassy";
 import { Amount, Button, Card as Box, IconButton, Press, T, haptic } from "../../ui/kit";
 import { toast } from "../../ui/toast";
 import { useBalances } from "../../lib/hooks";
@@ -74,9 +75,7 @@ export default function CardDetail() {
         {secret ? (
           // A password is not a card: its name, the account, and the two things you need, copy username and password.
           <View testID="login-head" style={{ alignItems: "center", gap: 6, paddingVertical: space.m }}>
-            <View style={{ width: 72, height: 72, borderRadius: 22, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
-              <T style={{ fontSize: 32, fontWeight: "700", color: t.accent }}>{String(c.site || c.bank || c.title || "?").charAt(0).toUpperCase()}</T>
-            </View>
+            <Avatar square name={String(c.site || c.bank || c.title || "?")} size={72} />
             <T v="title3" center>{c.site || c.bank || c.title || ty.label}</T>
             {c.username || c.keyId ? <T v="callout" c="label2" center selectable>{c.username || c.keyId}</T> : null}
           </View>
@@ -246,7 +245,7 @@ function TwoFactor({ secret }: { secret: string }) {
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
   let r: { code: string; left: number } | null = null;
   try { r = totp(secret, now); } catch { r = null; }
-  if (!r) return <Box style={{ marginTop: space.m }}><T v="footnote" c="orange">The 2FA key is not valid. Edit it to fix.</T></Box>;
+  if (!r) return <Notice style={{ marginTop: space.m }}>The 2FA key is not valid. Edit it to fix.</Notice>;
   return (
     <Press testID="totp" onPress={() => copySecret("2FA code", r!.code)} scaleTo={0.98}
       style={{ marginTop: space.m, flexDirection: "row", alignItems: "center", gap: 12, padding: space.l, borderRadius: radius.l, backgroundColor: t.surface }}>

@@ -19,7 +19,7 @@ export type AskData = {
   diary: { id: string; date: string; text?: string; mood?: number }[]; recurring: Recurring[]; goals: Goal[];
   plans: Record<string, Record<string, number>>; rollover?: boolean;
 };
-export const TOOLS = ["balances", "entries", "spending", "person", "notes", "diary", "ipos", "investments", "budget", "upcoming", "checkup"] as const;
+export const TOOLS = ["balances", "entries", "spending", "person", "notes", "diary", "ipos", "investments", "budget", "upcoming", "checkup", "compare", "forecast"] as const;
 export type Tool = (typeof TOOLS)[number];
 export type Look = { tool: Tool; words?: string[]; name?: string; category?: string; kind?: "expense" | "income" | "transfer"; from?: string; to?: string; min?: number; max?: number; by?: "category" | "month" | "day" | "page"; open?: boolean };
 export type Source = { ref: string; type: "txn" | "note" | "page" | "diary" | "ipo"; id: string; label: string };
@@ -64,7 +64,7 @@ export function lookPrompt(d: Pick<AskData, "day" | "accounts">, categories: str
   return `You choose what to look up in the owner's private money and notes app so that a question can be answered. You do not answer it.
 Today: ${d.day}. My places: ${pages.filter((a) => !isParty(a)).map((a) => a.name).join(", ")}. People: ${pages.filter(isParty).map((a) => a.name).join(", ") || "none"}. Categories: ${categories.join(", ")}.
 Look-ups (all fields optional except tool):
-balances: what is in every place, who owes whom. spending: totals worked out by the app {from,to,by:"category|month|day|page",category,words}. entries: single entries {words,name,category,kind,from,to,min,max}. person: one person's or place's full account {name}. notes: {words,open:true for unticked to-dos}. diary: {from,to,words}. ipos: IPO applications {words}. investments. budget: {from}. upcoming: dues, repeats, expiries, goals. checkup: a month reviewed, unusual and repeated payments {from}.
+balances: what is in every place, who owes whom. spending: totals worked out by the app {from,to,by:"category|month|day|page",category,words}. entries: single entries {words,name,category,kind,from,to,min,max}. person: one person's or place's full account {name}. notes: {words,open:true for unticked to-dos}. diary: {from,to,words}. ipos: IPO applications {words}. investments. budget: {from}. upcoming: dues, repeats, expiries, goals. checkup: a month reviewed, unusual and repeated payments {from}. compare: a period against the one before it, by category {from,to}. forecast: what will be in hand at the end of the month, and what is safe to spend.
 "words" is a list of alternatives; give the word in each language it may be written in (petrol, fuel, पेट्रोल). Dates are YYYY-MM-DD. Use 1 to 4 look-ups; use [] when the question needs no personal data (a general question, a greeting, writing a message).
 Reply with JSON only: {"look":[{"tool":"spending","from":"2026-11-01","to":"2026-11-30","by":"category"}]}`;
 }
@@ -100,6 +100,8 @@ export function planLocal(q: string, d: AskData): Look[] {
   if (/\bbudget\b|बजट|બજેટ/.test(s)) out.push({ tool: "budget", ...r });
   if (/\b(due|upcoming|expir|renew|bill|emi|goal)/.test(s)) out.push({ tool: "upcoming" });
   if (/\b(unusual|subscription|repeat|review|save more|spend less|summari[sz]e)\b/.test(s)) out.push({ tool: "checkup", ...r });
+  if (/\b(compare|than last|versus|vs|more than|less than|zyada|jyada|kam)\b/.test(s)) out.push({ tool: "compare", ...r });
+  if (/\b(afford|forecast|predict|month end|end of (the )?month|safe to spend|bachega|bachenge)\b/.test(s)) out.push({ tool: "forecast" });
   if (/\b(spen[dt]|kharch\w*|expense|earn|income|kamai|category)\b|खर्च|ખર્ચ|કમાણી|कमाई/.test(s)) out.push({ tool: "spending", from: r?.from || `${monthKey(d.day)}-01`, to: r?.to || d.day, by: "category" });
   const words = [...new Set(s.split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w.length > 2 && !SMALL.has(w) && !/^\d+$/.test(w) && !(page && norm(page.name).includes(w))))].slice(0, 6);
   const hit = words.filter((w) => d.txns.some((t) => norm(`${t.note || ""} ${t.category || ""}`).includes(w)));
@@ -183,11 +185,51 @@ function run(l: Look, d: AskData, refs: Refs, small: boolean): string {
       const bal = balances(d.accounts, d.txns);
       return `COMING UP\nMoney with people: ${dues(d.accounts, bal, d.day).map((x) => `${x.name} ${m(Math.abs(x.amount))} ${dueText(x.days).toLowerCase()}`).join("; ") || "no due dates"}\nRepeats in 30 days: ${upcomingRecurring(d.recurring, d.day, 30).slice(0, 20).map((x: any) => `${x.r.note || x.r.category} ${m(x.r.amount)} on ${x.date} (${describe(x.r)})`).join("; ") || "none"}\nInvestments maturing: ${d.holdings.filter((h) => !h.closed && h.maturity && h.maturity >= d.day).map((h) => `${h.name} ${h.maturity}`).join("; ") || "none"}\nWallet expiring: ${d.cards.filter((c) => !isSecretType(c.cardType)).flatMap((c) => { const e = expiries(c)[0]; return e && e.days <= 90 ? [`${typeOf(c.cardType).label} in ${e.days} days`] : []; }).join("; ") || "none"}\nGoals: ${d.goals.map((g) => { const s = goalState(g, bal, d.day); return `${g.name} ${m(s.saved)} of ${m(g.target)}${g.by ? ` by ${g.by}` : ""}${s.perMonth ? `, needs ${m(s.perMonth)} a month` : ""}`; }).join("; ") || "none"}`;
     }
+    case "compare": {
+      const from = l.from || `${monthKey(d.day)}-01`, to = l.to && l.to < d.day ? l.to : d.day;
+      const before = periodBefore(from, to);
+      const of = (a: string, b: string) => profitLoss(inHome(d.txns.filter((t) => t.date >= a && t.date <= b), d.accounts));
+      const now = of(from, to), old = of(before.from, before.to);
+      const was = new Map(old.expense.map((c) => [c.name, c.amount])), is = new Map(now.expense.map((c) => [c.name, c.amount]));
+      const rows = [...new Set([...is.keys(), ...was.keys()])].map((k) => ({ k, a: is.get(k) || 0, b: was.get(k) || 0 })).sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b)).slice(0, 20);
+      const by = (a: number, b: number) => `${a >= b ? "+" : "-"}${m(Math.abs(a - b))}`;
+      return `COMPARE ${from} to ${to} with ${before.from} to ${before.to}\nSpent ${m(now.totalExpense)}, before ${m(old.totalExpense)} (${by(now.totalExpense, old.totalExpense)}). Income ${m(now.totalIncome)}, before ${m(old.totalIncome)} (${by(now.totalIncome, old.totalIncome)}).\n${rows.map((r) => `${r.k}: ${m(r.a)}, before ${m(r.b)} (${by(r.a, r.b)})`).join("\n")}`;
+    }
+    case "forecast": {
+      const f = forecast(d);
+      return `FORECAST for ${f.end} (an estimate by the app, ${f.days} days left)\nIn hand now, mine only ${m(f.mine)}. Repeats still to come: in ${m(f.repeatIn)}, out ${m(f.repeatOut)}. Usual other spending ${m(f.daily)} a day (last ${f.basis} days), so about ${m(f.usual)} more. Likely left at the end: ${m(f.left)}.${f.days ? ` Safe to spend a day without going below zero: ${m(Math.max(0, f.safe))}.` : ""}${f.dues ? ` Card and loan dues not taken off: ${m(f.dues)}.` : ""}`;
+    }
     case "checkup": {
       const c = checkup(inHome(d.txns, d.accounts), monthKey(l.from || d.day), d.day);
       return `MONTH ${c.month}${c.running ? " (still running, compared with the same days of earlier months)" : ""}: spent ${m(c.spent)}${c.months ? ` (usual ${m(c.usualOut)})` : ""}, income ${m(c.income)}, kept ${m(c.kept)}\nBiggest: ${c.top.map(([k, v]) => `${k} ${m(v)}`).join("; ")}\nChanged most: ${c.moved.map((x) => `${x.name} ${m(x.now)} (usual ${m(x.usual)})`).join("; ") || "nothing"}\nUnusual:\n${c.unusual.map((x) => `${row(x.t)}, usual ${m(x.usual)}`).join("\n") || "none"}\nRepeats every month: ${c.repeats.map((x) => `${x.name} ${m(x.amount)}`).join("; ") || "none"}\nMaybe written twice:\n${c.twins.map((x) => `${row(x.a)} and ${row(x.b)}`).join("\n") || "none"}`;
     }
   }
+}
+
+/** The period just before: the same days of the month before when it starts on the 1st, else as many days. */
+export function periodBefore(from: string, to: string) {
+  const len = Math.round((Date.parse(to) - Date.parse(from)) / 86400_000);
+  if (from.endsWith("-01") && from.slice(0, 7) === to.slice(0, 7)) {
+    const r = monthRange(shift(from.slice(0, 7), -1)), whole = to === monthRange(from.slice(0, 7)).to;
+    const same = `${r.from.slice(0, 8)}${to.slice(8)}`;
+    return { from: r.from, to: whole || same > r.to ? r.to : same };
+  }
+  return { from: addDays(from, -len - 1), to: addDays(from, -1) };
+}
+
+/** What will likely be in hand when the month ends: my money, repeats still due, and the usual spending a day. */
+export function forecast(d: AskData) {
+  const end = monthRange(monthKey(d.day)).to, days = Math.max(0, Math.round((Date.parse(end) - Date.parse(d.day)) / 86400_000));
+  const bal = balances(d.accounts, d.txns), mine = whoseMoney(d.accounts, bal).mine, dueNow = totals(d.accounts, bal).dues;
+  const due = days ? upcomingRecurring(d.recurring, d.day, days) : [];
+  const sum = (kind: string) => due.filter((x) => (x.r as any).kind === kind).reduce((s, x) => s + x.r.amount, 0);
+  // Repeats are counted on their own, so what they are made of is left out of the usual day.
+  const repeats = new Set(d.recurring.map((r) => norm(`${(r as any).category || ""}|${(r as any).note || ""}`)));
+  const first = d.txns.reduce((a, t) => (t.date < a ? t.date : a), d.day);
+  const start = first > addDays(d.day, -90) ? first : addDays(d.day, -90), basis = Math.max(1, Math.round((Date.parse(d.day) - Date.parse(start)) / 86400_000));
+  const daily = inHome(d.txns, d.accounts).filter((t) => t.kind === "expense" && t.date > start && t.date <= d.day && !repeats.has(norm(`${t.category || ""}|${t.note || ""}`)) && t.category !== "Balance fix").reduce((s, t) => s + t.amount, 0) / basis;
+  const repeatIn = sum("income"), repeatOut = sum("expense"), usual = daily * days, left = mine + repeatIn - repeatOut - usual;
+  return { end, days, mine, repeatIn, repeatOut, daily, usual, left, safe: days ? (mine + repeatIn - repeatOut) / days : 0, basis, dues: dueNow };
 }
 
 export function runLooks(looks: Look[], d: AskData, refs: Refs, small = false) {

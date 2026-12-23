@@ -64,6 +64,10 @@ Ideas, no code copied: the app's liquid-glass surfaces (`app/src/ui/Glass.tsx`) 
 React Native with expo-blur. The block editor and the budget follow ideas from AFFiNE (MIT/AGPL editions) and
 Actual Budget (MIT); no code from either is in Kozu.
 
+## Copied design code (app)
+
+- Glassy UI (https://glassyui.com, https://github.com/alexburlis/glassyui), MIT licence: glass edges, shadows and small elements in `app/src/ui`. Full notice: app/src/vendor/GLASSYUI-LICENSE.
+
 ## Native Android libraries
 
 | Library | Licence | Used for |

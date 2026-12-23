@@ -1,9 +1,11 @@
 // Shared pieces of the IPO screens: money text that respects the privacy switch, stage labels, small stats.
 import * as Sharing from "expo-sharing";
 import { Share, View } from "react-native";
-import { calc, dueText, ipoCsv, stageOf, type Ipo, type IpoApp, type Stage } from "../lib/ipo";
+import { calc, dueText, ipoCsv, type Ipo, type IpoApp, type Stage } from "../lib/ipo";
 import { hiddenMoney } from "../lib/currency";
 import { friendlyError } from "../lib/errors";
+import { removeIpo } from "../lib/ipoStore";
+import { openMenu } from "../ui/menu";
 import { away } from "../lib/vault";
 import type { IconName } from "../ui/Icon";
 import { T, rupees, usePrivacy } from "../ui/kit";
@@ -24,9 +26,8 @@ export const STAGE: Record<Stage, { label: string; icon: IconName; tint: "accent
 };
 export const tintOf = (t: Theme, s: Stage) => t[STAGE[s].tint];
 
-const FIRST: Stage[] = ["applied", "collect", "holding", "done"];
-/** The stage of the whole IPO: the first one that still needs you. */
-export const ipoStage = (i: Ipo): Stage => FIRST.find((s) => i.apps.some((a) => stageOf(i, a) === s)) || "done";
+/** Section titles for a list split by stage. */
+export const STAGE_TITLE: Record<Stage, string> = { applied: "Waiting for the result", holding: "Holding shares", collect: "Money to come back", done: "Done" };
 
 /** "2 of 5 allotted", "5 waiting", "None allotted". */
 export function resultLine(i: Ipo) {
@@ -54,6 +55,17 @@ export function Stat({ label, value, color }: { label: string; value: string; co
       <T v="headline" num lines={1} style={color ? { color } : undefined}>{value}</T>
     </View>
   );
+}
+
+/** Delete an IPO and its khata entries, with a way back. `then` runs once it is gone. */
+export function confirmDelete(ipo: Ipo, then?: () => void) {
+  openMenu({ title: `Delete ${ipo.name}?`, sub: "Its khata entries go too.", items: [{ label: "Delete", icon: "trash", danger: true, onPress: async () => {
+    try {
+      const undo = await removeIpo(ipo.id);
+      toast("IPO deleted", { action: { label: "Undo", run: () => { undo().catch(() => {}); } } });
+      then?.();
+    } catch (e) { toast(friendlyError(e), { error: true }); }
+  } }] });
 }
 
 export async function askFor(name: string, amount: number, ipos: string[]) {

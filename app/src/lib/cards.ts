@@ -27,20 +27,20 @@ export type CardType = {
   face: (v: Record<string, any>) => { title: string; tag?: string; number?: string; name?: string; right?: string };
 };
 
-// Card finishes: [top-left, bottom-right] gradient, ink colour.
+// Card finishes: one flat colour, ink colour.
 export const STYLES = {
-  graphite: { c: ["#48484A", "#1C1C1E"], ink: "#FFFFFF" },
-  black: { c: ["#2A2A2E", "#050506"], ink: "#E8C36A" },
-  midnight: { c: ["#1E3A8A", "#0B1022"], ink: "#FFFFFF" },
-  ocean: { c: ["#1E9BF0", "#1E3A8A"], ink: "#FFFFFF" },
-  emerald: { c: ["#10B981", "#064E3B"], ink: "#FFFFFF" },
-  gold: { c: ["#F3D9A4", "#A87A35"], ink: "#2B1E0A" },
-  rose: { c: ["#FB7185", "#881337"], ink: "#FFFFFF" },
-  violet: { c: ["#A78BFA", "#4C1D95"], ink: "#FFFFFF" },
-  saffron: { c: ["#FFB35C", "#C2410C"], ink: "#FFFFFF" },
-  ivory: { c: ["#FFFFFF", "#E7E2DA"], ink: "#1C1C1E" },
-  forest: { c: ["#1F7A4A", "#052E16"], ink: "#FFFFFF" },
-  sky: { c: ["#7DD3FC", "#0369A1"], ink: "#FFFFFF" },
+  graphite: { c: "#2C2C2E", ink: "#FFFFFF" },
+  black: { c: "#0B0B0D", ink: "#E8C36A" },
+  midnight: { c: "#16275E", ink: "#FFFFFF" },
+  ocean: { c: "#1D6FC4", ink: "#FFFFFF" },
+  emerald: { c: "#0B7A57", ink: "#FFFFFF" },
+  gold: { c: "#D9B26A", ink: "#2B1E0A" },
+  rose: { c: "#B92F52", ink: "#FFFFFF" },
+  violet: { c: "#6240B8", ink: "#FFFFFF" },
+  saffron: { c: "#C2560F", ink: "#FFFFFF" },
+  ivory: { c: "#F4F1EA", ink: "#1C1C1E" },
+  forest: { c: "#155E36", ink: "#FFFFFF" },
+  sky: { c: "#0A73AB", ink: "#FFFFFF" },
 } as const;
 
 const f = (key: string, label: string, extra: Partial<Field> = {}): Field => ({ key, label, ...extra });
@@ -148,7 +148,7 @@ export const CARD_TYPES: CardType[] = [
   {
     id: "pan", label: "PAN", group: "id", icon: "IdentificationBadge", style: "sky", scan: "id",
     fields: [f("number", "PAN", { upper: true, primary: true, placeholder: "ABCDE1234F" }), f("holder", "Name"), f("father", "Father's name"), f("dob", "Date of birth", { date: true })],
-    face: (v) => ({ title: "Permanent Account Number", tag: "Income Tax Department", number: v.number, name: v.holder, right: v.dob ? fmtDate(v.dob) : "" }),
+    face: (v) => ({ title: "PAN card", tag: "Income Tax Department", number: v.number, name: v.holder, right: v.dob ? fmtDate(v.dob) : "" }),
   },
   {
     id: "dl", label: "Driving licence", group: "id", icon: "Steering", style: "violet", scan: "id",

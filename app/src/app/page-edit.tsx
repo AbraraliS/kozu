@@ -10,7 +10,9 @@ import { useVault } from "../lib/vault";
 import { cardForKind } from "../lib/link";
 import { useTabs } from "../lib/tabs";
 import { Icon, KIND_ICON } from "../ui/Icon";
+import { Fold } from "../ui/glassy";
 import { Toggle, Button, Field, Press, T, haptic, useHomeCurrency } from "../ui/kit";
+import { FillBox } from "../features/FillBox";
 import { CurrencyPicker } from "../features/CurrencyPicker";
 import { DateField } from "../ui/DateField";
 import { toast } from "../ui/toast";
@@ -48,8 +50,9 @@ export default function PageEdit() {
   };
   return (
     <View style={{ flex: 1 }}>
-      <SheetScroll focus={!existing && nameRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
+      <SheetScroll showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: 140 }}>
         <T v="title" style={{ marginBottom: space.l }}>{existing ? "Edit page" : "New page"}</T>
+        {!existing ? <FillBox kind="page" placeholder="SBI bank with 20,000" onFill={(f) => { setOpenTxt(null); set({ ...(f.pageKind ? { kind: f.pageKind } : {}), ...(f.name ? { name: f.name } : {}), ...(f.opening ? { opening: f.opening } : {}), ...(f.due ? { due: f.due } : {}) }); }} /> : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: space.l }}>
           {KINDS.map((k) => (
             <Press key={k.id} onPress={() => { haptic.tap(); set({ kind: k.id as Kind }); }}
@@ -60,10 +63,12 @@ export default function PageEdit() {
           ))}
         </View>
         <Field testID="page-name" label="Name" placeholder={party ? "Rahul" : "SBI savings"} value={d.name} onChangeText={(s) => set({ name: s })} ref={nameRef} />
-        <Field label={party ? "Starting balance (+ they owe you, − you owe them)" : d.kind === "card" || d.kind === "loan" ? "Amount owed now (as a minus)" : "Balance now"} keyboardType="numbers-and-punctuation" placeholder="0"
+        <Field label={party ? "They owe you (minus if you owe them)" : d.kind === "card" || d.kind === "loan" ? "Owed now (as a minus)" : "Balance now"} keyboardType="numbers-and-punctuation" placeholder="0"
           value={openTxt ?? (d.opening ? String(d.opening) : "")} onChangeText={(s) => { const c = s.replace(/[^\d.-]/g, ""); setOpenTxt(c); set({ opening: Number(c) || 0 }); }} />
-        {!party ? <Field label="Card or account ending (matches bank messages)" placeholder="4521" keyboardType="number-pad" maxLength={4} value={d.last4 || ""} onChangeText={(s) => set({ last4: s.replace(/\D/g, "") })} /> : null}
-        <Field label="Other names (comma separated, for speaking and typing)" placeholder={party ? "rahul bhai, rahulbhai" : "state bank, sbi"} value={d.aliases || ""} onChangeText={(s) => set({ aliases: s })} autoCapitalize="none" />
+        {!party ? <Field label="Last 4 digits of card or account" placeholder="4521" keyboardType="number-pad" maxLength={4} value={d.last4 || ""} onChangeText={(s) => set({ last4: s.replace(/\D/g, "") })} /> : null}
+        {party ? <DateField testID="page-due-field" label="Due date" value={d.due} onChange={(due) => set({ due: due || undefined })} /> : null}
+        <Fold testID="page-more" title="More" open={!!(existing && (d.aliases || d.holder || d.phone || d.currency))}>
+        <Field label="Other names" placeholder={party ? "rahul bhai, rahulbhai" : "state bank, sbi"} value={d.aliases || ""} onChangeText={(s) => set({ aliases: s })} autoCapitalize="none" />
         <Press testID="page-currency" accessibilityRole="button" accessibilityLabel="Currency" onPress={() => { haptic.tap(); setCurOpen(!curOpen); }}
           style={{ flexDirection: "row", alignItems: "center", minHeight: 44, marginBottom: space.s }}>
           <T v="callout" style={{ flex: 1 }}>Currency</T>
@@ -77,7 +82,7 @@ export default function PageEdit() {
         ) : null}
         {(d.kind === "cash" || d.kind === "bank" || d.kind === "wallet") ? (
           <View style={{ gap: space.s, marginBottom: space.m }}>
-            {([["hideOnToday", "Hide place on Today"], ["excludeFromTodayBalance", "Exclude from Today's in-hand balance"]] as const).map(([key, label]) => (
+            {([["hideOnToday", "Hide on Today"], ["excludeFromTodayBalance", "Leave out of in-hand balance"]] as const).map(([key, label]) => (
               <View key={key} style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}>
                 <T v="callout" style={{ flex: 1 }}>{label}</T>
                 <Toggle label={label} value={!!d[key]} onValueChange={(enabled) => set({ [key]: enabled })} />
@@ -85,8 +90,8 @@ export default function PageEdit() {
             ))}
           </View>
         ) : null}
-        {!party ? <Field label="Held by (optional)" placeholder="Me, Ammi, shop counter" value={d.holder || ""} onChangeText={(s) => set({ holder: s })} /> : <Field label="Phone (optional)" keyboardType="phone-pad" value={d.phone || ""} onChangeText={(s) => set({ phone: s })} />}
-        {party ? <DateField testID="page-due-field" label="Due date (optional, Kozu reminds you)" value={d.due} onChange={(due) => set({ due: due || undefined })} /> : null}
+        {!party ? <Field label="Held by" placeholder="Me, Ammi, shop counter" value={d.holder || ""} onChangeText={(s) => set({ holder: s })} /> : <Field label="Phone" keyboardType="phone-pad" value={d.phone || ""} onChangeText={(s) => set({ phone: s })} />}
+        </Fold>
         {existing ? (
           <View style={{ flexDirection: "row", gap: 10, marginTop: space.m }}>
             <Button title={d.archived ? "Unhide" : "Hide page"} kind="secondary" small onPress={() => set({ archived: !d.archived })} />

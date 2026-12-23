@@ -1,4 +1,4 @@
-// How the page looks: paper, colour, gradient or own photo, font, size and width. Changes show on the page at once;
+// How the page looks: paper, colour or own photo, font, size and width. Changes show on the page at once;
 // "Use for all notes" makes it the look of every note that has none of its own.
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
@@ -36,9 +36,9 @@ export function StylePanel({ style, onChange }: { style: NoteStyle; onChange: (s
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         <Press testID="tint-none" accessibilityRole="button" accessibilityLabel="No colour" accessibilityState={{ selected: !style.tint }} onPress={() => set({ tint: undefined })} style={[ring(!style.tint), { backgroundColor: t.bg }]}><Icon name="close" size={16} color={t.label3} /></Press>
         {TINTS.map((x) => {
-          const [a, b] = t.dark ? x.dark : x.light;
+          const a = t.dark ? x.dark : x.light;
           return <Press key={x.id} testID={`tint-${x.id}`} accessibilityRole="button" accessibilityLabel={x.label} accessibilityState={{ selected: style.tint === x.id }} onPress={() => set({ tint: x.id })}
-            style={[ring(style.tint === x.id), { experimental_backgroundImage: `linear-gradient(${a}, ${b || a})` } as any]} />;
+            style={[ring(style.tint === x.id), { backgroundColor: a }]} />;
         })}
       </ScrollView>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>

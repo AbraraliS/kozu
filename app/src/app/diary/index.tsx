@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MOODS, searchDiary, writtenDays } from "../../lib/diary";
 import { useAccounts, useDiaries } from "../../lib/hooks";
 import { today } from "../../lib/money";
+import { DatePicker } from "../../ui/DatePicker";
 import { Icon, type IconName } from "../../ui/Icon";
 import { Chip, IconButton, Press, T, haptic } from "../../ui/kit";
 import { Page } from "../../ui/Page";
@@ -27,6 +28,7 @@ export default function DiaryMonth() {
   const key = `${y}-${String(m).padStart(2, "0")}`;
   const dots = useMemo(() => writtenDays(diaries, key), [diaries, key]);
   const moodOf = useMemo(() => new Map(diaries.map((d) => [d.date, d.mood])), [diaries]);
+  const [picking, setPicking] = useState(false);
   const [q, setQ] = useState("");
   const [mood, setMood] = useState<number | undefined>();
   const [tag, setTag] = useState<string | undefined>();
@@ -54,9 +56,9 @@ export default function DiaryMonth() {
   const header = (
     <View>
       <View style={{ flexDirection: "row", alignItems: "center", marginTop: space.s }}>
-        <T v="title" style={{ flex: 1 }}>Diary</T>
+        <T v="title" style={{ flex: 1 }}>All days</T>
         <Press testID="diary-today" onPress={() => router.push({ pathname: "/diary/[date]", params: { date: now } })}
-          style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: t.accent, justifyContent: "center" }}>
+          style={{ height: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: t.accent, justifyContent: "center" }}>
           <T v="label" style={{ color: t.accentInk }}>Write today</T>
         </Press>
       </View>
@@ -73,9 +75,13 @@ export default function DiaryMonth() {
       {!searching ? (
         <View style={{ marginTop: space.l }}>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <T v="headline" style={{ flex: 1 }}>{monthName(y, m)}</T>
-            <IconButton icon="left" label="Month before" size={36} onPress={() => shift(-1)} />
-            <IconButton icon="right" label="Month after" size={36} onPress={() => shift(1)} />
+            <Press onPress={() => { haptic.tap(); setPicking(true); }} scaleTo={0.97} accessibilityRole="button" accessibilityLabel={`${monthName(y, m)}. Choose a month or year`} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
+              <T v="headline">{monthName(y, m)}</T>
+              <Icon name="down" size={16} color={t.label2} />
+            </Press>
+            <DatePicker visible={picking} onClose={() => setPicking(false)} mode="month" value={key} onPick={(v) => setYm([Number(v.slice(0, 4)), Number(v.slice(5, 7))])} />
+            <IconButton icon="left" label="Month before" size={44} onPress={() => shift(-1)} />
+            <IconButton icon="right" label="Month after" size={44} onPress={() => shift(1)} />
           </View>
           <View style={{ flexDirection: "row", marginTop: space.s }}>
             {WEEK.map((w, i) => <T key={i} v="caption" c="label3" center style={{ width: cw }}>{w}</T>)}

@@ -66,7 +66,7 @@ export function ToastHost() {
         {/* Reference toast: glass, 22 corners; arrives from 0.8 scale on the press spring, leaves softly. */}
         <Animated.View key={t.id} entering={ZoomIn.springify().mass(1).stiffness(springs.press.stiffness).damping(springs.press.damping).withInitialValues({ transform: [{ scale: 0.8 }] })}
           exiting={FadeOut.duration(150)} accessibilityLiveRegion="polite" accessibilityRole="alert" style={[{ maxWidth: "90%" }, drag]}>
-          <Glass radius={22} strong style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 16, paddingRight: t.action ? 8 : 18, minHeight: 48, paddingVertical: 6 }}>
+          <Glass live radius={22} strong style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 16, paddingRight: t.action ? 8 : 18, minHeight: 48, paddingVertical: 6 }}>
             <Icon name={t.error ? "warn" : "checkCircle"} size={18} color={t.error ? th.red : th.green} />
             <T v="sub" style={{ color: th.label, flexShrink: 1, fontFamily: undefined }} lines={2}>{t.text}</T>
             {t.action ? (

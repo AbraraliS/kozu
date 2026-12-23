@@ -9,10 +9,11 @@ appId: dev.criza.kosh
 - tapOn: { id: "composer-send" }
 - extendedWaitUntil: { visible: { id: "review-save" }, timeout: 10000 }
 - tapOn: { id: "review-save" }
-- scrollUntilVisible: { element: { id: "today-diary" }, direction: DOWN, centerElement: true, timeout: 10000 }
+- scrollUntilVisible: { element: { id: "today-diary" }, direction: DOWN, centerElement: true, timeout: 40000 }
 - tapOn: { id: "today-diary" }
 - extendedWaitUntil: { visible: { id: "diary-date" }, timeout: 5000 }
-- assertVisible: ".*Met Ravi at college.*"
+- scrollUntilVisible: { element: ".*Met Ravi at college.*", direction: DOWN, timeout: 30000 }
+- scrollUntilVisible: { element: { id: "mood-4" }, direction: UP, timeout: 30000 }
 - tapOn: { id: "mood-4" }
 - tapOn: { id: "diary-words" }
 - extendedWaitUntil: { visible: { id: "diary-write" }, timeout: 10000 }

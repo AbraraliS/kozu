@@ -16,7 +16,22 @@ Android money diary, encrypted wallet, passwords and notes. AGPL-3.0-only for al
   Kozu opens in `away()` (lib/vault). Deletes go to the recycle bin (`bin` records, 30 days); secrets keep
   their old values (`withHistory`, lib/bin). Password items never reach the AI (`isSecretType`).
 - Keep `OTP_RE` in `lib/redact.ts` aligned with `SmsAlertReceiver.kt`. Run `dropCodes` on every AI request.
-- Use glass only on floating surfaces. Respect the appearance setting. Use `ui/theme.ts` tokens and springs and `Toggle` from `ui/kit.tsx` instead of RN Switch.
+- Glass is clear: `t.surface` is see-through, so use `t.solid` where something moves underneath. Popups go through
+  `ui/Overlay` (or `openMenu`) so they can blur the page; `<Glass live>` is for floating parts only. Jelly press and
+  `useStretch` run in Glass only, Classic stays plain. Elements from Glassy UI live in `ui/glassy.tsx`.
+- Real blur, the lens and the 120 Hz request (`modules/kosh-display`) stop with Smooth motion off or battery saver
+  on. An idle screen must draw nothing: check with `adb shell dumpsys gfxinfo dev.criza.kosh`.
+- No gradient colours anywhere (owner's choice, 23 Dec 2026); only fades to the page colour. Character comes from line work:
+  `Backdrop` in `ui/Page.tsx` (pictures from `scripts/backdrop.mjs`) and the engraving in `ui/WalletCard.tsx`.
+- The water look is `LensView.kt` in `modules/kosh-display` (AGSL, Android 13+): `<Glass live wave={[id, x, y]}>` sends a ring.
+  `plugins/with-clear-blur.js` turns off expo-blur's grain, so expo-blur is built from source (package.json).
+- Every date is chosen with `ui/DatePicker` or `DateField` (day, month, year). Forms fill from words with `FillBox` (`lib/fill`).
+- AI changes (`lib/askact`: change, delete, append, tick, remember) always wait for a tap and have undo.
+- Icons and splash come from `node app/scripts/logo.mjs`; keep `ui/Logo.tsx` and `web/src/ui/Logo.tsx` in step.
+- Respect the appearance setting. Use `ui/theme.ts` tokens and springs and `Toggle` from `ui/kit.tsx` instead of RN Switch.
+- Look: `useTheme()` picks glass or classic tokens (`lib/appearance` `useLook`); classic must stay flat, so read `t.glass` before adding a shadow or rim.
+- Home-screen widgets (`modules/kosh-widget`) are buttons only, never data. A tap waits in memory until the vault is open; `kosh://` links stay limited to home and inbox.
+- Indian words and forms (PAN, demat, UPI, April to March) show only when `inIndia()` (`lib/currency`). `lib/indic.ts` turns Hindi/Gujarati writing into Latin before parsing.
 - Preserve legacy encryption compatibility with `app/tests/fixtures/web-k1.json`.
 
 ## Sync and web

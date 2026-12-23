@@ -1,4 +1,5 @@
 // Offline diary parser: plain words (English, Hinglish, Gujarati in Latin letters) -> khata entries.
+// Hindi and Gujarati script is written out in Latin letters first (lib/indic).
 // "Aaj shop pe 25,000 cash sale. 5000 SBI me jama kiya. Rahul ne 2000 wapas diye. Petrol 450 GPay se.
 //  Akbar ko 1500 udhar diye." gives five entries without any AI. Anything it cannot read with
 // confidence is returned in `unsure`, so the app can ask the AI or the user.
@@ -7,6 +8,7 @@ import { isStory } from "./aiplan";
 import { Account, categoriesFor, Kind, Txn, TxnKind, Cat, isParty, today, nowTime } from "./money";
 import { dateIn } from "./when";
 import { currencyTokenSource, homeCurrency } from "./currency";
+import { hasIndic, toLatin } from "./indic";
 import { type Action, amountsIn, findTarget, isBalanceStatement, isDelete, isFix, knownPlace, newAndOld } from "./intent";
 
 export type Proposal = {
@@ -90,7 +92,7 @@ type Mention = { account?: Account; newName?: string; index: number; end: number
 
 
 function namesOf(a: Account) {
-  const list = [a.name, ...(a.aliases || "").split(",")].map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const list = [a.name, ...(a.aliases || "").split(",")].map((s) => toLatin(s.trim()).toLowerCase()).filter(Boolean);
   if (a.last4) list.push(a.last4);
   return list;
 }
@@ -368,7 +370,7 @@ export function parseIntent(clause: string, accounts: Account[], d: ParseDefault
 }
 
 // Also " - " and a comma before a new date ("..., also on 4/12 ..."), so each part of a story keeps its own day.
-const SENTENCES = /\n+|[.;!?]+(?=\s|$)|\s+[-–—]\s+|,\s+(?=(?:also\s+|and\s+|then\s+|aur\s+|phir\s+)?(?:on\s+)?\d{1,2}\s*\/\s*\d{1,2}\b)/i;
+const SENTENCES = /\n+|[।॥]+|[.;!?]+(?=\s|$)|\s+[-–—]\s+|,\s+(?=(?:also\s+|and\s+|then\s+|aur\s+|phir\s+)?(?:on\s+)?\d{1,2}\s*\/\s*\d{1,2}\b)/i;
 
 /** Whole diary text -> entries. Clauses without an amount are kept as plain diary text.
  *  `recent` (the last days' entries) lets "petrol 600 tha" fix an entry instead of adding one. */
@@ -377,9 +379,14 @@ export function parseDiary(text: string, accounts: Account[], date?: string, rec
   const entries: Proposal[] = [];
   const unsure: string[] = [];
   const words: string[] = [];
+  const names = accounts.filter((a) => !a.archived).flatMap((a) => [a.name, ...(a.aliases || "").split(",")]);
   let carried: string | undefined;
   let lastParty: Mention | undefined;
-  for (const raw of String(text || "").split(SENTENCES)) {
+  for (const written of String(text || "").split(SENTENCES)) {
+    // Words that stay in the diary stay in the script they were written in.
+    const script = hasIndic(written);
+    const raw = script ? toLatin(written, names) : written;
+    const keep = (s: string) => { if (!script) words.push(s); else if (words[words.length - 1] !== written.trim()) words.push(written.trim()); };
     // "Kal petrol 500 aur chai 50": a date word puts the whole sentence on that day.
     const when = dateIn(raw, date || today());
     const sentence = when.text;
@@ -391,14 +398,14 @@ export function parseDiary(text: string, accounts: Account[], date?: string, rec
     if (/^\W*(?:on\s+)?(someone|somebody|koi|kisi ne|he|she|they|uncle|aunty)\b/i.test(sentence.replace(/^\W*one\b/i, "")) && !/\b(i|me|maine|mujhe|mane|hum|mera|mere|my (?:bank|cash|account|wallet))\b/i.test(sentence)) {
       const named = findMentions(sentence, accounts).find((m) => (m.account && isParty(m.account)) || m.newName);
       if (named) lastParty = named;
-      words.push(sentence.trim());
+      keep(sentence.trim());
       continue;
     }
     for (const clause of splitClauses(sentence)) {
       const p = parseIntent(clause, accounts, dd, recent, balanceMode) || parseClause(clause, accounts, { ...dd, lastParty });
       const named = findMentions(clause, accounts).find((m) => (m.account && isParty(m.account)) || m.newName);
       if (named) lastParty = named;
-      if (!p) words.push(clause);
+      if (!p) keep(clause);
       else if (p.kind === "transfer" && p.from && p.from === p.to) {
         entries.push({ ...p, confidence: "low" });
         unsure.push(clause);

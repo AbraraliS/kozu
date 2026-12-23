@@ -5,17 +5,22 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAccounts, useTxns, saveProposals } from "../lib/hooks";
+import { useAccounts, useSettings, useTxns, saveProposals } from "../lib/hooks";
 import { addDays, nowTime, today, Txn, TxnKind } from "../lib/money";
 import { parseAmount } from "../lib/parse";
 import { currencyOf, formatMoney, pageCurrency, txnCurrency } from "../lib/currency";
 import { loadPhoto, useVault } from "../lib/vault";
 import { useDraft } from "../lib/draft";
+import { readWords } from "../lib/read";
+import { inIndia } from "../lib/currency";
+import { FillBox } from "../features/FillBox";
 import { AccountPicker } from "../features/AccountPicker";
 import { CategoryPicker } from "../features/CategoryPicker";
 import { SplitBox, SplitToggle, splitStateOf, splitsFor, type SplitState } from "../features/SplitBox";
 import { dayTitle } from "../features/tabs/today";
-import { Button, Chip, IconButton, Segmented, T, haptic } from "../ui/kit";
+import { DatePicker } from "../ui/DatePicker";
+import { Icon } from "../ui/Icon";
+import { Button, Chip, IconButton, Segmented, T, haptic, Press } from "../ui/kit";
 import { toast } from "../ui/toast";
 import { font, radius, space, useTheme } from "../ui/theme";
 
@@ -31,6 +36,7 @@ export default function EntrySheet() {
   const amountRef = useRef<any>(null);
   const accounts = useAccounts();
   const txns = useTxns();
+  const settings = useSettings();
   const rankedAccounts = useMemo(() => {
     const rank = (side: "from" | "to") => {
       const counts = new Map<string, number>();
@@ -44,6 +50,7 @@ export default function EntrySheet() {
   }, [accounts, txns]);
   const day = useDraft((s) => s.day);
   const cash = accounts.find((a) => a.kind === "cash")?.id;
+  const [picking, setPicking] = useState(false);
   const [d, setD] = useState<Partial<Txn>>(
     existing || { kind: kind || "expense", from: kind === "income" ? undefined : cash, to: kind === "income" ? cash : undefined, category: "Other", date: day, note: note || "", amount: Number(amount) || 0 },
   );
@@ -64,6 +71,23 @@ export default function EntrySheet() {
   const parts = splitOn && d.kind === "expense" ? splitsFor(split, d.amount || 0) : [];
   const splitOk = parts.reduce((s, p) => s + p.amount, 0) <= (d.amount || 0) + 0.001;
   const valid = splitOk && (d.amount || 0) > 0 && (d.kind === "income" ? !!d.to : d.kind === "expense" ? !!d.from : !!d.from && !!d.to && d.from !== d.to);
+
+  const [filled, setFilled] = useState(0);
+  /** One entry fills this form; more than one goes to the check screen. */
+  const readWordsHere = async (text: string) => {
+    const r = await readWords(text, accounts, d.date || day, settings);
+    const list = r.entries.filter((e) => !(e as any).action);
+    if (!r.entries.length) return false;
+    if (r.entries.length > 1 || !list.length) {
+      useDraft.getState().set({ aiAlt: undefined, aiNote: undefined, proposals: r.entries, words: r.words, text, source: "diary", photo: undefined, pendingIds: [], refining: !!(r as any).refining });
+      router.replace("/review");
+      return true;
+    }
+    const e = list[0];
+    set({ kind: e.kind, amount: e.amount, from: e.from, to: e.to, category: e.category, note: e.note, date: e.date || d.date });
+    setFilled((n) => n + 1);
+    return true;
+  };
 
   const save = async () => {
     const clean = { ...d, from: d.kind === "income" ? undefined : d.from, to: d.kind === "expense" ? undefined : d.to, category: d.kind === "transfer" ? undefined : d.category, splits: parts.length ? parts : undefined, toAmount: cross && (d.toAmount || 0) > 0 ? d.toAmount : undefined };
@@ -99,13 +123,15 @@ export default function EntrySheet() {
   );
   return (
     <View style={{ flex: 1 }}>
-      <SheetScroll focus={!existing && amountRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: insets.bottom + 130 }}>
+      <SheetScroll focus={!existing && !filled && amountRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, paddingTop: 28, paddingBottom: insets.bottom + 130 }}>
+        {!existing ? <FillBox placeholder={inIndia() ? "Petrol 450 cash" : "Fuel 45 cash"} read={readWordsHere} /> : null}
         <Segmented<TxnKind> value={d.kind!} options={[["expense", "Spent"], ["income", "Got"], ["transfer", "Moved"]]}
           onChange={(k) => set({ kind: k, category: k === "transfer" ? undefined : "Other", to: k === "income" ? d.to || d.from || cash : d.to, from: k === "income" ? undefined : d.from || cash })} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: space.xxl, gap: 6 }}>
           <T style={{ fontFamily: font.semibold, fontSize: 34, color: t.label2 }}>{currencyOf(cur).symbol}</T>
           <TextInput
             testID="entry-amount"
+            key={filled}
             ref={amountRef}
             keyboardType="decimal-pad"
             defaultValue={d.amount ? String(d.amount) : ""}
@@ -139,9 +165,13 @@ export default function EntrySheet() {
           </View>
         ) : null}
         <View style={{ marginTop: space.l, flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <IconButton icon="left" label="Day before" size={36} onPress={() => set({ date: addDays(d.date!, -1) })} />
-          <T v="callout" style={{ flex: 1, textAlign: "center" }}>{dayTitle(d.date!)}</T>
-          <IconButton icon="right" label="Day after" size={36} onPress={() => d.date! < today() && set({ date: addDays(d.date!, 1) })} />
+          <IconButton icon="left" label="Day before" size={44} onPress={() => set({ date: addDays(d.date!, -1) })} />
+          <Press testID="entry-date" onPress={() => { haptic.tap(); setPicking(true); }} scaleTo={0.97} accessibilityRole="button" accessibilityLabel={`${dayTitle(d.date!)}. Choose a date`} style={{ flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            <T v="callout">{dayTitle(d.date!)}</T>
+            <Icon name="down" size={16} color={t.label2} />
+          </Press>
+          <DatePicker visible={picking} onClose={() => setPicking(false)} mode="day" value={d.date!} onPick={(date) => set({ date })} />
+          <IconButton icon="right" label="Day after" size={44} onPress={() => d.date! < today() && set({ date: addDays(d.date!, 1) })} />
         </View>
         {!existing ? (
           <View style={{ flexDirection: "row", justifyContent: "center", marginTop: space.s }}>

@@ -2,6 +2,7 @@
 import { router } from "expo-router";
 import { useRef, memo } from "react";
 import { Pressable, View } from "react-native";
+import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useVault } from "../lib/vault";
 import { toast } from "./toast";
@@ -38,6 +39,7 @@ export function txnLook(t: Pick<Txn, "kind" | "category" | "from" | "to" | "note
 type EntryProps = { t: Txn; accounts: Account[]; last?: boolean; onPress?: () => void; showDate?: boolean; testID?: string; swipe?: boolean };
 // Redraw a row only when its own entry, the pages or its position change (lists of hundreds stay smooth).
 export const EntryRow = memo(EntryRowImpl, (a: EntryProps, b: EntryProps) => a.t === b.t && a.accounts === b.accounts && a.last === b.last && a.showDate === b.showDate && a.swipe === b.swipe && a.testID === b.testID);
+let openRow: SwipeableMethods | null = null;
 function EntryRowImpl(props: EntryProps) {
   const th = useTheme();
   const ref = useRef<SwipeableMethods>(null);
@@ -61,22 +63,27 @@ function EntryRowImpl(props: EntryProps) {
       overshootFriction={8}
       leftThreshold={64}
       rightThreshold={64}
-      renderLeftActions={() => <SwipeAction icon="edit" label="Edit" color={th.blue} onPress={edit} />}
-      renderRightActions={() => <SwipeAction icon="trash" label="Delete" color={th.red} onPress={del} />}
+      renderLeftActions={(p) => <SwipeAction progress={p} icon="edit" label="Edit" color={th.blue} onPress={edit} />}
+      renderRightActions={(p) => <SwipeAction progress={p} icon="trash" label="Delete" color={th.red} onPress={del} />}
       onSwipeableWillOpen={() => haptic.light()}
-      onSwipeableOpen={(dir) => (dir === "left" ? del() : edit())}
-      containerStyle={{ backgroundColor: th.surface }}
+      // A swipe only shows the button; the tap on it acts, so nothing is deleted by a slip. One row open at a time.
+      onSwipeableOpen={() => { if (openRow && openRow !== ref.current) openRow.close(); openRow = ref.current; }}
+      onSwipeableClose={() => { if (openRow === ref.current) openRow = null; }}
     >
       <EntryRowBody {...props} />
     </ReanimatedSwipeable>
   );
 }
 
-function SwipeAction({ icon, label, color, onPress }: { icon: "edit" | "trash"; label: string; color: string; onPress: () => void }) {
+function SwipeAction({ icon, label, color, onPress, progress }: { icon: "edit" | "trash"; label: string; color: string; onPress: () => void; progress: SharedValue<number> }) {
+  // Grows out of the edge as the row leaves, so it never shows through the row.
+  const st = useAnimatedStyle(() => { const p = Math.min(1.15, progress.get()); return { opacity: Math.max(0, p * 2 - 1), transform: [{ scale: 0.6 + p * 0.4 }] }; });
   return (
-    <Pressable onPress={onPress} accessibilityLabel={label} style={{ width: 88, backgroundColor: color, alignItems: "center", justifyContent: "center", gap: 4 }}>
-      <Icon name={icon} size={22} color="#fff" />
-      <T v="caption" style={{ color: "#fff" }}>{label}</T>
+    <Pressable onPress={onPress} accessibilityLabel={label} accessibilityRole="button" style={{ width: 88 }}>
+      <Animated.View style={[{ flex: 1, alignItems: "center", justifyContent: "center", gap: 3 }, st]}>
+        <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: color, boxShadow: "inset 0px 1px 0px rgba(255,255,255,0.4)" }}><Icon name={icon} size={18} color="#fff" /></View>
+        <T v="caption" style={{ color }}>{label}</T>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -93,7 +100,7 @@ function EntryRowBody({ t, accounts, last, onPress, showDate, testID }: { t: Txn
         { label: "Ask AI about this", icon: "ask", onPress: () => router.push({ pathname: "/ask", params: { q: `Tell me about my ${look.title} spending: how often and how much.` } }) },
         ...(t.ipo ? [] : [{ label: "Delete", icon: "trash" as const, danger: true, onPress: async () => { const copy = { ...t }; await useVault.getState().remove("txn", t.id); toast("Entry deleted", { action: { label: "Undo", run: () => useVault.getState().put("txn", copy as any) } }); } }]),
       ] })}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.l, gap: space.m, backgroundColor: th.surface }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.l, gap: space.m }}>
         <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: look.tint + "22", alignItems: "center", justifyContent: "center" }}>
           <Icon name={look.icon as any} size={20} color={look.tint} />
         </View>

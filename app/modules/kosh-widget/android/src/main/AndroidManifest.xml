@@ -1,0 +1,37 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Home-screen widgets: buttons and today's date only. No money, names or notes, because Kozu is locked then. -->
+    <receiver android:name="dev.criza.kosh.widget.BarWidget" android:label="@string/kozu_widget_bar" android:exported="false">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/kozu_widget_bar" />
+    </receiver>
+    <receiver android:name="dev.criza.kosh.widget.VoiceWidget" android:label="@string/kozu_widget_voice" android:exported="false">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/kozu_widget_voice" />
+    </receiver>
+    <receiver android:name="dev.criza.kosh.widget.SquareWidget" android:label="@string/kozu_widget_square" android:exported="false">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/kozu_widget_square" />
+    </receiver>
+    <receiver android:name="dev.criza.kosh.widget.AskWidget" android:label="@string/kozu_widget_ask" android:exported="false">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/kozu_widget_ask" />
+    </receiver>
+    <receiver android:name="dev.criza.kosh.widget.DayWidget" android:label="@string/kozu_widget_day" android:exported="false">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/kozu_widget_day" />
+    </receiver>
+    <receiver android:name="dev.criza.kosh.widget.PlacesWidget" android:label="@string/kozu_widget_places" android:exported="false">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/kozu_widget_places" />
+    </receiver>
+    <!-- Not exported: only Kozu's own widgets can ask for an action. A kosh:// link still cannot (lib/deeplink). -->
+    <activity
+      android:name="dev.criza.kosh.widget.WidgetTapActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.NoDisplay" />
+  </application>
+</manifest>

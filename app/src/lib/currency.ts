@@ -126,6 +126,8 @@ const NO_RATES: Record<string, number> = {};
 let rateTable: Record<string, number> = NO_RATES;
 const listeners = new Set<() => void>();
 export const homeCurrency = () => home;
+/** Words and forms that only exist in India (PAN, demat, UPI, PPF, April to March) show only with rupees at home. */
+export const inIndia = () => homeCurrency() === "INR";
 export const rates = () => rateTable;
 /** Set the home currency and rates (called whenever settings change). */
 export function setHomeCurrency(code?: string, r?: Record<string, number>) {

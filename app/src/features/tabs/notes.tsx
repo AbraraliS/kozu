@@ -14,7 +14,10 @@ import { allFolders, allLabels, importNote, masonry, matches, noteToMarkdown, pr
 import { usePullRefresh } from "../../lib/refresh";
 import { away, loadPhoto, useVault } from "../../lib/vault";
 import { Icon } from "../../ui/Icon";
-import { Button, Chip, Empty, IconButton, Press, T, haptic } from "../../ui/kit";
+import { CheckMark, Progress, Tiles } from "../../ui/glassy";
+import { Button, Chip, Empty, IconButton, Press, T, haptic, Segmented } from "../../ui/kit";
+import { DiaryFeed } from "../DiaryFeed";
+import { useNotesView } from "../../lib/tabs";
 import { openMenu } from "../../ui/menu";
 import { Screen } from "../../ui/Screen";
 import { DarkCtx, font, radius, space, useTheme } from "../../ui/theme";
@@ -65,6 +68,7 @@ export default function Notes() {
   const [limit, setLimit] = useState(PAGE);
   const labels = useMemo(() => allLabels(notes), [notes]);
   const folders = useMemo(() => allFolders(notes), [notes]);
+  const view = useNotesView((s) => s.view);
   const hasArchive = notes.some((n) => n.archived);
   const sort = settings.noteSort || "edited";
   const listView = settings.noteView === "list";
@@ -88,7 +92,11 @@ export default function Notes() {
   ] });
   const act = (run: (list: Note[]) => Promise<unknown> | void) => async () => { if (!chosen.length) return; const l = chosen; setPicked(null); await run(l); };
   return (
-    <Screen topButtons={2} testID="notes" title="Notes" {...pull}>
+    <Screen topButtons={2} testID="notes" title={view === "diary" ? "Diary" : "Notes"} {...pull}>
+      <Segmented value={view} options={[["notes", "Notes"], ["diary", "Diary"]]} onChange={(v) => useNotesView.getState().set(v)} />
+      {view === "diary" ? <DiaryFeed /> : <View style={{ marginTop: space.m }}>
+      <Tiles style={{ marginBottom: space.m }} items={([["checklist", "List", { tpl: "check" }], ["photo", "Photo", { start: "photo" }], ["mic", "Voice", { start: "voice" }], ["draw", "Draw", { start: "draw" }]] as const).map(([icon, label, p]) => ({
+        testID: `quick-${label.toLowerCase()}`, icon, label, hint: `New note: ${label}`, onPress: () => router.push({ pathname: "/note/[id]", params: { id: "new", ...p, ...(folder ? { folder } : {}) } }) }))} />
       {notes.length ? (
         <>
           {picked ? (
@@ -110,16 +118,12 @@ export default function Notes() {
               <IconButton testID="notes-more" icon="more" label="Sort, view and import" size={48} onPress={more} />
             </View>
           )}
-          {folders.length ? (
+          {folders.length || labels.length || hasArchive ? (
             <Strip>
-              {folders.map((f) => <Chip key={f} testID={`folder-${f}`} icon={iconFor(f) || "folder"} label={f} active={folder === f} onPress={() => setFolder(folder === f ? null : f)} />)}
-            </Strip>
-          ) : null}
-          {labels.length || hasArchive ? (
-            <Strip>
-              <Chip label="All" active={!label} onPress={() => setLabel(null)} />
-              {labels.map((l) => <Chip key={l} icon={iconFor(l) || "tag"} label={l} active={label === l} onPress={() => setLabel(label === l ? null : l)} />)}
-              {hasArchive ? <Chip label="Archive" icon="box" active={label === ARCHIVE} onPress={() => setLabel(label === ARCHIVE ? null : ARCHIVE)} /> : null}
+              <Chip label="All" active={!label && !folder} onPress={() => { setLabel(null); setFolder(null); }} />
+              {folders.map((f) => <Chip key={`f${f}`} testID={`folder-${f}`} icon={iconFor(f) || "folder"} label={f} active={folder === f} onPress={() => { setLabel(null); setFolder(folder === f ? null : f); }} />)}
+              {labels.map((l) => <Chip key={`l${l}`} icon={iconFor(l) || "tag"} label={l} active={label === l} onPress={() => { setFolder(null); setLabel(label === l ? null : l); }} />)}
+              {hasArchive ? <Chip label="Archive" icon="box" active={label === ARCHIVE} onPress={() => { setFolder(null); setLabel(label === ARCHIVE ? null : ARCHIVE); }} /> : null}
             </Strip>
           ) : null}
           <View style={{ flexDirection: "row", gap: 10, marginTop: space.l, alignItems: "flex-start" }}>
@@ -133,8 +137,9 @@ export default function Notes() {
           {!list.length ? <T v="sub" c="label2" center style={{ marginTop: space.xxl }}>{q ? "No note has that." : "Nothing here yet."}</T> : null}
         </>
       ) : (
-        <Empty icon="notes" title="No notes yet" sub="Write, draw, scan, record or plan. Everything stays encrypted." action="New note" onAction={() => router.push("/note/new")} />
+        <Empty icon="notes" title="No notes yet" action="Write a note" onAction={() => router.push("/note/new")} />
       )}
+      </View>}
     </Screen>
   );
 }
@@ -149,7 +154,8 @@ const NoteCard = memo(NoteCardImpl, (a: CardProps, b: CardProps) => a.n === b.n 
 function NoteCardImpl({ n, wide, all, on, onPick, folders }: CardProps) {
   const page = useTheme();
   // A card takes the note's own colour; the default look for all notes stays inside the notes.
-  const look = noteLook(n.style?.tint || n.color ? n : {}, undefined, page.dark, page.surface);
+  const look = noteLook(n.style?.tint || n.color ? n : {}, undefined, page.dark, page.solid);
+  const plain = !n.style?.tint && !n.color && !n.style?.photo;
   const photoId = n.locked ? undefined : n.cover || n.blocks.find((b) => b.k === "p")?.text;
   const [photo, setPhoto] = useState<string | null>(null);
   useEffect(() => { let live = true; if (photoId) loadPhoto(photoId).then((u) => { if (live) setPhoto(u); }).catch(() => {}); else setPhoto(null); return () => { live = false; }; }, [photoId]);
@@ -169,8 +175,8 @@ function NoteCardImpl({ n, wide, all, on, onPick, folders }: CardProps) {
       <Animated.View entering={FadeIn.duration(160)}>
         <Press testID={`note-${n.title}`} accessibilityRole="button" accessibilityLabel={`${n.title || "Untitled"}${n.locked ? ", locked" : ""}`} accessibilityState={on === null ? undefined : { selected: on }} scaleTo={0.97}
           onPress={() => (on === null ? router.push({ pathname: "/note/[id]", params: { id: n.id } }) : onPick(n.id))} onLongPress={() => (on === null ? menu() : onPick(n.id))}
-          style={[{ borderRadius: radius.l, backgroundColor: look.bg, overflow: "hidden", borderWidth: 2, borderColor: on ? page.accent : "transparent", boxShadow: page.rim },
-            look.bg2 ? ({ experimental_backgroundImage: `linear-gradient(${look.bg}, ${look.bg2})` } as any) : null, wide && { flexDirection: "row", alignItems: "center" }]}>
+          style={[{ borderRadius: radius.l, backgroundColor: plain ? page.surface : look.bg, overflow: "hidden", borderWidth: 2, borderColor: on ? page.accent : "transparent", boxShadow: page.rim },
+            wide && { flexDirection: "row", alignItems: "center" }]}>
           {photo ? <Image source={{ uri: photo }} style={wide ? { width: 84, height: 84 } : { width: "100%", aspectRatio: 4 / 3 }} contentFit="cover" transition={150} /> : null}
           <CardText n={n} preview={preview} p={p} voice={voice} on={on} wide={wide} />
         </Press>
@@ -182,26 +188,30 @@ function NoteCardImpl({ n, wide, all, on, onPick, folders }: CardProps) {
 function CardText({ n, preview, p, voice, on, wide }: { n: Note; preview: Note["blocks"]; p: { done: number; total: number }; voice: boolean; on: boolean | null; wide: boolean }) {
   const t = useTheme();
   const about = noteIcon(n);
+  /** Done straight from the card, with a way back. */
+  const tick = (b: Note["blocks"][number]) => {
+    haptic.success();
+    void save(n, { blocks: n.blocks.map((x) => (x === b ? { ...x, done: true } : x)) });
+    toast("Done", { action: { label: "Undo", run: () => save(n, { blocks: n.blocks }) } });
+  };
   const soon = !!n.remindAt && n.remindAt > Date.now();
   return (
     <View style={[{ padding: 14, gap: 6 }, wide && { flex: 1 }]}>
       <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
         {n.emoji ? <T style={{ fontSize: 18, lineHeight: 24 }}>{n.emoji}</T> : about && n.title ? <Icon name={about} size={18} color={t.accent} weight="duotone" style={{ marginTop: 3 }} /> : null}
         {n.title || n.locked ? <T v="headline" lines={2} style={{ flex: 1 }}>{n.title || "Locked note"}</T> : <View style={{ flex: 1 }} />}
-        {on !== null ? <Icon name={on ? "checkCircle" : "circle"} size={18} color={on ? t.accent : t.label3} weight={on ? "fill" : "regular"} />
+        {on !== null ? <CheckMark on={on} round size={20} />
           : n.locked ? <Icon name="lock" size={14} color={t.label2} /> : n.pinned ? <Icon name="pin" size={14} color={t.accent} /> : null}
       </View>
       {preview.map((b, i) => (
         <View key={i} style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-          {b.k === "c" ? <Icon name="circle" size={13} color={t.label3} /> : b.k === "b" ? <T v="footnote" c="label2">•</T> : null}
+          {b.k === "c" ? (on === null ? <Press accessibilityRole="checkbox" accessibilityState={{ checked: false }} accessibilityLabel={b.text} hitSlop={{ top: 7, bottom: 7, left: 14, right: 8 }} onPress={() => tick(b)}><CheckMark on={false} size={18} /></Press> : <CheckMark on={false} size={18} />) : b.k === "b" ? <T v="footnote" c="label2">•</T> : null}
           <T v={b.k === "h" ? "callout" : "footnote"} c={b.k === "h" ? "label" : "label2"} lines={b.k === "t" && !wide ? 4 : 1} style={{ flex: 1, ...(b.k === "h" ? { fontFamily: font.semibold } : {}) }}>{b.text}</T>
         </View>
       ))}
       {p.total ? (
         <View style={{ marginTop: 4, gap: 4 }}>
-          <View style={{ height: 4, borderRadius: 2, backgroundColor: t.fill, overflow: "hidden" }}>
-            <View style={{ width: `${(p.done / p.total) * 100}%`, height: 4, backgroundColor: t.green }} />
-          </View>
+          <Progress height={6} value={p.done / p.total} color={t.green} label="Done" />
           <T v="caption" c="label2">{p.done}/{p.total} done</T>
         </View>
       ) : null}

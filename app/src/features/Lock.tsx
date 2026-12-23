@@ -10,7 +10,9 @@ import { joinVault, parseLinkCode } from "../lib/sync";
 import { useVault } from "../lib/vault";
 import { Icon } from "../ui/Icon";
 import { Loader, Logo } from "../ui/Logo";
+import { Progress as Bar } from "../ui/glassy";
 import { Button, Field, T, haptic } from "../ui/kit";
+import { Backdrop } from "../ui/Page";
 import { font, radius, space, useTheme } from "../ui/theme";
 
 type Mode = "welcome" | "create" | "unlock" | "recover" | "join";
@@ -40,6 +42,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <Backdrop />
       <KeyboardAwareScrollView bottomOffset={150} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }}>
         {children}
       </KeyboardAwareScrollView>
@@ -90,9 +93,7 @@ function Welcome({ onCreate, onJoin }: { onCreate: () => void; onJoin: () => voi
 function Progress({ p }: { p: number }) {
   const t = useTheme();
   return (
-    <View style={{ height: 4, borderRadius: 2, backgroundColor: t.fill, overflow: "hidden", marginTop: 12 }}>
-      <View style={{ width: `${Math.round(p * 100)}%`, height: 4, backgroundColor: t.accent }} />
-    </View>
+    <Bar height={6} value={p} style={{ marginTop: 12 }} />
   );
 }
 
@@ -230,7 +231,7 @@ function Recover({ onBack }: { onBack: () => void }) {
     <View style={{ flex: 1 }}>
       <Back onPress={onBack} />
       <T v="largeTitle" style={{ marginTop: 16 }}>Recovery key</T>
-      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>The 40 letters and numbers you saved. Then choose a new password. You get a new recovery key after.</T>
+      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>Enter the key you saved, then a new password. You get a new key after.</T>
       <Field placeholder="XXXXX-XXXXX-…" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} multiline style={{ fontFamily: "monospace", minHeight: 80 }} />
       <Field placeholder="New master password" secureTextEntry value={pw} onChangeText={setPw} autoCapitalize="none" />
       {err ? <T v="footnote" c="red">{err}</T> : null}
@@ -262,7 +263,7 @@ function CodeStep({ onRecover }: { onRecover: () => void }) {
     <View style={{ flex: 1 }}>
       <Back onPress={() => useVault.getState().cancelCode()} />
       <T v="largeTitle" style={{ marginTop: 16 }}>Authenticator code</T>
-      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>Two-step login is on. Enter the 6-digit code your authenticator app shows for Kozu.</T>
+      <T v="sub" c="label2" style={{ marginTop: 6, marginBottom: 24 }}>Enter the 6-digit code from your authenticator app.</T>
       <Field testID="otp-code" placeholder="000000" keyboardType="number-pad" maxLength={6} big autoFocus value={code}
         onChangeText={(v) => { const d = v.replace(/\D/g, "").slice(0, 6); setCode(d); if (d.length === 6 && !busy) go(d); }} />
       {err ? <T v="footnote" c="red">{err}</T> : null}

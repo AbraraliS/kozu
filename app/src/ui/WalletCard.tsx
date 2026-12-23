@@ -1,12 +1,11 @@
-// The card face: the signature element. Credit-card proportions (ISO 7810, 1.586), gradient finish, a real chip and
-// contactless mark for payment cards, network mark, masked number until revealed. `light` moves a band of light
-// across the card (-1 left edge, 1 right edge), so it catches the light as it is lifted or turned.
+// The card face: the signature element. Credit-card proportions (ISO 7810, 1.586), one flat colour, a real chip and
+// contactless mark for payment cards, network mark, masked number until revealed.
+// Fine engraved lines run across it, as on real cards and banknotes.
 // FlipCard turns it over: the back has the stripe, the signature strip and the CVV (only once revealed).
-import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { STYLES, network, typeOf, groupCard, maskNumber } from "../lib/cards";
@@ -36,12 +35,12 @@ const dimOf = (ink: string) => (ink === "#FFFFFF" ? "rgba(255,255,255,0.72)" : i
 /** EMV chip: brushed gold with its contact lines. */
 function Chip({ w }: { w: number }) {
   return (
-    <LinearGradient colors={["#F8E7B8", "#CDA95F", "#EFD79A"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: w, height: w * 0.76, borderRadius: w * 0.15, overflow: "hidden" }}>
+    <View style={{ backgroundColor: "#D8B46C", width: w, height: w * 0.76, borderRadius: w * 0.15, overflow: "hidden" }}>
       <Svg width="100%" height="100%" viewBox="0 0 50 38">
         <Path d="M0 13h15M0 25h15M35 13h15M35 25h15M15 0v38M35 0v38M15 19H0M35 19h15" stroke="rgba(90,62,16,0.55)" strokeWidth={1.1} fill="none" />
         <Rect x={15} y={10} width={20} height={18} rx={5} stroke="rgba(90,62,16,0.55)" strokeWidth={1.1} fill="rgba(255,255,255,0.18)" />
       </Svg>
-    </LinearGradient>
+    </View>
   );
 }
 function Contactless({ s, color }: { s: number; color: string }) {
@@ -62,33 +61,30 @@ function Network({ name, w, ink }: { name: string; w: number; ink: string }) {
   return <T style={{ color: ink, fontFamily: font.bold, fontStyle: name === "AMEX" ? "normal" : "italic", fontSize: w * 0.056, letterSpacing: name === "VISA" ? 0.4 : -0.4 }}>{name}</T>;
 }
 
-/** The body both sides share: colour, a soft light from the top left, the moving band of light and a lit edge. */
-function Body({ c, width, light, children }: { c: Partial<Card>; width: number; light?: SharedValue<number>; children: React.ReactNode }) {
+// The engraving, drawn once for a 100 wide card: two sets of waves that cross, as on a banknote.
+const wave = (y: number, a: number, f: number, p: number) => "M" + Array.from({ length: 27 }, (_, i) => `${i * 4} ${(y + a * Math.sin((i * 4) / f + p)).toFixed(2)}`).join("L");
+const ENGRAVED = Array.from({ length: 18 }, (_, i) => wave(i * 4.2 - 4, 7, 15, i * 0.16) + wave(i * 4.2 - 4, 7, 15, 3 - i * 0.16)).join("");
+
+/** The body both sides share: colour, engraved lines and a lit edge. */
+function Body({ c, width, still, children }: { c: Partial<Card>; width: number; still?: boolean; children: React.ReactNode }) {
   const s = cardStyle(c);
   const r = width * 0.055;
-  const band = useAnimatedStyle(() => {
-    const l = light ? light.get() : -1;
-    return { opacity: interpolate(Math.abs(l), [0, 0.85, 1], [1, 0.5, 0], "clamp"), transform: [{ translateX: l * width * 0.9 }, { rotateZ: "18deg" }] };
-  });
   return (
-    <View style={{ width, height: width / CARD_RATIO, borderRadius: r, borderCurve: "continuous", overflow: "hidden" }}>
-      <LinearGradient colors={s.c as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <LinearGradient colors={["rgba(255,255,255,0.22)", "rgba(255,255,255,0)"]} start={{ x: 0, y: 0 }} end={{ x: 0.7, y: 0.6 }} style={StyleSheet.absoluteFill} />
-      <View style={{ position: "absolute", width: width * 0.9, height: width * 0.9, borderRadius: width, right: -width * 0.45, top: -width * 0.55, backgroundColor: "rgba(255,255,255,0.06)" }} />
-      {light ? (
-        <Animated.View pointerEvents="none" style={[{ position: "absolute", top: -width * 0.3, bottom: -width * 0.3, left: width * 0.3, width: width * 0.4 }, band]}>
-          <LinearGradient colors={["rgba(255,255,255,0)", "rgba(255,255,255,0.26)", "rgba(255,255,255,0)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ flex: 1 }} />
-        </Animated.View>
-      ) : null}
+    // A resting card is kept as one picture on the graphics chip, so scrolling and dealing only move it.
+    <View renderToHardwareTextureAndroid={still} style={{ width, height: width / CARD_RATIO, borderRadius: r, borderCurve: "continuous", overflow: "hidden", backgroundColor: s.c }}>
+      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 100 63.05" preserveAspectRatio="none">
+        <Path d={ENGRAVED} stroke={s.ink} strokeOpacity={0.09} strokeWidth={0.28} fill="none" />
+      </Svg>
       {children}
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: r, borderCurve: "continuous", boxShadow: "inset 0px 1px 0px rgba(255,255,255,0.38), inset 0px 0px 0px 1px rgba(255,255,255,0.10)" }]} />
     </View>
   );
 }
 
-type FaceProps = { c: Partial<Card>; width: number; reveal?: boolean; testID?: string; light?: SharedValue<number>; /** Last digits beside the name, when another card in the stack looks the same. */ mark?: string };
+type FaceProps = { c: Partial<Card>; width: number; reveal?: boolean; testID?: string; /** Last digits beside the name, when another card in the stack looks the same. */ mark?: string; /** Waiting in the stack: nothing inside it moves. */ still?: boolean };
 
-export function WalletCard({ c, width, reveal = false, testID, light, mark }: FaceProps) {
+/** Drawn again only when its own card changes: the stack re-renders on every tap. */
+export const WalletCard = memo(function WalletCard({ c, width, reveal = false, testID, mark, still }: FaceProps) {
   const ty = typeOf(c.cardType);
   const face = ty.face(c as any);
   const { ink } = cardStyle(c);
@@ -96,8 +92,8 @@ export function WalletCard({ c, width, reveal = false, testID, light, mark }: Fa
   const pay = c.cardType === "payment";
   const net = pay ? network(c.number) : "";
   return (
-    <View testID={testID} style={{ width, borderRadius: width * 0.055, borderCurve: "continuous", boxShadow: "0px 2px 6px rgba(0,0,0,0.16), 0px 12px 28px -8px rgba(0,0,0,0.34)" }}>
-      <Body c={c} width={width} light={light}>
+    <View testID={testID} style={{ width, borderRadius: width * 0.055, borderCurve: "continuous", boxShadow: "0px 6px 16px -4px rgba(0,0,0,0.34)" }}>
+      <Body c={c} width={width} still={still}>
         <View style={{ flex: 1, padding: width * 0.065, justifyContent: "space-between" }}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
             <View style={{ flex: 1 }}>
@@ -125,15 +121,15 @@ export function WalletCard({ c, width, reveal = false, testID, light, mark }: Fa
       </Body>
     </View>
   );
-}
+});
 
-function CardBack({ c, width, reveal, light }: FaceProps) {
+function CardBack({ c, width, reveal }: FaceProps) {
   const { ink } = cardStyle(c);
   const dim = dimOf(ink);
   const cvv = String(c.cvv || "");
   return (
-    <View style={{ width, borderRadius: width * 0.055, borderCurve: "continuous", boxShadow: "0px 2px 6px rgba(0,0,0,0.16), 0px 12px 28px -8px rgba(0,0,0,0.34)" }}>
-      <Body c={c} width={width} light={light}>
+    <View style={{ width, borderRadius: width * 0.055, borderCurve: "continuous", boxShadow: "0px 6px 16px -4px rgba(0,0,0,0.34)" }}>
+      <Body c={c} width={width}>
         <View style={{ height: width * 0.12, marginTop: width * 0.06, backgroundColor: "#0B0B0D" }} />
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: width * 0.05, marginHorizontal: width * 0.065 }}>
           <View style={{ flex: 1, height: width * 0.095, backgroundColor: "#EFEBE1", justifyContent: "center", paddingHorizontal: 10 }}>
@@ -174,10 +170,8 @@ export function FlipCard({ c, width, reveal, testID, back, onBack }: FaceProps &
       turn.set(withSpring(to, { duration: 560, dampingRatio: 0.8, velocity: e.velocityX / width }));
       if (to !== start) scheduleOnRN(settle, Math.abs(to % 2) === 1);
     });
-  const light = useSharedValue(-1);
   const frontStyle = useAnimatedStyle(() => {
     const a = turn.get() * 180;
-    light.set(Math.sin(turn.get() * Math.PI * 2 - Math.PI / 2)); // the light sweeps across once per turn
     return { transform: [{ perspective: 1100 }, { rotateY: `${a}deg` }, { scale: 1 - 0.05 * Math.abs(Math.sin(turn.get() * Math.PI)) }] };
   });
   const backStyle = useAnimatedStyle(() => ({ transform: [{ perspective: 1100 }, { rotateY: `${turn.get() * 180 + 180}deg` }, { scale: 1 - 0.05 * Math.abs(Math.sin(turn.get() * Math.PI)) }] }));
@@ -185,8 +179,8 @@ export function FlipCard({ c, width, reveal, testID, back, onBack }: FaceProps &
   return (
     <GestureDetector gesture={pan}>
       <View testID={testID} collapsable={false} style={{ width, height: width / CARD_RATIO }}>
-        <Animated.View pointerEvents="none" importantForAccessibility={side ? "no-hide-descendants" : "auto"} style={[hidden, frontStyle]}><WalletCard c={c} width={width} reveal={reveal} light={light} /></Animated.View>
-        <Animated.View pointerEvents="none" importantForAccessibility={side ? "auto" : "no-hide-descendants"} style={[{ position: "absolute", top: 0, left: 0 }, hidden, backStyle]}><CardBack c={c} width={width} reveal={reveal} light={light} /></Animated.View>
+        <Animated.View pointerEvents="none" importantForAccessibility={side ? "no-hide-descendants" : "auto"} style={[hidden, frontStyle]}><WalletCard c={c} width={width} reveal={reveal} /></Animated.View>
+        <Animated.View pointerEvents="none" importantForAccessibility={side ? "auto" : "no-hide-descendants"} style={[{ position: "absolute", top: 0, left: 0 }, hidden, backStyle]}><CardBack c={c} width={width} reveal={reveal} /></Animated.View>
       </View>
     </GestureDetector>
   );

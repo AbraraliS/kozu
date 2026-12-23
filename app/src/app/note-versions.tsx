@@ -44,7 +44,7 @@ export default function NoteVersionsSheet() {
             </Press>
             {open === i ? <View style={{ gap: space.m, marginTop: space.s }}><BlocksView blocks={v.blocks} /><Button small title="Restore" icon="history" onPress={() => void restore(v)} /></View> : null}
           </Card>
-        )) : <Empty title="No earlier versions" sub="Kozu keeps the last 20 as you edit, on this phone only." />}
+        )) : <Empty title="No earlier versions" sub="The last 20 are kept, on this phone only." />}
       </ScrollView>
     </Page>
   );

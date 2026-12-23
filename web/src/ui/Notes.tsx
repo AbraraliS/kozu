@@ -177,21 +177,21 @@ function Editor({ note, notes, open, onClose }: { note?: Note; notes: Note[]; op
     }
   };
 
-  // The same look as on the phone: paper, colour or gradient, own photo, font and size (app/src/lib/notelook.ts).
+  // The same look as on the phone: paper, colour, own photo, font and size (app/src/lib/notelook.ts).
   const dark = useDark();
   const all = (ofType(session.getView().data, "settings")[0] as any)?.noteStyle as NoteStyle | undefined;
   const has = !!(style || color || all);
   const theme = noteLook({ style, color }, all, dark, dark ? "#222324" : "#FAFAFB");
   const photo = theme.photo ? session.photo(theme.photo) : null;
   const cover = note?.cover ? session.photo(note.cover) : null;
-  const paper = has ? ({ ...theme.vars, colorScheme: theme.dark ? "dark" : "light", color: theme.label,
-    backgroundImage: photo ? `linear-gradient(${theme.vars["--veil"]}, ${theme.vars["--veil"]}), url("${photo}")` : `linear-gradient(${theme.bg}, ${theme.bg2 || theme.bg})`, backgroundSize: "cover" } as React.CSSProperties) : undefined;
+  const paper = has ? ({ ...theme.vars, colorScheme: theme.dark ? "dark" : "light", color: theme.label, backgroundColor: theme.bg,
+    backgroundImage: photo ? `linear-gradient(${theme.vars["--veil"]}, ${theme.vars["--veil"]}), url("${photo}")` : "none", backgroundSize: "cover" } as React.CSSProperties) : undefined;
   const now: NoteStyle = style || (color ? { ...all, tint: tintOfColor(color) } : all) || {};
   const setLook = (patch: NoteStyle) => {
     touch();
     const next = Object.fromEntries(Object.entries({ ...now, ...patch }).filter(([, v]) => v !== undefined)) as NoteStyle;
     setStyle(next);
-    setColor(next.tint ? TINTS.find((x) => x.id === next.tint)?.light[0] || "" : ""); // for older Kozu versions
+    setColor(next.tint ? TINTS.find((x) => x.id === next.tint)?.light || "" : ""); // for older Kozu versions
   };
 
   return (
@@ -252,8 +252,8 @@ function Editor({ note, notes, open, onClose }: { note?: Note; notes: Note[]; op
         <div className="color-options">
           <button aria-label="No colour" aria-pressed={!now.tint} onClick={() => setLook({ tint: undefined })}><span style={{ background: "var(--surface2)" }} /></button>
           {TINTS.map((c) => {
-            const [a, b] = dark ? c.dark : c.light;
-            return <button key={c.id} aria-label={c.label} title={c.label} aria-pressed={now.tint === c.id} onClick={() => setLook({ tint: c.id })}><span style={{ background: `linear-gradient(${a}, ${b || a})` }} /></button>;
+            const a = dark ? c.dark : c.light;
+            return <button key={c.id} aria-label={c.label} title={c.label} aria-pressed={now.tint === c.id} onClick={() => setLook({ tint: c.id })}><span style={{ background: a }} /></button>;
           })}
         </div>
         <div className="kinds" role="group" aria-label="Paper">{PAPERS.map(([k, l]) => <button key={k} className="chip" aria-pressed={(now.paper || "plain") === k} onClick={() => setLook({ paper: k === "plain" ? undefined : k })}>{l}</button>)}</div>

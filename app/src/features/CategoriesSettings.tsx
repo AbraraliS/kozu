@@ -53,7 +53,7 @@ export function CategoriesSettings() {
               right={<Toggle testID={`cats-show-${name}`} label={`Show ${name}`} value={!(s.hiddenCats || []).includes(catKey(kind, name))} onValueChange={() => hide(name)} />} />
           ))}
         </Card>
-        <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>Hidden ones leave the picker. Entries keep them.</T>
+        <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>Entries keep hidden ones.</T>
       </Section>
       {sheet ? <NewCategory editing={sheet.editing} kind={kind} onClose={() => setSheet(null)} onMade={(n) => { setSheet(null); toast(`${n} saved`); }} /> : null}
     </>

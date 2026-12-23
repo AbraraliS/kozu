@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type CSSProperties } from "react";
 import { activeDays, balances, catOf, dayPage, flowOf, isParty, kindOf, monthKey, periodSummary, today, totals, type Account, type Txn } from "@app/money";
 import { summary, holdingValue, TYPE_INFO, type Holding } from "@app/invest";
+import { byStage, calc, collectFrom, ipoDay, ipoStage, ipoTotals, stageOf, type Ipo, type Stage } from "@app/ipo";
 import { ofType, type Data } from "../lib/records";
 import { dayLabel, money, monthLabel } from "./format";
 import { formatMoney, pageCurrency, txnCurrency } from "@app/currency";
@@ -16,7 +17,8 @@ export function useMoney(data: Data, version: number) {
     const txns = ofType<Txn>(data, "txn");
     const diary = ofType<{ id: string; date: string; text: string }>(data, "diary");
     const holdings = ofType<Holding>(data, "holding");
-    return { accounts, txns, diary, holdings };
+    const ipos = ofType<Ipo>(data, "ipo").filter((i) => Array.isArray(i.apps)).sort((a, b) => ipoDay(b).localeCompare(ipoDay(a)));
+    return { accounts, txns, diary, holdings, ipos };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, version]);
 }
@@ -216,14 +218,14 @@ export function Invest({ m }: { m: M }) {
   const open = m.holdings.filter((h) => !h.closed);
   return (
     <div className="stack">
-      <div className="card summary-card balance-summary">
+      {open.length ? <div className="card summary-card balance-summary">
         <div className="muted small">Worth now</div>
         <div className="big num">{money(s.current)}</div>
         <div className="stats" style={{ marginTop: 12 }}>
           <div className="stat"><span className="muted small">Put in</span><b className="num">{money(s.invested)}</b></div>
           <div className="stat"><span className="muted small">Gain</span><b className={`num ${s.gain < 0 ? "neg" : "pos"}`}>{money(s.gain, { sign: true })} <span className="small">{s.pct.toFixed(1)}%</span></b></div>
         </div>
-      </div>
+      </div> : null}
       <div className="grid2">{s.byType.map((g) => (
         <section key={g.key}>
           <div className="section-head"><h3>{TYPE_INFO[g.key as keyof typeof TYPE_INFO]?.label || g.key}</h3><span className="num small muted">{money(g.current)}</span></div>
@@ -241,7 +243,64 @@ export function Invest({ m }: { m: M }) {
           </div>
         </section>
       ))}</div>
-      {!open.length ? <div className="empty">No investments synced.</div> : null}
+      {!open.length && !m.ipos.length ? <div className="empty">No investments synced.</div> : null}
+      {m.ipos.length ? <Ipos list={m.ipos} /> : null}
     </div>
+  );
+}
+
+// ---------- IPOs (read only: a change also moves khata entries, which the phone does) ----------
+const STAGE: Record<Stage, string> = { applied: "Waiting for the result", holding: "Holding shares", collect: "Money to come back", done: "Done" };
+function ipoLine(i: Ipo, a: Ipo["apps"][number]) {
+  const c = calc(i, a);
+  if (!a.result) return `${money(c.amount)} ${a.route === "send" ? "sent to apply" : "blocked in bank"}`;
+  const bits = a.result === "no" ? ["Not allotted"] : [`${c.shares} shares`, c.sold ? (c.left ? `${c.sold} sold` : "all sold") : ""];
+  return [...bits, c.due > 0.005 ? `${money(c.due)} to come back` : ""].filter(Boolean).join(" · ");
+}
+function Ipos({ list }: { list: Ipo[] }) {
+  const sum = useMemo(() => ipoTotals(list), [list]);
+  const people = useMemo(() => collectFrom(list), [list]);
+  return (
+    <section className="stack" aria-label="IPOs">
+      <div className="card summary-card">
+        <h2>IPOs</h2>
+        <div className="stats" style={{ marginTop: 12 }}>
+          <div className="stat"><span className="muted small">My profit</span><b className={`num ${sum.profit < 0 ? "neg" : "pos"}`}>{money(sum.profit, { sign: true })}</b></div>
+          <div className="stat"><span className="muted small">Allotted</span><b className="num">{sum.allotted} of {sum.decided}</b></div>
+          {sum.blocked ? <div className="stat"><span className="muted small">Blocked in bank</span><b className="num">{money(sum.blocked)}</b></div> : null}
+          {sum.withThem ? <div className="stat"><span className="muted small">Sent to apply</span><b className="num">{money(sum.withThem)}</b></div> : null}
+          {sum.due ? <div className="stat"><span className="muted small">To come back</span><b className="num">{money(sum.due)}</b></div> : null}
+        </div>
+      </div>
+      {people.length ? <section>
+        <div className="section-head"><h3>Who owes you</h3></div>
+        <div className="list">{people.map((p) => <div className="item" key={p.page}><div className="grow"><div className="ellipsis">{p.name}</div><div className="faint small ellipsis">{p.ipos.join(", ")}</div></div><b className="num">{money(p.amount)}</b></div>)}</div>
+      </section> : null}
+      {byStage(list, ipoStage).map((g) => (
+        <section key={g.stage}>
+          <div className="section-head"><h3>{STAGE[g.stage]}</h3><span className="num small muted">{g.items.length}</span></div>
+          <div className="list">
+            {g.items.map((i) => {
+              const c = ipoTotals([i]);
+              return (
+                <details className="ipo" key={i.id}>
+                  <summary className="item">
+                    <div className="grow"><div className="ellipsis">{i.name}</div><div className="faint small ellipsis">{[ipoDay(i), `${i.apps.length} applied`, i.listOn ? `lists ${i.listOn}` : ""].filter(Boolean).join(" · ")}</div></div>
+                    <b className={`num ${c.profit < 0 ? "neg" : c.profit > 0 ? "pos" : ""}`}>{c.profit ? money(c.profit, { sign: true }) : c.blocked + c.withThem ? money(c.blocked + c.withThem) : ""}</b>
+                  </summary>
+                  {i.apps.map((a) => (
+                    <div className="item" key={a.id}>
+                      <div className="grow"><div className="ellipsis">{a.name}{a.lots > 1 ? ` · ${a.lots} lots` : ""}</div><div className="faint small">{ipoLine(i, a)}</div></div>
+                      <span className="faint small">{stageOf(i, a) === "done" && a.result === "yes" ? money(calc(i, a).profit, { sign: true }) : ""}</span>
+                    </div>
+                  ))}
+                </details>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+      <p className="faint small">Add and change IPOs on your phone.</p>
+    </section>
   );
 }

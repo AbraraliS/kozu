@@ -1,6 +1,7 @@
 // What the owner means beyond "money moved": stating a balance ("SBI me 20,000 hai"), fixing an entry
 // ("petrol 600 tha, 500 nahi") or removing one ("petrol wali entry hatao"). Offline, before the AI.
 // Each becomes a Proposal with an `action`, shown on the review screen like any other entry.
+import { toLatin } from "./indic";
 import { Account, Kind, Txn, isParty } from "./money";
 
 export type Action = "balance" | "fix" | "delete" | "repeat";
@@ -41,7 +42,7 @@ const WAS_WORD = /\b(tha|thi|the|hatu|hati|was|is|che|chhe|hai)\b/i;
 export function knownPlace(text: string, accounts: Account[]) {
   for (const [re, name, kind] of KNOWN_PLACES) {
     if (!re.test(text)) continue;
-    const page = accounts.find((a) => !a.archived && !isParty(a) && (a.name.toLowerCase() === name.toLowerCase() || (kind === "cash" && a.kind === "cash")));
+    const page = accounts.find((a) => !a.archived && !isParty(a) && (toLatin(a.name).toLowerCase() === name.toLowerCase() || (kind === "cash" && a.kind === "cash")));
     return { page, name, kind };
   }
   return null;

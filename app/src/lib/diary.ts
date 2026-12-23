@@ -1,6 +1,7 @@
 // The Diary: one page per day (docs/plans/diary.md). Your own words (blocks, like a note), timed moments added from
 // Home or the page, an optional mood and tags. "The day in Kozu" is worked out from existing records by date and is
 // never copied into the diary record. Pure and tested (tests/diary.test.ts).
+import { hasIndic, toLatin } from "./indic";
 import type { Block } from "./notes";
 import { readBlocks } from "./notes";
 import { BALANCE_FIX, type Txn } from "./money";
@@ -126,7 +127,8 @@ export function searchDiary(diaries: DiaryRec[], q: string, f: { mood?: number; 
 
 /** People and places named in the day's words (offline: names and aliases of khata pages). */
 export function tagsFor(text: string, pages: { id: string; name: string; aliases?: string }[]) {
-  const t = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `;
+  const both = hasIndic(text) ? `${text} ${toLatin(text, pages.map((p) => p.name))}` : text;
+  const t = ` ${both.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `;
   return pages.filter((p) => [p.name, ...String(p.aliases || "").split(",")].map((n) => n.trim().toLowerCase()).filter((n) => n.length >= 3).some((n) => t.includes(` ${n} `))).map((p) => p.id);
 }
 
@@ -138,4 +140,20 @@ export function diaryMarkdown(days: DiaryRec[]) {
     const times = sortMoments(d.moments).map((m) => `- ${m.at} ${m.text}`);
     return [head, ...body, ...(times.length ? ["", ...times] : [])].join("\n");
   }).join("\n\n");
+}
+
+export type DayItem =
+  | { kind: "moment"; at: string; moment: Moment }
+  | { kind: "txn"; at: string; txn: Txn }
+  | { kind: "note" | "count" | "card"; at: string; id: string; text: string; total?: number };
+/** Everything of a day in one list, by the clock; what has no time comes last. */
+export function dayTimeline(moments: Moment[] | undefined, k: Pick<ReturnType<typeof dayInKozu>, "entries" | "notes" | "counts" | "cards">): DayItem[] {
+  const items: DayItem[] = [
+    ...(moments || []).map((m) => ({ kind: "moment" as const, at: m.at, moment: m })),
+    ...k.entries.map((t) => ({ kind: "txn" as const, at: t.time || "", txn: t })),
+    ...k.counts.map((c) => ({ kind: "count" as const, at: "", id: c.id, text: "Cash counted", total: c.total })),
+    ...k.notes.map((n) => ({ kind: "note" as const, at: "", id: n.id, text: n.title })),
+    ...k.cards.map((c) => ({ kind: "card" as const, at: "", id: c.id, text: c.name })),
+  ];
+  return items.sort((a, b) => (a.at || "99").localeCompare(b.at || "99"));
 }

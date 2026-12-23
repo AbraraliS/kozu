@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="kozu_w_bg">#1C1C1E</color>
+  <color name="kozu_w_ink">#F5F5F7</color>
+  <color name="kozu_w_ink2">#A6FFFFFF</color>
+  <color name="kozu_w_well">#1AFFFFFF</color>
+  <color name="kozu_w_gold">#E6BF63</color>
+</resources>

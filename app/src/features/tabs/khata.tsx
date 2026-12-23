@@ -1,5 +1,4 @@
 // Khata: what is mine, then places, people, the ledger and the month. Each part is its own file in features/khata.
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
@@ -30,7 +29,7 @@ export default function Khata() {
   return (
     <Screen topButtons={3} testID="khata" title="Khata" {...pull}>
       <Card pad={false}>
-        <LinearGradient colors={[t.accentSoft, t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ padding: space.l }}>
+        <View style={{ padding: space.l }}>
         <T v="footnote" c="label2">Mine, after dues and others' money</T>
         <Amount testID="mine" value={tot.mine + inv.current} v="hero" />
         {tot.missing.length ? <T testID="no-rate" v="footnote" c="label3">Not counted (no rate): {tot.missing.map((a) => a.name).join(", ")}</T> : null}
@@ -41,7 +40,7 @@ export default function Khata() {
           <Mini label="I owe / hold" value={tot.iOwe} c="red" onPress={() => setTab("people")} />
           {tot.dues ? <Mini label="Card & loan dues" value={tot.dues} c="red" onPress={() => setTab("ledger")} /> : null}
         </View>
-        </LinearGradient>
+        </View>
       </Card>
       <View style={{ marginTop: space.l }}>
         <Segmented value={tab} options={[["places", "Places"], ["people", "People"], ["ledger", "Ledger"], ["month", "Month"]]} onChange={(v) => { haptic.tap(); setTab(v); }} />

@@ -162,7 +162,7 @@ export default function ImportStatement() {
             ) : null}
           </Card>
         ) : null}
-        <T v="footnote" c="label3" style={{ marginHorizontal: 4 }}>Entries already in Kozu are left out. You check everything before it is saved. Delete the CSV afterwards: it is not encrypted.</T>
+        <T v="footnote" c="label3" style={{ marginHorizontal: 4 }}>You check everything before it is saved. Delete the CSV after: it is not encrypted.</T>
       </ScrollView>
     </Page>
   );

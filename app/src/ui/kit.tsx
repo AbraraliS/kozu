@@ -2,12 +2,13 @@
 import * as Haptics from "expo-haptics";
 import { ReactNode, createContext, forwardRef, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Pressable, PressableProps, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle, type TextInputInstance, type ViewInstance } from "react-native";
-import Animated, { Easing, interpolate, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing, interpolate, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, useAnimatedReaction, type SharedValue } from "react-native-reanimated";
 import { create } from "zustand";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { Icon, IconName } from "./Icon";
 import { font, motion, nums, radius, space, springs, type, useTheme } from "./theme";
+import { useLook } from "../lib/appearance";
 import { Logo } from "./Logo";
 import { formatMoney, hiddenMoney, homeCurrency, onHomeCurrency } from "../lib/currency";
 
@@ -48,18 +49,22 @@ export const Press = forwardRef<ViewInstance, PressableProps & { style?: StylePr
 ) {
   const s = useSharedValue(1);
   const reduced = useReducedMotion();
-  const a = useAnimatedStyle(() => ({ transform: [{ scale: s.get() }] }));
+  const jelly = useLook((x) => x.glass) && !reduced;
+  // Glass: a small control swells under the finger and wobbles back like jelly (wide while it is short, then the other
+  // way); rows and cards only sink. Classic: one plain step in and out.
+  const swell = jelly && scaleTo < 0.97;
+  const a = useAnimatedStyle(() => { const v = s.get(); return { transform: swell ? [{ scaleX: v }, { scaleY: 1 + (v - 1) * 0.35 }] : [{ scale: v }] }; });
   const { outer, inner } = splitStyle(style);
   return (
     <Pressable
       ref={ref}
       pressRetentionOffset={16}
       onPressIn={(e) => {
-        if (!reduced) s.set(withTiming(scaleTo, { duration: motion.press, easing: EASE_OUT }));
+        if (!reduced) s.set(swell ? withSpring(1.07, springs.press) : withTiming(scaleTo, { duration: motion.press, easing: EASE_OUT }));
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        s.set(reduced ? 1 : withSpring(1, springs.press));
+        s.set(reduced ? 1 : jelly ? withSpring(1, swell ? springs.jelly : springs.press) : withTiming(1, { duration: motion.press, easing: EASE_OUT }));
         onPressOut?.(e);
       }}
       onPress={(e) => {
@@ -93,6 +98,7 @@ function splitStyle(style: StyleProp<ViewStyle>) {
 /** The lit edge of a glass surface. Sits on top of the content and lets touches through. */
 export function Rim({ radius: r }: { radius: number }) {
   const t = useTheme();
+  if (!t.glass) return null;
   return <View pointerEvents="none" style={{ position: "absolute", inset: 0, borderRadius: r, borderCurve: "continuous", boxShadow: t.rim }} />;
 }
 /** True inside a Card: inputs there use the grey fill so they stay visible on the white card. */
@@ -135,13 +141,13 @@ export function Bubble({ icon, tint, size = 40, filled = false }: { icon: IconNa
   );
 }
 
-export function Row({ icon, tint, tile, title, sub, right, rightSub, rightColor, onPress, last, testID, chevron, children }: {
-  icon?: IconName; tint?: string; tile?: boolean; title: ReactNode; sub?: ReactNode; right?: ReactNode; rightSub?: ReactNode; rightColor?: TProps["c"]; onPress?: () => void; last?: boolean; testID?: string; chevron?: boolean; children?: ReactNode;
+export function Row({ icon, lead, tint, tile, title, sub, right, rightSub, rightColor, onPress, onLongPress, last, testID, chevron, children }: {
+  icon?: IconName; /** Drawn in place of the icon: a person's circle. */ lead?: ReactNode; tint?: string; tile?: boolean; title: ReactNode; sub?: ReactNode; right?: ReactNode; rightSub?: ReactNode; rightColor?: TProps["c"]; onPress?: () => void; onLongPress?: () => void; last?: boolean; testID?: string; chevron?: boolean; children?: ReactNode;
 }) {
   const t = useTheme();
   const body = (
     <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, minHeight: 60, gap: space.m }}>
-      {icon ? (tile ? <Bubble icon={icon} tint={tint || t.accent} size={32} filled /> : <Bubble icon={icon} tint={tint || t.accent} size={38} />) : null}
+      {lead ?? (icon ? (tile ? <Bubble icon={icon} tint={tint || t.accent} size={32} filled /> : <Bubble icon={icon} tint={tint || t.accent} size={38} />) : null)}
       <View style={{ flex: 1, paddingVertical: space.m, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderColor: t.sep, flexDirection: "row", alignItems: "center", gap: space.s, alignSelf: "stretch" }}>
         <View style={{ flex: 1, justifyContent: "center" }}>
           {typeof title === "string" ? <T v="callout" lines={1}>{title}</T> : title}
@@ -159,7 +165,7 @@ export function Row({ icon, tint, tile, title, sub, right, rightSub, rightColor,
     </View>
   );
   return onPress ? (
-    <Press testID={testID} onPress={onPress} scaleTo={0.985} accessibilityRole="button">
+    <Press testID={testID} onPress={onPress} onLongPress={onLongPress} scaleTo={0.985} accessibilityRole="button">
       {body}
     </Press>
   ) : (
@@ -180,7 +186,7 @@ export function Button({ title, onPress, kind = "primary", icon, disabled, loadi
       style={[{ height: small ? 40 : 50, paddingHorizontal: small ? 16 : 24, borderRadius: radius.pill, borderCurve: "continuous", backgroundColor: bg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: disabled ? 0.4 : 1 },
         kind === "secondary" && { borderWidth: StyleSheet.hairlineWidth, borderColor: t.glassLine, boxShadow: t.rim },
         // Tinted glass: a lit top edge and a soft shadow in its own colour.
-        kind === "primary" && { boxShadow: `inset 0px 1px 0px rgba(255,255,255,0.45), inset 0px 0px 0px 1px rgba(255,255,255,0.14)${t.dark ? "" : ", 0px 6px 16px -4px rgba(50,145,255,0.42)"}` }, style]}>
+        kind === "primary" && t.glass && { boxShadow: `inset 0px 1px 0px rgba(255,255,255,0.45), inset 0px 0px 0px 1px rgba(255,255,255,0.14)${t.dark ? "" : ", 0px 6px 16px -4px rgba(50,145,255,0.42)"}` }, style]}>
       {loading ? <Logo size={small ? 22 : 28} loading shadow={false} /> : icon ? <Icon name={icon} size={small ? 18 : 20} color={fg} /> : null}
       <Text style={[small ? type.label : type.headline, { color: fg, opacity: loading ? 0.7 : 1, fontSize: small ? 14 : 16 }]}>{title}</Text>
     </Press>
@@ -209,6 +215,17 @@ export function Chip({ label, active, onPress, onLongPress, icon, testID }: { la
       <Text style={[type.label, { color: active ? t.label : t.label2, fontFamily: font.semibold, fontSize: 14 }, scriptFix(label, 14)]}>{label}</Text>
     </Press>
   );
+}
+
+/** How fast something slides, 0 to 1, for the jelly look: it stretches along the way and gets back its shape on landing. */
+export function useStretch(x: SharedValue<number>, step: number, on: boolean) {
+  const v = useSharedValue(0);
+  useAnimatedReaction(() => x.get(), (now, last) => {
+    if (!on || last == null || !step) return;
+    const speed = Math.min(1, Math.abs(now - last) / (step * 0.12));
+    v.set(v.get() + (speed - v.get()) * 0.35);
+  }, [on, step]);
+  return v;
 }
 
 /** iOS segmented control with a sliding thumb. Tap a segment, or slide a finger along it: the thumb
@@ -242,14 +259,15 @@ export function Segmented<K extends string>({ value, options, onChange }: { valu
     .onFinalize(() => { lens.set(withSpring(0, springs.travel)); scheduleOnRN(setHover, null); });
   const tap = Gesture.Tap().onEnd((e, ok) => { if (ok) scheduleOnRN(pick, at(e.x)); });
   // The lens grows 12% wider and a little taller while it follows the finger, then settles back into the pill.
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { scaleX: 1 + 0.12 * lens.get() }, { scaleY: 1 + 0.2 * lens.get() }] }));
+  const pull = useStretch(x, seg, t.glass && !reduced);
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { scaleX: 1 + 0.12 * lens.get() + pull.get() * 0.26 }, { scaleY: 1 + 0.2 * lens.get() - pull.get() * 0.2 }] }));
   const on = hover ?? idx;
   return (
     <GestureDetector gesture={Gesture.Race(pan, tap)}>
       <View accessibilityRole="tablist" onLayout={(e) => setW(e.nativeEvent.layout.width)}
         style={{ flexDirection: "row", backgroundColor: t.fill, borderRadius: radius.pill, padding: 4 }}>
         {seg ? (
-          <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 4, left: 4, width: seg, height: 36, borderRadius: radius.pill, borderCurve: "continuous", backgroundColor: t.thumb,
+          <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 4, left: 4, width: seg, height: 36, borderRadius: 18, borderCurve: "continuous", backgroundColor: t.thumb,
             boxShadow: t.dark ? "0 2px 8px rgba(0,0,0,0.45)" : "0 2px 8px rgba(0,0,0,0.10), 0 0 0 0.5px rgba(0,0,0,0.04)" }, thumb]} />
         ) : null}
         {options.map(([k, l], i) => (

@@ -19,7 +19,7 @@ import { DarkCtx, space, useTheme } from "../../ui/theme";
 import { VoiceBar } from "./VoiceBar";
 import { WritePage, type WritePageRef } from "./WritePage";
 
-export type WriterRef = { cmd: (...c: Cmd) => void; setTitle: (s: string) => void; scan: () => void; voice: () => void; draw: () => void };
+export type WriterRef = { cmd: (...c: Cmd) => void; setTitle: (s: string) => void; scan: () => void; photo: () => void; voice: () => void; draw: () => void };
 type Props = {
   title: string | null;
   blocks: Block[];
@@ -72,7 +72,7 @@ export const Writer = forwardRef<WriterRef, Props>(function Writer({ header, pan
   };
   const startVoice = () => { Keyboard.dismiss(); cmd("blur"); setVoice(true); };
   const draw = () => { cmd("blur"); web.current?.draw(); };
-  useImperativeHandle(ref, () => ({ cmd, setTitle: (s) => web.current?.setTitle(s), scan: () => void addPhotos(true), voice: startVoice, draw }));
+  useImperativeHandle(ref, () => ({ cmd, setTitle: (s) => web.current?.setTitle(s), scan: () => void addPhotos(true), photo: () => void addPhotos(false), voice: startVoice, draw }));
 
   const openAdd = () => {
     const from = (id: string, icon: IconName): MenuItem[] => {
@@ -102,6 +102,7 @@ export const Writer = forwardRef<WriterRef, Props>(function Writer({ header, pan
   const mark = (icon: IconName, label: string, m: MarkCode) => tool(icon, label, () => cmd("mark", m), !!state?.marks.includes(m));
   const listed = !!state?.k && ["c", "b", "n", "tg", "t"].includes(state.k);
   const bottom = keys ? 0 : insets.bottom;
+  const [styles, setStyles] = useState(false);
   return (
     <DarkCtx.Provider value={page.look.dark}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: page.look.bg }}>
@@ -125,22 +126,31 @@ export const Writer = forwardRef<WriterRef, Props>(function Writer({ header, pan
               }} />
             ) : (
               <Bar bottom={bottom} end={end}>
-                {tool("add", "Insert", openAdd)}
-                {tool("undo", "Undo", () => cmd("undo"), false, !state?.undo)}
-                {tool("redo", "Redo", () => cmd("redo"), false, !state?.redo)}
-                {kind("checklist", "Checklist", "c")}
-                {kind("bullets", "Bullets", "b")}
-                {kind("numbers", "Numbers", "n")}
-                {kind("heading", "Heading", "h")}
-                {mark("bold", "Bold", "b")}
-                {mark("italic", "Italic", "i")}
-                {mark("underline", "Underline", "u")}
-                {mark("strike", "Strike", "s")}
-                {mark("marker", "Highlight", "h")}
-                {listed ? tool("indent", "Indent", () => cmd("indent", 1)) : null}
-                {listed && state?.ind ? tool("outdent", "Outdent", () => cmd("indent", -1)) : null}
-                {tool("draw", "Draw", draw)}
-                {tool("mic", "Voice", startVoice)}
+                {styles ? (
+                  <>
+                    {tool("close", "Close styles", () => setStyles(false))}
+                    {kind("heading", "Heading", "h")}
+                    {mark("bold", "Bold", "b")}
+                    {mark("italic", "Italic", "i")}
+                    {mark("underline", "Underline", "u")}
+                    {mark("marker", "Highlight", "h")}
+                    {mark("strike", "Strike", "s")}
+                    {kind("numbers", "Numbers", "n")}
+                    {listed ? tool("indent", "Indent", () => cmd("indent", 1)) : null}
+                    {listed && state?.ind ? tool("outdent", "Outdent", () => cmd("indent", -1)) : null}
+                  </>
+                ) : (
+                  <>
+                    {tool("add", "Insert", openAdd)}
+                    {kind("checklist", "Checklist", "c")}
+                    {kind("bullets", "Bullets", "b")}
+                    {tool("bold", "Text styles", () => setStyles(true), !!state?.marks.length || state?.k === "h")}
+                    {tool("photo", "Photo", () => void addPhotos(false))}
+                    {tool("mic", "Voice", startVoice)}
+                    {tool("undo", "Undo", () => cmd("undo"), false, !state?.undo)}
+                    {state?.redo ? tool("redo", "Redo", () => cmd("redo")) : null}
+                  </>
+                )}
               </Bar>
             )}
           </>
@@ -154,7 +164,10 @@ export const Writer = forwardRef<WriterRef, Props>(function Writer({ header, pan
 function Bar({ children, end, bottom }: { children: ReactNode; end?: ReactNode; bottom: number }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.s, paddingTop: 5, paddingBottom: bottom + 5, borderTopWidth: 0.5, borderColor: t.sep }}>
+    // Glass: a pill that floats over the page. Classic: a plain bar on its bottom edge.
+    <View style={[{ flexDirection: "row", alignItems: "center" }, t.glass
+      ? { marginHorizontal: space.m, marginTop: 6, marginBottom: bottom + 8, padding: 4, borderRadius: 26, borderCurve: "continuous", overflow: "hidden", backgroundColor: t.glassFill, boxShadow: t.rim }
+      : { paddingHorizontal: space.s, paddingTop: 5, paddingBottom: bottom + 5, borderTopWidth: 0.5, borderColor: t.sep }]}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flex: 1 }} contentContainerStyle={{ alignItems: "center" }}>{children}</ScrollView>
       {end}
     </View>
@@ -165,7 +178,7 @@ export function Tool({ icon, label, onPress, on, off, tint, testID }: { icon: Ic
   const t = useTheme();
   return (
     <Press testID={testID} onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!on, disabled: !!off }} scaleTo={0.9}
-      style={{ width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.accentSoft : "transparent" }}>
+      style={{ width: 44, height: 44, borderRadius: t.glass ? 22 : 14, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.accentSoft : "transparent" }}>
       <Icon name={icon} size={22} color={tint || (off ? t.label3 : on ? t.accent : t.label2)} />
     </Press>
   );

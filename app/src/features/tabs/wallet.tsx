@@ -11,6 +11,7 @@ import { toast } from "../../ui/toast";
 import { ownerOf, useWalletFolder } from "../../lib/tabs";
 import { CARD_ICON, Icon } from "../../ui/Icon";
 import { Card, Chip, Empty, IconButton, Press, Row, Section, T } from "../../ui/kit";
+import { Tiles } from "../../ui/glassy";
 import { Fab, Screen } from "../../ui/Screen";
 import { CARD_RATIO } from "../../ui/WalletCard";
 import { WalletStack } from "../../ui/WalletStack";
@@ -45,13 +46,20 @@ export default function Wallet() {
   const peek = Math.round(ch * 0.27);
   const soon = items.flatMap((c) => expiries(c).filter((e) => e.days <= 60).map((e) => ({ c, e }))).sort((a, b) => a.e.days - b.e.days);
   return (
-    <Screen topButtons={5} testID="wallet" title={folder ? `${folder}'s cards` : "Wallet"} {...pull}>
+    <Screen topButtons={2} testID="wallet" title={folder ? `${folder}'s cards` : "Wallet"} {...pull}>
       {folder ? (
         <Press testID="folder-back" onPress={() => openFolder("")} scaleTo={0.97} style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: t.fill, marginBottom: space.m }}>
           <Icon name="back" size={16} color={t.label} />
           <T v="label">My cards</T>
         </Press>
       ) : null}
+      {folder ? null : (
+        <Tiles style={{ marginBottom: space.l }} items={[
+          { testID: "passwords", icon: "lock", label: "Passwords", onPress: () => router.push("/passwords") },
+          { testID: "photos", icon: "photo", label: "Photos", onPress: () => router.push("/photos") },
+          { testID: "scan-qr", icon: "qr", label: "Scan QR", onPress: () => router.push({ pathname: "/qr", params: { mode: "view" } }) },
+        ]} />
+      )}
       {cards.length ? (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8, marginBottom: space.l }}>
@@ -97,7 +105,7 @@ export default function Wallet() {
             })}
           </Press>
           {!folder ? <Folders list={folders} onOpen={openFolder} /> : null}
-          <Empty title={folder ? `No cards for ${folder} yet` : "Your wallet is empty"} sub="Scan a bank card, Aadhaar, PAN, licence or any pass. Kozu reads it and fills the details." action="Scan a card" onAction={() => router.push("/card-new")} />
+          <Empty title={folder ? `No cards for ${folder} yet` : "Your wallet is empty"} sub="Scan a card, ID or pass. Kozu fills the details." action="Scan a card" onAction={() => router.push("/card-new")} />
         </View>
       )}
     </Screen>

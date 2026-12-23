@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:background="@drawable/kozu_w_glass" android:theme="@android:style/Theme.DeviceDefault.DayNight" >
+  <FrameLayout android:id="@+id/kozu_t0" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@string/kozu_widget_voice">
+    <ImageView android:tint="#FF16171C" android:layout_width="30dp" android:layout_height="30dp" android:layout_gravity="center" android:src="@drawable/kozu_w_mic" android:importantForAccessibility="no" />
+  </FrameLayout>
+</LinearLayout>

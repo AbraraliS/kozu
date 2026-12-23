@@ -36,7 +36,7 @@ export default function Audit() {
         keyExtractor={(e, i) => `${e.id}-${e.what}-${i}`}
         initialNumToRender={20}
         contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 40 }}
-        ListEmptyComponent={<Empty icon="clock" title="No changes yet" sub="Entries you add, edit or delete show here." />}
+        ListEmptyComponent={<Empty icon="clock" title="No changes yet" sub="Changes show here." />}
         renderItem={({ item: e, index }) => (
           <Press testID={`audit-${index}`} disabled={e.what === "deleted"} onPress={() => (e.what === "deleted" ? router.push("/bin") : router.push({ pathname: "/entry", params: { id: e.id } }))} scaleTo={0.99}
             style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11, borderBottomWidth: 0.5, borderColor: t.sep }}>

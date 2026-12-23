@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
 import { Icon, type IconName } from "./Icon";
 import { T, haptic } from "./kit";
-import { font, radius, springs, useTheme } from "./theme";
+import { font, motion, radius, springs, useTheme } from "./theme";
 
 export type MenuItem = { label: string; icon: IconName; onPress: () => void; danger?: boolean; testID?: string };
 type Menu = { title?: string; sub?: string; items: MenuItem[]; at?: { x: number; y: number } };
@@ -50,15 +50,15 @@ export function MenuHost() {
   // Grow out of the touched point.
   const origin = `${Math.max(0, Math.min(WIDTH, at.x - left))}px ${below ? 0 : height}px`;
   return (
-    <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={{ position: "absolute", inset: 0, zIndex: 1000 }}>
+    <Animated.View entering={FadeIn.duration(motion.popIn)} exiting={FadeOut.duration(motion.popOut)} style={{ position: "absolute", inset: 0, zIndex: 1000 }}>
       <Pressable style={{ flex: 1 }} onPress={closeMenu} accessibilityLabel="Close menu">
-        <View style={{ position: "absolute", inset: 0, backgroundColor: t.dark ? "rgba(0,0,0,0.45)" : "rgba(0,0,0,0.18)" }} />
+        <View style={{ position: "absolute", inset: 0, backgroundColor: t.scrim }} />
       </Pressable>
       <View pointerEvents="box-none" style={{ position: "absolute", left, top }}>
-        {/* Reference popup "grow": out of the touched point on a soft spring (period 0.94 s, ζ 0.82). */}
-        <Animated.View entering={ZoomIn.springify().mass(1).stiffness(springs.menuOpen.stiffness).damping(springs.menuOpen.damping).withInitialValues({ transform: [{ scale: 0.55 }] })}
-          exiting={ZoomOut.duration(120)} style={{ width: WIDTH, transformOrigin: origin }}>
-          <Glass radius={radius.l} strong>
+        {/* Reference popup "grow": out of the touched point on a quick, soft spring. */}
+        <Animated.View entering={ZoomIn.springify().mass(1).stiffness(springs.menuOpen.stiffness).damping(springs.menuOpen.damping).withInitialValues({ transform: [{ scale: 0.8 }] })}
+          exiting={ZoomOut.duration(motion.popOut)} style={{ width: WIDTH, transformOrigin: origin }}>
+          <Glass live radius={radius.l} strong wave={[1, Math.max(0, Math.min(WIDTH, at.x - left)), below ? 0 : height]}>
           {m.title ? (
             <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4 }}>
               <T v="footnote" c="label2" lines={1} style={{ fontFamily: font.semibold }}>{m.title}</T>
@@ -67,7 +67,7 @@ export function MenuHost() {
           ) : null}
           <ScrollView style={{ maxHeight: height - head }} contentContainerStyle={{ padding: 6 }} bounces={false} showsVerticalScrollIndicator={false}>
           {m.items.map((it, i) => (
-            <Pressable key={`${i}:${it.label}`} testID={it.testID} onPress={() => { closeMenu(); haptic.tap(); setTimeout(it.onPress, 60); }}
+            <Pressable key={`${i}:${it.label}`} testID={it.testID} onPress={() => { closeMenu(); haptic.tap(); setTimeout(it.onPress, 20); }}
               style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", height: 46, paddingHorizontal: 14, gap: 10, borderRadius: radius.m, borderCurve: "continuous", backgroundColor: pressed ? t.fill2 : "transparent" })}>
               <T v="callout" style={{ flex: 1, color: it.danger ? t.red : t.label, fontFamily: font.medium, fontSize: 15 }}>{it.label}</T>
               <Icon name={it.icon} size={20} color={it.danger ? t.red : t.label} />

@@ -1,0 +1,88 @@
+# IPO sections and quick edits, buying and selling an investment, the classic style.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "tab-khata" }
+- tapOn: "Places"
+- scrollUntilVisible: { element: { id: "open-ipo" }, direction: UP, timeout: 8000 }
+- tapOn: { id: "open-ipo" }
+- tapOn: "Add an IPO"
+- extendedWaitUntil: { visible: { id: "ipo-name" }, timeout: 5000 }
+- tapOn: { id: "ipo-name" }
+- inputText: "Sample Foods"
+- tapOn: { id: "ipo-price" }
+- inputText: "100"
+- tapOn: { id: "ipo-lot" }
+- inputText: "150"
+- hideKeyboard
+- takeScreenshot: shots/36-ipo-new
+- scrollUntilVisible: { element: { id: "demat-add" }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: "demat-add" }
+- extendedWaitUntil: { visible: { id: "demat-save" }, timeout: 5000 }
+- takeScreenshot: shots/37-demat
+- tapOn: { id: "demat-save" }
+- extendedWaitUntil: { visible: { id: "ipo-save" }, timeout: 5000 }
+- tapOn: { id: "ipo-save" }
+- extendedWaitUntil: { visible: { id: "ipo-page" }, timeout: 8000 }
+- takeScreenshot: shots/38-ipo
+- tapOn: { id: "ipo-day-listOn" }
+- extendedWaitUntil: { visible: { id: "date-picker" }, timeout: 3000 }
+- back
+- tapOn: { id: "edit-app-Me" }
+- extendedWaitUntil: { visible: { id: "app-lots-more" }, timeout: 5000 }
+- tapOn: { id: "app-lots-more" }
+- assertVisible: { id: "app-lots", text: "2" }
+- takeScreenshot: shots/39-ipo-app
+- tapOn: { id: "app-save" }
+- extendedWaitUntil: { visible: "Me · 2 lots", timeout: 5000 }
+- tapOn: { id: "allotted-Me" }
+- tapOn: "1 lot"
+- extendedWaitUntil: { visible: { id: "ipo-now-row" }, timeout: 5000 }
+- tapOn: { id: "ipo-now-row" }
+- tapOn: { id: "step-price" }
+- inputText: "120"
+- tapOn: { id: "step-save" }
+- extendedWaitUntil: { visible: "Not sold yet", timeout: 5000 }
+- scrollUntilVisible: { element: { id: "ipo-moves-toggle" }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: "ipo-moves-toggle" }
+- takeScreenshot: shots/40-ipo-holding
+- back
+- extendedWaitUntil: { visible: "Holding shares", timeout: 5000 }
+- takeScreenshot: shots/41-ipos
+- back
+- tapOn: { id: "open-invest" }
+- tapOn: "Add investment"
+- tapOn: { id: "type-stock" }
+- tapOn: { id: "h-name" }
+- inputText: "Sample Steel"
+- tapOn: { id: "h-invested" }
+- inputText: "1000"
+- tapOn: { id: "h-units" }
+- inputText: "10"
+- hideKeyboard
+- tapOn: { id: "holding-save" }
+- extendedWaitUntil: { visible: { id: "holding-Sample Steel" }, timeout: 5000 }
+- tapOn: { id: "holding-Sample Steel" }
+- extendedWaitUntil: { visible: { id: "h-sell" }, timeout: 5000 }
+- takeScreenshot: shots/42-holding
+- tapOn: { id: "h-sell" }
+- extendedWaitUntil: { visible: { id: "trade-units" }, timeout: 5000 }
+- tapOn: { id: "trade-units" }
+- inputText: "4"
+- tapOn: { id: "trade-amount" }
+- inputText: "600"
+- assertVisible: { id: "trade-gain" }
+- takeScreenshot: shots/43-trade
+- tapOn: { id: "trade-save" }
+- extendedWaitUntil: { visible: { id: "invest-earned" }, timeout: 5000 }
+- takeScreenshot: shots/44-invest
+- back
+- tapOn: { id: "settings" }
+- tapOn: { id: "set-look" }
+- tapOn: "Classic"
+- takeScreenshot: shots/45-classic
+- assertVisible: { id: "set-widget" }
+- back
+- back
+- takeScreenshot: shots/46-classic-khata

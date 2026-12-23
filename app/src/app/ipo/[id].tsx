@@ -1,18 +1,23 @@
 // One IPO: every demat it was applied from, with one-tap actions. The khata follows by itself.
 import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import { Linking, View, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { STAGE, Stat, appLine, askFor, tintOf, useMoney } from "../../features/ipo";
+import { STAGE, STAGE_TITLE, Stat, appLine, askFor, confirmDelete, tintOf, useMoney } from "../../features/ipo";
 import { friendlyError } from "../../lib/errors";
 import { copySecret } from "../../lib/clip";
 import { useAccounts, useSettings } from "../../lib/hooks";
-import { DEMAT_IDS, calc, effects, ipoTotals, noBank, noneAllotted, patchApp, planTxns, setResult, stageOf, type Ipo, type IpoApp } from "../../lib/ipo";
+import { byStage, calc, dematIds, dematWord, dropApp, effects, ipoTotals, noBank, noneAllotted, patchApp, planTxns, setResult, stageOf, type Ipo, type IpoApp } from "../../lib/ipo";
 import { REGISTRARS, dropHint, liveHints, type IpoHint } from "../../lib/ipohints";
-import { removeIpo, saveIpo } from "../../lib/ipoStore";
+import { saveIpo } from "../../lib/ipoStore";
 import { isLiquid, today } from "../../lib/money";
+import { inIndia } from "../../lib/currency";
+import { DatePicker } from "../../ui/DatePicker";
+import { Icon } from "../../ui/Icon";
 import { away, useVault } from "../../lib/vault";
 import { shortDay } from "../../ui/DateField";
-import { Amount, Bubble, Button, Card, Empty, IconButton, Press, Row, Section, T, haptic } from "../../ui/kit";
+import { Avatar, Badge, Fold } from "../../ui/glassy";
+import { Amount, Bubble, Button, Card, Empty, IconButton, Press, Row, T, haptic } from "../../ui/kit";
 import { openMenu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { Page } from "../../ui/Page";
@@ -27,6 +32,7 @@ export default function IpoPage() {
 
   const accounts = useAccounts();
   const demats = useSettings().demats || [];
+  const [picking, setPicking] = useState<"closeOn" | "allotOn" | "listOn" | null>(null);
 
   const bar = (title: string, right?: React.ReactNode) => (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
@@ -35,7 +41,7 @@ export default function IpoPage() {
       {right || <View style={{ width: 40 }} />}
     </View>
   );
-  if (!ipo) return <Page>{bar("IPO")}<Empty icon="invest" title="This IPO is not here" sub="It may have been deleted. Look in the recycle bin." /></Page>;
+  if (!ipo) return <Page>{bar("IPO")}<Empty icon="invest" title="This IPO is not here" sub="Look in the recycle bin." /></Page>;
 
   /** Save a change with a haptic and a way back. */
   const apply = async (next: Ipo, said: string) => {
@@ -55,20 +61,16 @@ export default function IpoPage() {
       { label: "Another number", icon: "edit", onPress: () => step("allot", a) },
     ] });
   };
+  const editApp = (a: IpoApp) => router.push({ pathname: "/ipo-app", params: { id: ipo.id, app: a.id } });
   const idsOf = (a: IpoApp) => demats.find((d) => d.id === a.demat)?.ids;
   const more = (a: IpoApp) => openMenu({ title: a.name, sub: a.broker, items: [
-    ...DEMAT_IDS.filter((x) => idsOf(a)?.[x.key]).map((x) => ({ label: `Copy ${x.label}`, icon: "copy" as const, onPress: () => { copySecret(x.label, idsOf(a)![x.key]!).catch(() => {}); } })),
+    ...dematIds().filter((x) => idsOf(a)?.[x.key]).map((x) => ({ label: `Copy ${x.label}`, icon: "copy" as const, onPress: () => { copySecret(x.label, idsOf(a)![x.key]!).catch(() => {}); } })),
     ...(a.result ? [{ label: "Change the result", icon: "undo" as const, onPress: () => apply(patchApp(ipo, a.id, { result: undefined, shares: undefined, resultOn: undefined, sells: undefined }), "Waiting again") }] : []),
     ...(!a.mine ? [{ label: "Part of the money came", icon: "in" as const, onPress: () => step("got", a) }] : []),
-    { label: "Edit", icon: "edit" as const, onPress: () => router.push({ pathname: "/ipo-edit", params: { id: ipo.id } }) },
+    { label: "Edit this application", icon: "edit" as const, onPress: () => editApp(a) },
+    ...(ipo.apps.length > 1 ? [{ label: "Take it off this IPO", icon: "trash" as const, danger: true, onPress: () => apply(dropApp(ipo, a.id), `${a.name} taken off`) }] : []),
   ] });
-  const del = () => openMenu({ title: `Delete ${ipo.name}?`, sub: "Its khata entries go too.", items: [{ label: "Delete", icon: "trash", danger: true, onPress: async () => {
-    try {
-      const undo = await removeIpo(ipo.id);
-      toast("IPO deleted", { action: { label: "Undo", run: () => { undo().catch(() => {}); } } });
-      router.canGoBack() ? router.back() : router.replace("/ipo");
-    } catch (e) { toast(friendlyError(e), { error: true }); }
-  } }] });
+  const del = () => confirmDelete(ipo, () => (router.canGoBack() ? router.back() : router.replace("/ipo")));
 
   /** The registrar's own page; the PAN is typed there. Kozu remembers which one this IPO uses. */
   const openPage = (id_: string) => {
@@ -92,7 +94,7 @@ export default function IpoPage() {
     const open = ipo.apps.filter((a) => !a.result);
     const one = open.find((a) => a.id === h.app) || (open.length === 1 ? open[0] : undefined);
     if (one) return useHint(h, one);
-    openMenu({ title: "Which demat?", items: open.map((a) => ({ label: a.name, icon: "person" as const, onPress: () => useHint(h, a) })) });
+    openMenu({ title: `Which ${dematWord()}?`, items: open.map((a) => ({ label: a.name, icon: "person" as const, onPress: () => useHint(h, a) })) });
   };
   const hints = liveHints(ipo);
   const plan = planTxns(ipo);
@@ -105,7 +107,9 @@ export default function IpoPage() {
   const sum = ipoTotals([ipo]);
   const waiting = ipo.apps.filter((a) => !a.result);
   const out = sum.blocked + sum.withThem;
-  const dates = [ipo.closeOn && `Closes ${shortDay(ipo.closeOn)}`, ipo.allotOn && `Allotment ${shortDay(ipo.allotOn)}`, ipo.listOn && `Lists ${shortDay(ipo.listOn)}`].filter(Boolean).join(" · ");
+  const DAYS = [["closeOn", "Closes"], ["allotOn", "Allotment"], ["listOn", "Lists"]] as const;
+  const holding = ipo.apps.some((a) => calc(ipo, a).left > 0);
+  const groups = byStage(ipo.apps, (a) => stageOf(ipo, a));
   return (
     <Page>
       {bar(ipo.name, <IconButton testID="ipo-more" icon="more" label="More" onPress={() => openMenu({ title: ipo.name, items: [
@@ -117,7 +121,6 @@ export default function IpoPage() {
           <T v="footnote" c="label2">{waiting.length === ipo.apps.length ? "Applied for" : "My profit"}</T>
           <Amount testID="ipo-total" value={waiting.length === ipo.apps.length ? out : sum.profit} v="hero" roll />
           <T v="footnote" c="label2" style={{ marginTop: 2 }}>{money(ipo.price)} a share · {ipo.lot} in a lot</T>
-          {dates ? <T v="footnote" c="label2" style={{ marginTop: 2 }}>{dates}</T> : null}
           {waiting.length < ipo.apps.length && (out || sum.due || sum.paper) ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.m, marginTop: space.l }}>
               {out ? <Stat label="Still waiting" value={money(out)} /> : null}
@@ -125,7 +128,23 @@ export default function IpoPage() {
               {sum.paper ? <Stat label="Not sold yet" value={money(sum.paper, true)} color={sum.paper > 0 ? t.green : t.red} /> : null}
             </View>
           ) : null}
+          {/* The three days, changed with one tap. */}
+          <View style={{ flexDirection: "row", gap: 8, marginTop: space.l }}>
+            {DAYS.map(([k, label]) => (
+              <Press key={k} testID={`ipo-day-${k}`} onPress={() => { haptic.tap(); setPicking(k); }} accessibilityRole="button" accessibilityLabel={`${label}: ${ipo[k] ? shortDay(ipo[k]) : "not set"}. Change`}
+                style={{ flex: 1, minHeight: 52, borderRadius: 16, backgroundColor: t.fill, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+                <T v="caption" c="label2" lines={1}>{label}</T>
+                <T v="label" c={ipo[k] ? "label" : "accent"} lines={1}>{ipo[k] ? shortDay(ipo[k]) : "Set"}</T>
+              </Press>
+            ))}
+          </View>
         </Card>
+        {holding ? (
+          <Card pad={false}>
+            <Row testID="ipo-now-row" icon="chart" tint={t.accent} title="Price now" right={ipo.now ? money(ipo.now) : "Add"} rightColor={ipo.now ? "label" : "accent"} chevron last
+              onPress={() => router.push({ pathname: "/ipo-step", params: { id: ipo.id, app: ipo.apps[0].id, kind: "now" } })} />
+          </Card>
+        ) : null}
         {hints.map((h) => {
           const who = ipo.apps.find((a) => a.id === h.app)?.name;
           return (
@@ -144,7 +163,7 @@ export default function IpoPage() {
             <Row testID="ipo-no-bank" icon="bank" tint={t.orange} title="Pick the bank" sub={`Not in your khata yet: ${lost.map((a) => a.name).join(", ")}`} chevron last onPress={fixBank} />
           </Card>
         ) : null}
-        {waiting.length ? (
+        {waiting.length && inIndia() ? (
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button testID="ipo-check" title="Check allotment" icon="globe" kind="secondary" small style={{ flex: 1 }} onPress={check} />
             {ipo.registrar ? <IconButton icon="edit" label="Change the registrar" size={44} onPress={pickPage} /> : null}
@@ -153,17 +172,21 @@ export default function IpoPage() {
         {waiting.length > 1 ? (
           <Button testID="ipo-none" title={waiting.length === ipo.apps.length ? "None allotted" : "The rest got none"} icon="close" kind="secondary" small onPress={() => apply(noneAllotted(ipo, today()), "Marked not allotted")} />
         ) : null}
-        {ipo.apps.map((a) => {
-          const st = stageOf(ipo, a);
+        {groups.map((g) => (
+          <View key={g.stage} style={{ gap: space.m }}>
+        {groups.length > 1 ? <T v="headline" style={{ marginTop: space.s, marginLeft: 4 }}>{STAGE_TITLE[g.stage]}</T> : null}
+        {g.items.map((a) => {
+          const st = g.stage;
           const c = calc(ipo, a);
           return (
             <Card key={a.id} testID={`ipo-app-${a.name}`}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
-                <Bubble icon={STAGE[st].icon} tint={tintOf(t, st)} size={38} />
-                <View style={{ flex: 1 }}>
+                <Avatar name={a.name} size={38} />
+                <Press testID={`edit-app-${a.name}`} onPress={() => editApp(a)} scaleTo={0.99} accessibilityRole="button" accessibilityLabel={`Edit ${a.name}`} style={{ flex: 1, minHeight: 44, justifyContent: "center" }}>
                   <T v="callout" lines={1}>{a.name}{a.lots > 1 ? ` · ${a.lots} lots` : ""}</T>
                   <T v="footnote" c="label2" lines={2}>{appLine(ipo, a, money)}</T>
-                </View>
+                </Press>
+                {a.result === "no" ? <Badge label="Not allotted" /> : a.result === "yes" && !c.sold ? <Badge tone="green" dot label="Allotted" /> : null}
                 {c.sold ? <T v="callout" num c={c.profit > 0 ? "green" : c.profit < 0 ? "red" : "label2"}>{money(c.profit, true)}</T> : null}
                 <IconButton icon="more" label={`More for ${a.name}`} size={36} onPress={() => more(a)} />
               </View>
@@ -195,8 +218,11 @@ export default function IpoPage() {
             </Card>
           );
         })}
+          </View>
+        ))}
+        <Button testID="ipo-add-app" title={`Add or remove a ${dematWord()}`} icon="people" kind="secondary" small onPress={() => router.push({ pathname: "/ipo-edit", params: { id: ipo.id } })} />
         {plan.length ? (
-          <Section title="In your accounts">
+          <Fold testID="ipo-moves-toggle" title="In your accounts" count={plan.length}>
             <Card testID="ipo-moves">
               {plan.map((p) => (
                 <View key={p.ipoKey} accessible accessibilityLabel={`${shortDay(p.date)}, ${nameOf(p.from) || p.category} to ${nameOf(p.to) || p.category}, ${money(p.amount)}`} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -218,11 +244,12 @@ export default function IpoPage() {
                 </View>
               ) : null}
             </Card>
-          </Section>
+          </Fold>
         ) : null}
         {ipo.note ? <T v="footnote" c="label2" style={{ marginHorizontal: 4 }}>{ipo.note}</T> : null}
-        <T v="footnote" c="label3" style={{ marginHorizontal: 4 }}>{ipo.book === false ? "Only tracked here, not in your khata." : "Your khata is updated by itself."}</T>
+        {ipo.book === false ? <T v="footnote" c="label3" style={{ marginHorizontal: 4 }}>Not in your khata.</T> : null}
       </ScrollView>
+      <DatePicker visible={!!picking} onClose={() => setPicking(null)} mode="day" value={(picking && ipo[picking]) || today()} onPick={(v) => { if (picking) apply({ ...ipo, [picking]: v }, `${DAYS.find((d) => d[0] === picking)![1]} ${shortDay(v)}`); }} future />
     </Page>
   );
 }

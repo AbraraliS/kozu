@@ -4,6 +4,7 @@ import * as Print from "expo-print";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useFill } from "../../lib/fillai";
 import { BackHandler, Keyboard, Pressable, ScrollView, Share, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -26,6 +27,7 @@ import { Glass } from "../../ui/Glass";
 import { Icon, type IconName } from "../../ui/Icon";
 import { Button, Chip, IconButton, Press, T, haptic } from "../../ui/kit";
 import { Page } from "../../ui/Page";
+import { openMenu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { font, radius, space, useTheme } from "../../ui/theme";
 
@@ -67,7 +69,7 @@ function LockedNote({ onOpen }: { onOpen: () => void }) {
 function NoteEditor() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { id, tpl, folder, own } = useLocalSearchParams<{ id: string; tpl?: string; folder?: string; own?: string }>();
+  const { id, tpl, folder, own, start } = useLocalSearchParams<{ id: string; tpl?: string; folder?: string; own?: string; start?: string }>();
   const settings = useSettings();
   const notes = useNotes();
   // What the note was when it opened; the page and `cur` hold it from here on.
@@ -75,7 +77,8 @@ function NoteEditor() {
     const data = useVault.getState().data.note as Record<string, Note>;
     if (id !== "new" && data[id]) return data[id] as Partial<Note>;
     if (own && data[own]?.tpl) { const { title, blocks, style, cover, emoji, labels } = data[own]; return { title, blocks, style, cover, emoji, labels } as Partial<Note>; }
-    return { ...fromTemplate(tpl || "blank"), folder: folder || undefined } as Partial<Note>;
+    const words = useFill.getState().take("note")?.form as { title?: string; remindAt?: number } | undefined; // "remind me to..." from Today
+    return { ...fromTemplate(tpl || "blank"), folder: folder || undefined, ...(words ? { title: words.title || "", remindAt: words.remindAt } : {}) } as Partial<Note>;
   }, []);
   const isNew = !first.id;
   const [title, setTitle] = useState(first.title || "");
@@ -86,6 +89,7 @@ function NoteEditor() {
   const drawTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const page = useRef<WriterRef>(null);
   const [state, setState] = useState<PageState | null>(null);
+  const begun = useRef(!start);
   const [panel, setPanel] = useState<Panel>(null);
   useEffect(() => {
     if (!panel) return;
@@ -237,7 +241,7 @@ function NoteEditor() {
   ) : panel === "style" ? (
     <StylePanel style={meta.style || (meta.color ? { ...settings.noteStyle, tint: tintOfColor(meta.color) } : settings.noteStyle) || {}}
       // Older Kozu versions know only one plain colour, so that is kept beside the full look.
-      onChange={(s) => setMeta({ style: s, color: s?.tint ? TINTS.find((x) => x.id === s.tint)?.light[0] || "" : "" })} />
+      onChange={(s) => setMeta({ style: s, color: s?.tint ? TINTS.find((x) => x.id === s.tint)?.light || "" : "" })} />
   ) : panel === "labels" ? (
     <View style={{ gap: 12 }}>
       <PickOrAdd title="Labels" items={known} on={labels} placeholder="New label" onToggle={(l) => setMeta({ labels: labels.includes(l) ? labels.filter((x) => x !== l) : [...labels, l] })} />
@@ -272,17 +276,21 @@ function NoteEditor() {
       }} />
   ) : (
     <ScrollView style={{ maxHeight: 440 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-      <MenuRow testID="note-style" icon="star" label="Look" onPress={go("style")} />
-      <MenuRow testID="note-cover" icon="photo" label="Cover and icon" onPress={go("cover")} />
-      <MenuRow testID="note-labels" icon="folder" label="Folder and labels" onPress={go("labels")} />
-      <MenuRow testID="note-remind" icon="bell" label="Remind me" onPress={go("remind")} />
+      <View style={{ flexDirection: "row", gap: 6, marginBottom: 8 }}>
+        <Big testID="note-remind" icon="bell" label="Remind" on={!!meta.remindAt} onPress={go("remind")} />
+        <Big testID="note-labels" icon="folder" label="Folder" on={!!meta.folder || !!labels.length} onPress={go("labels")} />
+        <Big testID="note-style" icon="star" label="Look" onPress={go("style")} />
+        <Big testID="note-lock" icon={meta.locked ? "fingerprint" : "lock"} label={meta.locked ? "Unlock" : "Lock"} on={!!meta.locked} onPress={() => { setPanel(null); setMeta({ locked: !meta.locked || undefined }); toast(meta.locked ? "Lock removed" : "Locked. Kept out of search, Kozu AI and the web."); }} />
+      </View>
+      <MenuRow testID="note-sharerow" icon="share" label="Share" onPress={() => { setPanel(null); openMenu({ title: "Share", items: [
+        { label: "As text", icon: "share", onPress: () => { void away(() => Share.share({ message: noteToMarkdown(cur.current) })).catch(() => {}); } },
+        { label: "As PDF", icon: "pdf", testID: "note-pdf", onPress: () => void pdf() },
+        { label: "As a private link", icon: "link", testID: "note-share", onPress: () => void needSaved(() => router.push({ pathname: "/note-share", params: { id: nid } })) },
+      ] }); }} />
       <MenuRow testID="note-findrow" icon="find" label="Find in note" onPress={go("find")} />
-      {row("share", "Share as text", () => away(() => Share.share({ message: noteToMarkdown(cur.current) })).catch(() => {}))}
-      {row("pdf", "Share as PDF", pdf, { testID: "note-pdf" })}
-      {row("link", "Share link", () => needSaved(() => router.push({ pathname: "/note-share", params: { id: nid } })), { testID: "note-share" })}
+      <MenuRow testID="note-cover" icon="photo" label="Cover and icon" onPress={go("cover")} />
       {row("history", "Earlier versions", () => needSaved(() => router.push({ pathname: "/note-versions", params: { id: nid } })), { testID: "note-versions" })}
-      {row("copy", "Save as template", async () => { const { title: ti, blocks: b, meta: m } = cur.current; await useVault.getState().put("note", { title: ti || "My template", blocks: b.map((x) => (x.k === "c" ? { ...x, done: false } : x)), style: m.style, emoji: m.emoji, cover: m.cover, labels: m.labels, tpl: true } as any); toast("Saved. Find it under New note."); }, { testID: "note-template" })}
-      {row(meta.locked ? "fingerprint" : "lock", meta.locked ? "Remove lock" : "Lock this note", () => { setMeta({ locked: !meta.locked || undefined }); toast(meta.locked ? "Lock removed" : "Locked. It asks for your fingerprint, and stays out of search, Kozu AI and the web."); }, { testID: "note-lock" })}
+      {row("copy", "Save as template", async () => { const { title: ti, blocks: b, meta: m } = cur.current; await useVault.getState().put("note", { title: ti || "My template", blocks: b.map((x) => (x.k === "c" ? { ...x, done: false } : x)), style: m.style, emoji: m.emoji, cover: m.cover, labels: m.labels, tpl: true } as any); toast("Saved. Find it under Notes › More › Templates."); }, { testID: "note-template" })}
       {row("box", meta.archived ? "Move out of archive" : "Archive", () => { setMeta({ archived: !meta.archived }); toast(meta.archived ? "Back in notes" : "Archived"); })}
       <MenuRow testID="note-delete" icon="trash" label="Delete" danger onPress={del} />
     </ScrollView>
@@ -291,8 +299,14 @@ function NoteEditor() {
   return (
     <View testID="note-editor" style={{ flex: 1, backgroundColor: look.bg }}>
       <Writer ref={page} title={cur.current.title} blocks={cur.current.blocks} look={look} around={around} cover={meta.cover}
-        focus={isNew ? (first.title ? "end" : "title") : undefined} placeholder="Write, or type / for more"
-        onTitle={changeTitle} onBlocks={changeBlocks} onState={setState}
+        focus={isNew && !start ? (first.title ? "end" : "title") : undefined} placeholder="Start writing"
+        onTitle={changeTitle} onBlocks={changeBlocks} onState={(s) => {
+          setState(s);
+          // "Photo", "Voice" or "Draw" on the Notes page: that tool opens once the page is ready.
+          if (begun.current) return;
+          begun.current = true;
+          if (start === "photo") page.current?.photo(); else if (start === "voice") page.current?.voice(); else if (start === "draw") page.current?.draw();
+        }}
         onEvent={(m) => {
           if (m.t === "link") void goNote({ title: m.title });
           else if (m.t === "go") void goNote(m);
@@ -338,6 +352,16 @@ function PickOrAdd({ title, items, on, placeholder, icon, onToggle }: { title: s
         <Field testID={`add-${title.toLowerCase()}`} value={text} onChangeText={setText} placeholder={placeholder} returnKeyType="done" onSubmitEditing={() => { const l = text.trim().slice(0, 60); if (l && !on.includes(l)) onToggle(l); setText(""); }} />
       </View>
     </View>
+  );
+}
+
+function Big({ icon, label, onPress, on, testID }: { icon: IconName; label: string; onPress: () => void; on?: boolean; testID?: string }) {
+  const t = useTheme();
+  return (
+    <Press testID={testID} onPress={() => { haptic.tap(); onPress(); }} accessibilityRole="button" accessibilityState={{ selected: !!on }} scaleTo={0.95} style={{ flex: 1, minHeight: 68, borderRadius: 18, alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: on ? t.accentSoft : t.fill }}>
+      <Icon name={icon} size={22} color={on ? t.accent : t.label} />
+      <T v="caption" c={on ? "accent" : "label"} lines={1}>{label}</T>
+    </Press>
   );
 }
 

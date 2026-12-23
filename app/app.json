@@ -3,7 +3,7 @@
     "name": "Kozu",
     "slug": "kosh",
     "scheme": "kosh",
-    "version": "1.27.0",
+    "version": "1.28.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -17,7 +17,7 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": true,
+      "predictiveBackGestureEnabled": false,
       "allowBackup": false,
       "permissions": [
         "android.permission.READ_SMS",
@@ -128,6 +128,8 @@
       "./plugins/with-small-apk",
       "./plugins/with-secure-window",
       "./plugins/with-no-backup",
+      "./plugins/with-fast-sheets",
+      "./plugins/with-clear-blur",
       [
         "expo-splash-screen",
         {

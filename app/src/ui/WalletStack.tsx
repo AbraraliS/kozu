@@ -4,10 +4,10 @@
 // - Tap a card: it springs up to the top, the rest drop into a pile at the bottom, and quick actions
 //   appear. Tap it again to open; slide it sideways for the next card; pull it down, tap the pile or close to put it back.
 // - Two cards with the same name show their last digits in the band that stays in sight.
-// The lifted card leans with the finger and catches the light; the pile leans back while it waits.
+// The lifted card leans with the finger; the pile leans back while it waits.
 // Live reactions: sliding the lifted card already raises its neighbour under the finger; pulling it down opens the
-// pile again; a card held and moved makes the others step aside; a fast scroll stretches the stack a little; and
-// while a card is up, tilting the phone moves its light. All of it is off when the phone asks for less motion.
+// pile again; a card held and moved makes the others step aside; and a fast scroll stretches
+// the stack a little. All of it is off when the phone asks for less motion.
 // Everything moves on the UI thread (shared values); only the selection is React state.
 import { router } from "expo-router";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -15,7 +15,7 @@ import { useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import Animated, {
-  Extrapolation, FadeIn, FadeOut, interpolate, SensorType, useAnimatedReaction, useAnimatedSensor, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue,
+  Extrapolation, FadeIn, FadeOut, interpolate, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { copySecret } from "../lib/clip";
@@ -33,26 +33,8 @@ const SPRING = { duration: 460, dampingRatio: 0.8 };
 const STEP_ASIDE = { duration: 320, dampingRatio: 0.86 };
 /** How far a sideways slide has already changed the cards, before letting go (0 to 0.3). */
 const early = (x: number, width: number) => { "worklet"; return Math.min(0.3, (Math.abs(x) / width) * 0.4); };
-const lim = (n: number) => { "worklet"; return Math.max(-1, Math.min(1, n / 0.45)); };
 /** The cards are dealt in once, the first time the wallet is seen after opening Kozu. */
 let dealt = false;
-
-/** Tilt of the phone from how it was held when the card came up, -1 to 1 each way. Mounted only while a card is up,
- *  so the sensor rests the remaining time. */
-function Tilt({ x, y }: { x: SharedValue<number>; y: SharedValue<number> }) {
-  const s = useAnimatedSensor(SensorType.ROTATION, { interval: 32 });
-  const from = useSharedValue<{ p: number; r: number } | null>(null);
-  useAnimatedReaction(() => ({ p: s.sensor.get().pitch, r: s.sensor.get().roll }), (v) => {
-    if (!v.p && !v.r) return; // no reading yet, or no sensor
-    const f = from.get();
-    if (!f) { from.set(v); return; }
-    // Eased towards the reading: a hand is never still.
-    x.set(x.get() + (lim(v.r - f.r) - x.get()) * 0.18);
-    y.set(y.get() + (lim(v.p - f.p) - y.get()) * 0.18);
-  });
-  useEffect(() => () => { x.set(withSpring(0, SPRING)); y.set(withSpring(0, SPRING)); }, []);
-  return null;
-}
 
 /** onMove: hold a card, drag it up or down, let go (ids of the card and the one whose place it takes).
  *  Held still and let go, the card's menu opens instead. */
@@ -77,8 +59,6 @@ export function WalletStack({ cards, width, onMove }: { cards: Card[]; width: nu
   const swap = useSharedValue(1);
   const side = useSharedValue(0); // sideways finger offset on the lifted card
   const live = useSharedValue(0); // the neighbour in the direction of the slide (1, -1), while the finger decides
-  const tiltX = useSharedValue(0);
-  const tiltY = useSharedValue(0);
   // Hold and move: which card is held, the slot it is over, and whether it was just let go there.
   const heldFrom = useSharedValue(-1);
   const heldTo = useSharedValue(-1);
@@ -150,9 +130,8 @@ export function WalletStack({ cards, width, onMove }: { cards: Card[]; width: nu
   const visibleH = screenH - barH - 110; // above the tab bar
   return (
     <View onLayout={(e) => stackY.set(e.nativeEvent.layout.y)} style={{ height: picked >= 0 ? Math.max(restH, ch * 2 + 120 + n * 10) : restH }}>
-      {up && !reduced ? <Tilt x={tiltX} y={tiltY} /> : null}
       {order.map((c, pos) => (
-        <StackCard key={c.id} c={c} pos={pos} n={n} width={width} ch={ch} peek={peek} scrollY={scrollY} stackY={stackY} barH={barH} sel={sel} prev={prev} swap={swap} side={side} mark={mark(c, pos)} onTurn={turnTo} onTurned={turned} live={live} tiltX={tiltX} tiltY={tiltY} heldFrom={heldFrom} heldTo={heldTo} flow={flow} deal={deal} reduced={reduced} lift={lift} drag={drag} visibleH={visibleH} picked={picked === pos} onDismiss={putBack}
+        <StackCard key={c.id} c={c} pos={pos} n={n} width={width} ch={ch} peek={peek} scrollY={scrollY} stackY={stackY} barH={barH} sel={sel} prev={prev} swap={swap} side={side} mark={mark(c, pos)} onTurn={turnTo} onTurned={turned} live={live} heldFrom={heldFrom} heldTo={heldTo} flow={flow} deal={deal} reduced={reduced} lift={lift} drag={drag} visibleH={visibleH} picked={picked === pos} onDismiss={putBack}
           onLong={() => openMenu({ title: c.title || c.bank || typeOf(c.cardType).label, sub: typeOf(c.cardType).label, items: [
             { label: "Open", icon: "right", onPress: () => open(c) },
             ...(c.number ? [{ label: "Copy number", icon: "copy" as const, onPress: () => copySecret(typeOf(c.cardType).fields.find((f) => f.key === "number")?.label || "Number", String(c.number).replace(/\s/g, "")) }] : []),
@@ -182,9 +161,9 @@ export function WalletStack({ cards, width, onMove }: { cards: Card[]; width: nu
   );
 }
 
-function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, prev, swap, side, mark, onTurn, onTurned, live, tiltX, tiltY, heldFrom, heldTo, flow, deal, reduced, lift, drag, visibleH, picked, onDismiss, onLong, onPress, canMove, onMove }: {
+function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, prev, swap, side, mark, onTurn, onTurned, live, heldFrom, heldTo, flow, deal, reduced, lift, drag, visibleH, picked, onDismiss, onLong, onPress, canMove, onMove }: {
   c: Card; pos: number; n: number; width: number; ch: number; peek: number; scrollY: SharedValue<number>; stackY: SharedValue<number>; barH: number;
-  sel: SharedValue<number>; prev: SharedValue<number>; swap: SharedValue<number>; side: SharedValue<number>; mark?: string; onTurn: (dir: 1 | -1) => void; onTurned: (to: number) => void; live: SharedValue<number>; tiltX: SharedValue<number>; tiltY: SharedValue<number>;
+  sel: SharedValue<number>; prev: SharedValue<number>; swap: SharedValue<number>; side: SharedValue<number>; mark?: string; onTurn: (dir: 1 | -1) => void; onTurned: (to: number) => void; live: SharedValue<number>;
   heldFrom: SharedValue<number>; heldTo: SharedValue<number>; flow: SharedValue<number>; deal: SharedValue<number>; reduced: boolean; lift: SharedValue<number>; drag: SharedValue<number>; visibleH: number; picked: boolean; onDismiss: (velocity: number) => void; onLong: () => void; onPress: () => void; canMove: boolean; onMove: (dy: number) => void;
 }) {
   // Hold and move: the tab pager waits while a card is held (useTabs.hold).
@@ -261,7 +240,6 @@ function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, pre
       else side.set(withSpring(0, { duration: 360, dampingRatio: 0.8, velocity: e.velocityX }));
     });
   // Light runs across the lifted card as it rises, then follows the finger. The others keep theirs off the edge.
-  const light = useDerivedValue(() => (sel.get() === pos ? interpolate(lift.get(), [0, 1], [-1, 1], Extrapolation.CLAMP) - Math.min(1.6, Math.max(0, drag.get()) / 140) - Math.min(1.2, Math.abs(side.get()) / width) - (1 - swap.get()) - Math.min(0.9, Math.abs(tiltX.get()) * 0.9) * Math.sign(tiltX.get() || 1) : -1));
   const style = useAnimatedStyle(() => {
     const base = slot.get() * peek;
     // Where the top of the visible area is, in the stack's own coordinates.
@@ -297,24 +275,36 @@ function StackCard({ c, pos, n, width, ch, peek, scrollY, stackY, barH, sel, pre
     const y = yRest + (yLift - yRest) * l + (front ? drag.get() : 0) + my.get() + (squeeze > 0 ? 0 : f * pos * 5) + (1 - d) * (90 + pos * 26);
     const scale = (front ? 1 - pull * 0.05 : 1) * (moving.get() ? 1.03 : 1) * (1 - squeeze * 0.07) * (1 - (1 - own) * l * (0.1 - Math.max(0, k) * 0.008));
     // Leaning: the lifted card tips as it travels and as it is pulled; the pile tips back a little.
-    const lean = f * -6 + (1 - d) * -14 + (front ? tiltY.get() * -6 * l : 0) + (own > 0.5 ? Math.sin(Math.min(1, Math.max(0, l)) * Math.PI) * 9 - Math.min(10, Math.max(0, drag.get()) * 0.05) : -l * 5 * (1 - own));
+    const lean = f * -6 + (1 - d) * -14 + (own > 0.5 ? Math.sin(Math.min(1, Math.max(0, l)) * Math.PI) * 9 - Math.min(10, Math.max(0, drag.get()) * 0.05) : -l * 5 * (1 - own));
     // The finger carries the lifted card sideways, turning it a little like a card in the hand.
     const x = isSel ? side.get() * w : wasSel ? side.get() : 0;
-    const turn = (x / width) * 16 + (front ? tiltX.get() * 9 * l : 0);
+    const turn = (x / width) * 16;
     return {
       transform: [{ perspective: 1200 }, { translateX: x }, { translateY: y }, { rotateZ: `${(x / width) * 7}deg` }, { rotateX: `${lean}deg` }, { rotateY: `${turn}deg` }, { scale }],
       opacity: (1 - squeeze * 0.35) * Math.min(1, d * 1.6),
-      zIndex: moving.get() || Math.abs(my.get()) > 0.5 ? 150 : front && raw > 0.01 ? 100 : own > 0 && raw > 0.01 ? 90 : Math.round(slot.get()),
-      // A held card floats: a soft shadow while it is moved or settling.
-      boxShadow: moving.get() || Math.abs(my.get()) > 0.5 ? "0 14px 30px rgba(0,0,0,0.22)" : "0 0 0 rgba(0,0,0,0)",
     };
   });
+  // Order and shadow change a few times per gesture, not every frame, so they are kept apart from the movement:
+  // a frame then carries only transforms, which is what keeps the stack at the screen's full rate.
+  const held = useDerivedValue(() => moving.get() || Math.abs(my.get()) > 0.5);
+  const level = useDerivedValue(() => {
+    if (held.get()) return 150;
+    if (lift.get() > 0.01) {
+      const going = live.get(), s = sel.get() + going;
+      const p = going ? sel.get() : prev.get(), w = going ? early(side.get(), width) : p < 0 ? 1 : swap.get();
+      const own = s === pos ? w : p === pos && w < 1 ? 1 - w : 0;
+      if (own > 0.5) return 100;
+      if (own > 0) return 90;
+    }
+    return Math.round(slot.get());
+  });
+  const layer = useAnimatedStyle(() => ({ zIndex: level.get(), boxShadow: held.get() ? "0 14px 30px rgba(0,0,0,0.22)" : "0 0 0 rgba(0,0,0,0)" }));
   return (
     <GestureDetector gesture={Gesture.Race(pan, slide, move)}>
-    <Animated.View style={[{ position: "absolute", top: 0, left: 0, width, height: ch }, style]}>
+    <Animated.View style={[{ position: "absolute", top: 0, left: 0, width, height: ch }, layer, style]}>
       <Press testID={`card-${typeOf(c.cardType).id}-${n - 1 - pos}`} scaleTo={0.98} onPress={onPress} onLongPress={canMove || picked ? undefined : onLong} accessibilityActions={picked ? [{ name: "increment", label: "Next card" }, { name: "decrement", label: "Previous card" }] : undefined}
         onAccessibilityAction={(e) => onTurn(e.nativeEvent.actionName === "increment" ? 1 : -1)} accessibilityLabel={c.title || typeOf(c.cardType).label}>
-        <WalletCard c={c} width={width} light={light} mark={mark} />
+        <WalletCard c={c} width={width} mark={mark} still={!picked} />
       </Press>
     </Animated.View>
     </GestureDetector>

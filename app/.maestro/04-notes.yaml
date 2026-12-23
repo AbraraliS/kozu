@@ -14,9 +14,10 @@ appId: dev.criza.kosh
 - inputText: "Eggs"
 - pressKey: Enter
 - inputText: "Tea"
-- assertVisible: "Milk and bread"
-- assertVisible: "Eggs"
-- assertVisible: "Tea"
+# Android reads the page as one text with line breaks, or as a text for each line.
+- assertVisible: "Milk and bread(\\nEggs\\nTea)?"
+- assertVisible: "(Milk and bread\\n)?Eggs(\\nTea)?"
+- assertVisible: "(Milk and bread\\nEggs\\n)?Tea"
 - takeScreenshot: shots/09-note-page
 - hideKeyboard
 - tapOn: { id: "note-more" }

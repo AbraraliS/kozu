@@ -22,10 +22,14 @@ import { getStore, integrity, keyInfo, twofaKind, useVault } from "../lib/vault"
 import { newTotpSecret, totp } from "../lib/crypto";
 import { Barcode } from "../ui/Barcode";
 import { allowScreenshots, useScreenGuard } from "../lib/screenguard";
+import { topRate } from "../../modules/kosh-display";
+import { Notice, Progress, RadioRows, Slider } from "../ui/glassy";
 import { Toggle, Button, Card, Chip, Field, IconButton, Press, Row, Section, Segmented, T, haptic, setHapticsOn } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { NavHeader } from "../ui/Screen";
 import { Logo } from "../ui/Logo";
+import { canPinWidget, pinWidget } from "../../modules/kosh-widget";
+import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
 import { Page } from "../ui/Page";
 import { font, space, useTheme } from "../ui/theme";
@@ -43,7 +47,7 @@ const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.27.0";
+const VERSION = "1.28.0";
 type Sec = "security" | "money" | "categories" | "rules" | "ai" | "autofill" | "sync" | "data" | "look" | "about" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", money: "Money", categories: "Categories", rules: "Rules", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Backups & data", look: "Look & feel", about: "About Kozu", updates: "Updates" };
 
@@ -91,7 +95,7 @@ function Home() {
 
       <Section title="">
         <Card pad={false}>
-          <Row tile testID="set-money" icon="wallet" tint={t.accent} title="Money" sub="Currency, categories, budget" chevron onPress={() => open("money")} />
+          <Row tile testID="set-money" icon="wallet" tint={t.accent} title="Money" chevron onPress={() => open("money")} />
           <Row tile testID="set-ai" icon="star" tint={t.purple} title="Kozu AI" right={s.aiProvider || s.aiUrl ? providerOf(s.aiProvider || "ollama").name.replace(/ \(.*\)/, "") : "Off"} rightColor={s.aiProvider || s.aiUrl ? "green" : "label3"} chevron onPress={() => open("ai")} />
           <Row tile testID="set-autofill" icon="sms" tint={t.blue} title="Auto-fill & reminders" right={s.smsOn ? "SMS on" : undefined} rightColor="label3" chevron onPress={() => open("autofill")} />
           <Row tile testID="set-sync" icon="sync" tint={t.orange} title="Sync" right={sync?.enabled ? "On" : "Off"} rightColor={sync?.enabled ? "green" : "label3"} chevron onPress={() => open("sync")} />
@@ -127,7 +131,7 @@ function Money() {
         <Card pad={false}>
           <Row tile testID="set-currency" icon="cash" tint={t.green} title="Currency" right={s.currency || "INR"} rightColor="label3" chevron onPress={() => router.push("/currency" as any)} />
           <Row tile testID="set-categories" icon="tag" tint={t.orange} title="Categories" right={own ? `${own} yours` : undefined} rightColor="label3" chevron onPress={() => open("categories")} />
-          <Row tile testID="set-rules" icon="filter" tint={t.purple} title="Rules" sub="Sort entries by themselves" right={(s.rules || []).length ? String((s.rules || []).length) : undefined} rightColor="label3" chevron last onPress={() => open("rules")} />
+          <Row tile testID="set-rules" icon="filter" tint={t.purple} title="Rules" right={(s.rules || []).length ? String((s.rules || []).length) : undefined} rightColor="label3" chevron last onPress={() => open("rules")} />
         </Card>
       </Section>
       <Section title="Budget">
@@ -136,7 +140,6 @@ function Money() {
             <Toggle testID="rollover-switch" label="Carry unspent to next month" value={!!s.budgetRollover}
               onValueChange={(on) => { saveSettings({ budgetRollover: on }).catch(() => toast("Could not save. Try again.", { error: true })); }} />} />
         </Card>
-        <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>Set the monthly plan in Khata, Month.</T>
       </Section>
     </>
   );
@@ -148,17 +151,39 @@ function Look() {
   const s = useSettings();
   const look = useLook((x) => x.look);
   const setLook = useLook((x) => x.set);
+  const glass = useLook((x) => x.glass);
+  const [canPin] = useState(canPinWidget);
+  const setGlass = useLook((x) => x.setGlass);
+  const backdrop = useLook((x) => x.backdrop);
+  const setBackdrop = useLook((x) => x.setBackdrop);
+  const smooth = useLook((x) => x.smooth);
+  const setSmooth = useLook((x) => x.setSmooth);
+  const [top] = useState(topRate);
   return (
     <>
       <Section title="Appearance">
         <Segmented value={look} options={[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"]]} onChange={(v) => { haptic.tap(); setLook(v); }} />
+        <View style={{ height: space.m }} />
+        <Segmented value={glass ? "glass" : "classic"} options={[["glass", "Glass"], ["classic", "Classic"]]} onChange={(v) => {
+          setGlass(v === "glass");
+          saveSettings({ glass: v === "glass" ? "auto" : "off" }).catch(() => { setGlass(glass); toast("Could not save. Try again.", { error: true }); });
+        }} />
+        {glass ? (
+          <>
+            <View style={{ height: space.m }} />
+            <Segmented value={backdrop} options={[["water", "Water"], ["waves", "Waves"], ["plain", "Plain"]]} onChange={(v) => { haptic.tap(); setBackdrop(v); }} />
+          </>
+        ) : null}
       </Section>
       <Section title="">
         <Card pad={false}>
-          <Row tile testID="set-glass" icon="sparkle" tint={t.blue} title="Glass effect" sub="Tab bar, menus and sheets. Off saves battery" right={
-            <Toggle testID="glass-switch" value={s.glass !== "off"} onValueChange={(v) => { saveSettings({ glass: v ? "auto" : "off" }); }} />} />
-          <Row tile testID="set-haptics" icon="bolt" tint={t.orange} title="Vibration" last right={
+          <Row tile testID="set-smooth" icon="wave" tint={t.accent} title="Smooth motion" sub={smooth ? `Up to ${top} Hz` : "60 Hz, saves battery"} right={
+            <Toggle testID="smooth-switch" value={smooth} onValueChange={(v) => { haptic.tap(); setSmooth(v); }} />} />
+          <Row tile testID="set-haptics" icon="bolt" tint={t.orange} title="Vibration" last={!canPin} right={
             <Toggle testID="haptics-switch" value={s.haptics !== false} onValueChange={(v) => { setHapticsOn(v); saveSettings({ haptics: v }); if (v) haptic.light(); }} />} />
+          {canPin ? <Row tile testID="set-widget" icon="add" tint={t.green} title="Home-screen widget" chevron last onPress={() => openMenu({ title: "Add to home screen", sub: "Buttons only. No money is shown.", items: [
+            ...([["bar", "Add: a row", "add"], ["square", "Add: a square", "add"], ["ask", "Ask Kozu AI", "ask"], ["day", "Diary", "diary"], ["places", "Khata, Wallet, Notes, Invest", "khata"], ["voice", "Speak", "mic"]] as const).map(([kind, label, icon]) => ({ label, icon, onPress: () => { away(async () => pinWidget(kind)).catch(() => {}); } })),
+          ] })} /> : null}
         </Card>
       </Section>
     </>
@@ -176,7 +201,7 @@ function About() {
         <Row tile testID="set-privacy" icon="shield" tint={t.green} title="Privacy" chevron onPress={() => openDoc("PRIVACY.md")} />
         <Row tile testID="set-terms" icon="info" tint="#8E8E93" title="Terms" chevron onPress={() => openDoc("TERMS.md")} />
         <Row tile testID="set-source" icon="globe" tint="#121116" title="Source code" sub="Open source, AGPL-3.0" chevron onPress={() => openDoc("")} />
-        <Row tile testID="coffee" icon="heart" tint={t.orange} title="Buy me a coffee" sub="Kozu is free. A coffee helps." chevron last
+        <Row tile testID="coffee" icon="heart" tint={t.orange} title="Buy me a coffee" chevron last
           onPress={() => Linking.openURL(COFFEE).catch(() => toast("Could not open the link", { error: true }))} />
       </Card>
     </Section>
@@ -196,8 +221,11 @@ function Security() {
   useEffect(() => { refreshBio(); }, []);
   const shots = useScreenGuard((x) => x.allowed);
   const lockMins: [number, string][] = [[0, "At once"], [1, "1 min"], [5, "5 min"], [10, "10 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"]];
+  const lockAt = Math.max(0, lockMins.findIndex(([m]) => m === (s.autoLockMin ?? DEFAULT_LOCK_MIN)));
+  const [lockShown, setLockShown] = useState(lockAt);
+  useEffect(() => setLockShown(lockAt), [lockAt]);
   // How long one fingerprint / PIN check covers opening passwords and cards (0 = 30 seconds, the old default).
-  const askMins: [number, string][] = [[0, "Every time"], [5, "5 min"], [10, "10 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"]];
+  const askMins: [number, string][] = [[0, "Every time"], [5, "5 min"], [15, "15 min"], [60, "1 hour"]];
   return (
     <>
       {bio.can ? (
@@ -219,17 +247,19 @@ function Security() {
               try { await allowScreenshots(!block); haptic.light(); } catch (e) { toast(friendlyError(e), { error: true }); }
             }} />} />
         </Card>
-        <T v="footnote" c="label3" style={{ marginTop: 6, marginHorizontal: 4 }}>{shots ? "Screenshots, screen recording and other apps you share the screen with can see Kozu. Turn it back on when you are done." : "Also blocks screen recording and the recent-apps picture. Only for this phone."}</T>
+        <T v="footnote" c="label3" style={{ marginTop: 6, marginHorizontal: 4 }}>{shots ? "Screenshots and screen sharing can see Kozu now." : "Also blocks screen recording. This phone only."}</T>
       </Section>
-      <Section title="Lock after">
-        <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-          {lockMins.map(([m, l]) => <Chip key={m} label={l} active={(s.autoLockMin ?? DEFAULT_LOCK_MIN) === m} onPress={() => { haptic.tap(); saveSettings({ autoLockMin: m }); }} />)}
-        </View>
+      <Section title="">
+        <Card style={{ paddingBottom: 6 }}>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <T v="callout" style={{ flex: 1 }}>Lock after</T>
+            <T v="callout" c="label2">{lockMins[lockShown][1]}</T>
+          </View>
+          <Slider testID="lock-after" label="Lock after" value={lockAt} steps={lockMins.length - 1} say={(n) => lockMins[n][1]} onSlide={setLockShown} onChange={(n) => { saveSettings({ autoLockMin: lockMins[n][0] }); }} />
+        </Card>
       </Section>
       <Section title="Ask again for passwords after">
-        <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-          {askMins.map(([m, l]) => <Chip key={m} testID={`ask-${m}`} label={l} active={(s.verifyGraceMin ?? 0) === m} onPress={() => { haptic.tap(); saveSettings({ verifyGraceMin: m }); }} />)}
-        </View>
+        <Card pad={false}><RadioRows testID="ask" options={askMins} value={s.verifyGraceMin ?? 0} onChange={(m) => { saveSettings({ verifyGraceMin: m }); }} /></Card>
         <T v="footnote" c="label3" style={{ marginTop: 6, marginHorizontal: 4 }}>Locking Kozu always asks again.</T>
       </Section>
       <Section title="Password">
@@ -256,7 +286,7 @@ function Security() {
                   catch (e: any) { toast(e?.code === "bad_code" ? e.message : "Password is wrong", { error: true }); }
                 }} />
               </View>
-              <T v="footnote" c="label3" style={{ marginTop: 8 }}>A new recovery code needs the current password{otpOn ? " and the authenticator code" : ""}. It opens on screen to save; the old code stops working. Kozu cannot show an old code again: only a locked form of it is kept.</T>
+              <T v="footnote" c="label3" style={{ marginTop: 8 }}>A new recovery code needs the current password{otpOn ? " and the authenticator code" : ""}. The old code stops working and cannot be shown again.</T>
             </View>
           ) : null}
         </Card>
@@ -305,7 +335,7 @@ function TwoStep({ kind, onChange }: { kind: "off" | "app" | "own"; onChange: (v
         ) : null}
         {secret ? (
           <View style={{ padding: space.l, paddingTop: 0, gap: space.m }}>
-            <T v="footnote" c="label2">Add Kozu to your authenticator app: scan this, or tap Open, or type the key. Then enter the 6-digit code it shows.</T>
+            <T v="footnote" c="label2">Scan this in your authenticator app, or tap Open. Then enter its 6-digit code.</T>
             <View style={{ alignSelf: "center", padding: 10, borderRadius: 16, backgroundColor: "#fff" }}><Barcode value={uri} format="qr" width={190} /></View>
             <T v="callout" selectable center style={{ fontFamily: "monospace", letterSpacing: 1 }}>{secret.match(/.{1,4}/g)!.join(" ")}</T>
             <Button title="Open authenticator app" icon="share" kind="secondary" small onPress={() => away(() => Linking.openURL(uri)).catch(() => toast("No authenticator app found. Scan or type the key.", { error: true }))} />
@@ -321,8 +351,8 @@ function TwoStep({ kind, onChange }: { kind: "off" | "app" | "own"; onChange: (v
         ) : null}
       </Card>
       <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>
-        {kind === "own" ? "To sign in on a new phone or browser, read the code in Settings › Sync › Login code. Lost this phone? Your recovery key turns it off."
-          : "Someone who learns your password still cannot open your vault elsewhere without this code. With an authenticator app, Kozu also asks for it on this phone now and then. Lost it? Your recovery key turns it off."}
+        {kind === "own" ? "New phone or browser? Read the code in Sync › Login code. Your recovery key turns this off."
+          : "A stolen password alone cannot open your vault. Your recovery key turns this off."}
       </T>
     </Section>
   );
@@ -344,7 +374,7 @@ function QueueRow() {
   return (
     <View style={{ marginTop: space.s, marginHorizontal: 4, gap: 6 }}>
       <T v="footnote" c="label2">{line}</T>
-      {q.error ? <T v="footnote" c="orange">{q.error}</T> : null}
+      {q.error ? <Notice>{q.error}</Notice> : null}
       {q.waiting ? <Button testID="ai-try-now" title="Try now" icon="sync" kind="secondary" small style={{ alignSelf: "flex-start" }} onPress={() => { haptic.tap(); kickAi().catch(() => {}); }} /> : null}
     </View>
   );
@@ -544,7 +574,7 @@ function Ai() {
       {ids4fast.length > 1 ? (
         <Section title="Quick jobs">
           <Card>
-            <T v="footnote" c="label2" style={{ marginBottom: 8 }}>Choosing what to look up and sorting entries. A fast model saves time and limits.</T>
+            <T v="footnote" c="label2" style={{ marginBottom: 8 }}>For small jobs. Pick a fast one.</T>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               <Chip testID="ai-fast-same" label="Same model" active={!(s.aiFast || {})[prov]} onPress={() => { haptic.tap(); saveSettings({ aiFast: { ...(s.aiFast || {}), [prov]: "" } }); }} />
               {ids4fast.map((m) => <Chip key={m} testID={`ai-fast-${m}`} label={modelLabel(prov, m)} active={(s.aiFast || {})[prov] === m} onPress={() => { haptic.tap(); saveSettings({ aiFast: { ...(s.aiFast || {}), [prov]: m } }); }} />)}
@@ -572,11 +602,21 @@ function Ai() {
 
       <Section title="">
         <Card pad={false}>
-          <Row icon="bolt" tint={t.purple} title="Tidy by itself" sub="Sorts uncategorised entries while Kozu is open" right={<Toggle testID="ai-auto" value={!!s.aiAuto} onValueChange={(v) => { saveSettings({ aiAuto: v }); }} />} />
-          <Row icon="star" tint={t.orange} title="Think longer" sub="Better answers in Ask, a little slower" last right={<Toggle value={!!s.aiThink} onValueChange={(v) => { saveSettings({ aiThink: v }); }} />} />
+          <Row icon="bolt" tint={t.purple} title="Tidy by itself" sub="While Kozu is open" right={<Toggle testID="ai-auto" value={!!s.aiAuto} onValueChange={(v) => { saveSettings({ aiAuto: v }); }} />} />
+          <Row icon="star" tint={t.orange} title="Think longer" sub="Better answers, a little slower" last right={<Toggle value={!!s.aiThink} onValueChange={(v) => { saveSettings({ aiThink: v }); }} />} />
         </Card>
         {s.aiAuto ? <QueueRow /> : null}
       </Section>
+      {s.aiMemory?.length ? (
+        <Section title="Kozu AI remembers">
+          <Card pad={false}>
+            {s.aiMemory.map((x, i) => (
+              <Row key={x} title={<T v="callout">{x}</T>} last={i === s.aiMemory!.length - 1}
+                right={<IconButton icon="close" label={`Forget: ${x}`} size={44} bg="transparent" onPress={() => { const before = s.aiMemory; saveSettings({ aiMemory: before!.filter((y) => y !== x) }); toast("Forgotten", { action: { label: "Undo", run: () => void saveSettings({ aiMemory: before }) } }); }} />} />
+            ))}
+          </Card>
+        </Section>
+      ) : null}
     </>
   );
 }
@@ -595,11 +635,11 @@ function AutoFill() {
       <Section title="Auto-fill">
         <Card pad={false}>
           {autofillSupported() ? (
-            <Row testID="set-pw-autofill" icon="lock" tint={t.blue} title="Fill passwords in apps" sub={autofillOn() ? "Kozu fills and saves logins" : "Make Kozu your autofill, in place of Google"}
+            <Row testID="set-pw-autofill" icon="lock" tint={t.blue} title="Fill passwords in apps" sub={autofillOn() ? "Kozu fills and saves logins" : "Off"}
               right={autofillOn() ? "On" : "Turn on"} rightColor={autofillOn() ? "label3" : "accent"} chevron
               onPress={() => { haptic.tap(); saveSettings({ autofillCardHidden: false }); away(async () => openAutofillSettings()); }} />
           ) : null}
-          <Row icon="sms" tint={t.green} title={(s.currency || "INR") === "INR" ? "Bank and UPI messages" : "Indian bank SMS"} sub="On the phone only. OTPs ignored." right={
+          <Row icon="sms" tint={t.green} title={(s.currency || "INR") === "INR" ? "Bank and UPI messages" : "Indian bank SMS"} sub="On this phone only. OTPs ignored." right={
             <Toggle testID="sms-switch" value={!!s.smsOn} onValueChange={async (v) => {
               if (v && !(await smsPermission())) return toast("SMS permission is off for Kozu.", { error: true });
               saveSettings({ smsOn: v, smsSince: s.smsSince || Date.now() - 3 * 86400_000 });
@@ -607,7 +647,7 @@ function AutoFill() {
               if (v) setTimeout(() => checkSms({ ...s, smsOn: true }, accounts, txns).then((n) => n && toast(`${n} found in messages`)), 100);
             }} />} />
           {s.smsOn ? (
-            <Row icon="bell" tint={t.orange} title="Alert me for new ones" sub="Even when Kozu is closed. Amount only, hidden on the lock screen." right={
+            <Row icon="bell" tint={t.orange} title="Alert me for new ones" sub="Amount only, hidden on the lock screen" right={
               <Toggle testID="sms-alert-switch" value={!!s.smsAlerts} onValueChange={async (v) => {
                 if (v && !(await notifyAllowed(true))) return toast("Notifications are off for Kozu.", { error: true });
                 saveSettings({ smsAlerts: v });
@@ -630,7 +670,7 @@ function AutoFill() {
                 {["20:00", "21:00", "22:00", "23:00"].map((h) => <Chip key={h} label={String(Number(h.slice(0, 2)) - 12) + " pm"} active={(s.closeAt || "21:00") === h} onPress={() => saveSettings({ closeAt: h })} />)}
               </View>} />
           ) : null}
-          <Row icon="diary" tint={t.accent} title="Diary in the evening" sub="Write today? Off by default" right={<Toggle testID="diary-remind" value={!!s.diaryRemind} onValueChange={reminderSwitch("diaryRemind")} />} />
+          <Row icon="diary" tint={t.accent} title="Diary in the evening" sub="A nudge to write" right={<Toggle testID="diary-remind" value={!!s.diaryRemind} onValueChange={reminderSwitch("diaryRemind")} />} />
           {s.diaryRemind ? (
             <Row icon="clock" tint={t.label2} title="At" right={
               <View style={{ flexDirection: "row", gap: 4 }}>
@@ -669,7 +709,7 @@ function PayApps() {
     <Section title="Payment apps">
       <Card pad={false}>
         {apps.map((a, i) => <Row key={a.id} testID={`pay-${a.id}`} icon="wallet" tint={t.blue} title={a.name} last={i === apps.length - 1 && !(picked.length && !ok)} right={<Toggle value={picked.includes(a.id)} onValueChange={(v) => void flip(a.id, v)} />} />)}
-        {picked.length && !ok ? <Row testID="pay-allow" icon="bell" tint={t.orange} title="Allow notification access" sub="Android asks you once" chevron last onPress={allow} /> : null}
+        {picked.length && !ok ? <Row testID="pay-allow" icon="bell" tint={t.orange} title="Allow notification access" chevron last onPress={allow} /> : null}
       </Card>
       <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>
         Kozu reads payments from these apps' notifications, on this phone only. Codes and offers are dropped.{picked.length && !ok ? " Switch greyed out? Open App info › ⋮ › Allow restricted settings, then try again." : ""}
@@ -813,7 +853,7 @@ function Erase() {
     <View style={{ marginTop: space.xxl }}>
       <Card>
         <T v="headline" c="red">Erase everything</T>
-        <T v="footnote" c="label2" style={{ marginTop: 4 }}>Deletes all entries, pages, wallet items, passwords, notes and photos from this phone, and the keys that open them. It cannot be undone. Make a backup first.</T>
+        <T v="footnote" c="label2" style={{ marginTop: 4 }}>Deletes everything in Kozu from this phone, and its keys. It cannot be undone. Make a backup first.</T>
         {open ? (
           <View style={{ marginTop: space.m, gap: space.s }}>
             <Field testID="erase-word" label="Type ERASE to confirm" value={word} onChangeText={setWord} autoCapitalize="characters" autoCorrect={false} autoFocus />
@@ -855,9 +895,7 @@ function Updates() {
         </View>
         {rel?.notes ? <T v="footnote" c="label2" style={{ marginTop: space.m }}>{rel.notes.slice(0, 600)}</T> : null}
         {p !== null ? (
-          <View style={{ marginTop: space.m, height: 6, borderRadius: 3, backgroundColor: t.fill, overflow: "hidden" }}>
-            <View style={{ width: `${Math.round(p * 100)}%`, height: 6, backgroundColor: t.accent }} />
-          </View>
+          <Progress value={p} label="Download" style={{ marginTop: space.m }} />
         ) : null}
         <View style={{ marginTop: space.m }}>
           {rel ? (
@@ -870,7 +908,7 @@ function Updates() {
           )}
         </View>
       </Card>
-      <T v="footnote" c="label3" style={{ marginTop: space.m, marginHorizontal: 4 }}>Updates are signed with the same key as this app; Android refuses anything else. The first time, Android asks you to allow installs from Kozu.</T>
+      <T v="footnote" c="label3" style={{ marginTop: space.m, marginHorizontal: 4 }}>Android asks once to allow installs from Kozu.</T>
     </Section>
   );
 }

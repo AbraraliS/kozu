@@ -44,7 +44,7 @@ export function RulesSettings() {
   return (
     <>
       <Section title="">
-        <T v="footnote" c="label2" style={{ marginHorizontal: 4, marginBottom: space.s }}>Kozu checks every new entry against these, top first, before you review it.</T>
+        <T v="footnote" c="label2" style={{ marginHorizontal: 4, marginBottom: space.s }}>Checked top first, on every new entry.</T>
         <Card pad={false}>
           {rules.map((r, i) => (
             <Row key={r.id} testID={`rule-${i}`} icon="filter" tint={r.off ? t.label3 : t.accent} title={describeRule(r, accounts)} last={i === rules.length - 1}

@@ -17,11 +17,14 @@ import Notes from "../features/tabs/notes";
 import Today from "../features/tabs/today";
 import Wallet from "../features/tabs/wallet";
 import { usePending } from "../lib/hooks";
-import { useTabs } from "../lib/tabs";
+import { noteTouch, openMenu } from "../ui/menu";
+import { useNotesView, useTabs } from "../lib/tabs";
+import { today } from "../lib/money";
+import { writeDay } from "../features/DiaryFeed";
 import { Icon, type IconName } from "../ui/Icon";
-import { Press, T, haptic, usePrivacy } from "../ui/kit";
+import { Press, T, haptic, usePrivacy, useStretch } from "../ui/kit";
 import { InTabs } from "../ui/Screen";
-import { Glass, GlassTarget } from "../ui/Glass";
+import { Glass, GlassTarget, useGlass } from "../ui/Glass";
 import { BlurTargetView } from "expo-blur";
 import { Boundary, ErrorScreen } from "../ui/ErrorScreen";
 import { springs, font, useTheme } from "../ui/theme";
@@ -98,14 +101,15 @@ type Btn = { testID: string; icon: IconName; label: string; onPress: () => void;
 
 /** The floating layer: header buttons (top right), the add button and the tab bar with Ask. */
 function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => void }) {
+  const diary = useNotesView((s) => s.view === "diary");
   const hide = usePrivacy((s) => s.hide);
   const togglePrivacy = usePrivacy((s) => s.toggle);
   const settings: Btn = { testID: "settings", icon: "settings", label: "Settings", onPress: () => router.push("/settings") };
   const search: Btn = { testID: "search", icon: "search", label: "Search", onPress: () => router.push("/search") };
   const top: Btn[][] = [
-    [search, { testID: "open-diary", icon: "diary", label: "Diary", onPress: () => router.push({ pathname: "/diary/[date]", params: { date: "today" } }) }, { testID: "privacy", icon: hide ? "eyeOff" : "eye", label: hide ? "Show amounts" : "Hide amounts", onPress: togglePrivacy }, settings],
+    [search, { testID: "privacy", icon: hide ? "eyeOff" : "eye", label: hide ? "Show amounts" : "Hide amounts", onPress: togglePrivacy }, settings],
     [search, { testID: "new-page", icon: "add", label: "New page", onPress: () => router.push("/page-edit") }, settings],
-    [search, { testID: "passwords", icon: "lock", label: "Passwords", onPress: () => router.push("/passwords") }, { testID: "photos", icon: "photo", label: "Photos", onPress: () => router.push("/photos") }, { testID: "scan-qr", icon: "qr", label: "Scan a QR code", onPress: () => router.push({ pathname: "/qr", params: { mode: "view" } }) }, settings],
+    [search, settings],
     [search, settings],
   ];
   const fab: Btn[] = [
@@ -127,7 +131,7 @@ function Chrome(p: SceneRendererProps & { index: number; onPick: (i: number) => 
       { icon: "scan", label: "Scan a card", run: () => router.push("/card-new") },
       { icon: "lock", label: "Passwords", run: () => router.push("/passwords") },
     ] },
-    { testID: "new-note", icon: "edit", label: "New note", onPress: () => router.push("/note/new"), quick: [
+    { testID: "new-note", icon: "edit", label: diary ? "Write in the diary" : "New note", onPress: () => (diary ? writeDay(today()) : router.push("/note/new")), quick: [
       { icon: "checklist", label: "Checklist", run: () => router.push({ pathname: "/note/[id]", params: { id: "new", tpl: "check" } }) },
       { icon: "copy", label: "Templates", run: () => router.push("/note-new") },
       { icon: "cart", label: "Shopping", run: () => router.push({ pathname: "/note/[id]", params: { id: "new", tpl: "shop" } }) },
@@ -151,14 +155,16 @@ function TopButtons({ position, index, groups }: { position: any; index: number;
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const g = groups[index] || [];
+  const [wave, setWave] = useState([0, 0, 0]);
   if (!g.length) return null;
   return (
     <RNAnimated.View key={index} pointerEvents="box-none" style={{ position: "absolute", top: insets.top + 6, right: Math.max(16, (width - 760) / 2 + 16), opacity: own(position, index) }}>
-      <View style={{ flexDirection: "row", gap: 2, padding: 3, borderRadius: 26, backgroundColor: t.dark ? "rgba(44,44,46,0.92)" : "rgba(255,255,255,0.92)", borderWidth: 0.5, borderColor: t.sep, boxShadow: t.dark ? "0 4px 18px rgba(0,0,0,0.5)" : "0 4px 18px rgba(0,0,0,0.08)" }}>
-        {g.map((b) => (
+      <View style={{ flexDirection: "row", gap: 2, padding: 3, borderRadius: 26 }}>
+        <Glass live radius={26} wave={wave} style={{ position: "absolute", inset: 0 }} />
+        {g.map((b, i) => (
           <Press key={b.testID} testID={b.testID} accessibilityLabel={b.label} scaleTo={0.88} hitSlop={4}
-            onPress={() => { haptic.tap(); b.onPress(); }}
-            style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" }}>
+            onPressIn={() => setWave((w) => [w[0] + 1, 25 + i * 46, 25])} onPress={() => { haptic.tap(); b.onPress(); }}
+            style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }}>
             <Icon name={b.icon} size={21} color={t.label} />
           </Press>
         ))}
@@ -167,6 +173,13 @@ function TopButtons({ position, index, groups }: { position: any; index: number;
   );
 }
 
+/** The page's colour on dark glass is lifted a little, or blue on blue would vanish. */
+const tone = (c: string, t: ReturnType<typeof useTheme>) => (t.glass && t.dark ? ({ "#3E6AE1": "#9DB9FF", "#2F9E6B": "#6BE3AB", "#B8862B": "#F4CD74", "#E07B1A": "#FFB673" } as Record<string, string>)[c] || c : c);
+/** Glass: a lit top edge on the tab's colour. Classic: the plain colour. */
+const fabLook = (t: ReturnType<typeof useTheme>) => (t.glass
+  ? { boxShadow: `inset 0px 1px 0px rgba(255,255,255,0.55), inset 0px 0px 0px 1px rgba(255,255,255,0.20), 0px 8px 20px -4px rgba(0,0,0,${t.dark ? 0.6 : 0.28})` }
+  : { boxShadow: `0px 4px 10px rgba(0,0,0,${t.dark ? 0.5 : 0.14})` }) as object;
+
 function FabFloat({ position, index, btns }: { position: any; index: number; btns: Btn[] }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -174,6 +187,7 @@ function FabFloat({ position, index, btns }: { position: any; index: number; btn
   const b = btns[index];
   const color = ROUTES[index].color;
   const writing = useTabs((s) => s.writing);
+  const wet = useGlass().blur; // tinted water; plain colour where blur is off
   if (!b || (writing && index === 0)) return null;
   const o = own(position, index);
   const scale = o.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] });
@@ -181,16 +195,18 @@ function FabFloat({ position, index, btns }: { position: any; index: number; btn
     <RNAnimated.View key={index} pointerEvents="box-none" style={{ position: "absolute", right: Math.max(18, (width - 760) / 2 + 18), bottom: insets.bottom + 10 + TAB_BAR_H + 16, opacity: o, transform: [{ scale }] }}>
       {b.quick ? (
         <QuickHold testID={b.testID} label={b.label} items={b.quick} size={60} onTap={() => { haptic.light(); b.onPress(); }}>
-          <View style={{ width: 60, height: 60, borderRadius: 20, borderCurve: "continuous", backgroundColor: color, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", boxShadow: t.dark ? "0 6px 16px rgba(0,0,0,0.55)" : "0 6px 16px rgba(0,0,0,0.16)" }}>
+          <View key={wet ? "wet" : "plain"} style={{ width: 60, height: 60, borderRadius: 20, borderCurve: "continuous", backgroundColor: wet ? "transparent" : color, alignItems: "center", justifyContent: "center", ...(wet ? {} : fabLook(t)) }}>
+            {wet ? <Glass live radius={20} tint={color + "D9"} style={{ position: "absolute", inset: 0 }} /> : null}
             <Icon name={b.icon} size={28} color="#fff" weight="bold" />
           </View>
         </QuickHold>
       ) : (
-        <Press testID={b.testID} accessibilityRole="button" accessibilityLabel={b.label} scaleTo={0.9}
+        <Press key={wet ? "wet" : "plain"} testID={b.testID} accessibilityRole="button" accessibilityLabel={b.label} scaleTo={0.9}
           onPress={() => { haptic.light(); b.onPress(); }}
           onLongPress={b.onLongPress ? () => { haptic.medium(); b.onLongPress!(); } : undefined}
           delayLongPress={280}
-          style={{ width: 60, height: 60, borderRadius: 20, borderCurve: "continuous", backgroundColor: color, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", boxShadow: t.dark ? "0 6px 16px rgba(0,0,0,0.55)" : "0 6px 16px rgba(0,0,0,0.16)" }}>
+          style={{ width: 60, height: 60, borderRadius: 20, borderCurve: "continuous", backgroundColor: wet ? "transparent" : color, alignItems: "center", justifyContent: "center", ...(wet ? {} : fabLook(t)) }}>
+            {wet ? <Glass live radius={20} tint={color + "D9"} style={{ position: "absolute", inset: 0 }} /> : null}
           <Icon name={b.icon} size={28} color="#fff" weight="bold" />
         </Press>
       )}
@@ -211,13 +227,19 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
   const itemW = (pillW - inner * 2) / ROUTES.length;
   const x = position.interpolate({ inputRange: ROUTES.map((_, i) => i), outputRange: ROUTES.map((_, i) => inner + i * itemW) });
   // Reference tabs: the resting capsule is neutral (white / dark grey); the route colour stays on the icon and label.
-  const capColor = t.dark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.92)";
+  const capColor = t.glass && t.dark ? "rgba(255,255,255,0.13)" : t.thumb;
   const [hover, setHover] = useState<number | null>(null);
   const hx = useSharedValue(0);
   const lift = useSharedValue(0);
   const lastTab = useSharedValue(-1);
   const tick = (i: number) => { haptic.tap(); setHover(i); };
-  const pick = (i: number) => { setHover(null); if (i !== index) onPick(i); };
+  // Water: a ring runs out from the tab that was picked, and the capsule stretches like a drop on its way there.
+  const [wave, setWave] = useState([0, 0, 0]);
+  const wet = useGlass().blur;
+  const half = ROUTES.slice(1).flatMap((_, i) => [i + 0.5, i + 1]);
+  const drop = (mid: number) => position.interpolate({ inputRange: [0, ...half], outputRange: [1, ...half.map((v) => (v % 1 ? mid : 1))], extrapolate: "clamp" });
+  const pull = useStretch(hx, itemW, wet);
+  const pick = (i: number) => { setHover(null); setWave((w) => [w[0] + 1, inner + (i + 0.5) * itemW, TAB_BAR_H / 2]); if (i !== index) onPick(i); };
   const at = (px: number) => { "worklet"; return Math.max(0, Math.min(ROUTES.length - 1, Math.floor((px - inner) / itemW))); };
   // A tap picks at once; a sideways slide (past 6 px) moves a lens across the tabs and picks on release.
   const tap = Gesture.Tap().maxDuration(600).onEnd((e, ok) => { if (ok) scheduleOnRN(pick, at(e.x)); });
@@ -237,7 +259,7 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
     .onFinalize(() => { lastTab.set(-1); lift.set(withSpring(0, springs.travel)); scheduleOnRN(setHover, null); });
   const gesture = Gesture.Race(pan, tap);
   // Grows 12% wider and 35% taller at full lift, past the bar's edge, like the reference lens.
-  const lens = useAnimatedStyle(() => ({ opacity: Math.min(1, lift.get() * 1.4), transform: [{ translateX: hx.get() }, { scaleX: 1 + 0.12 * lift.get() }, { scaleY: 1 + 0.35 * lift.get() }] }));
+  const lens = useAnimatedStyle(() => ({ opacity: Math.min(1, lift.get() * 1.4), transform: [{ translateX: hx.get() }, { scaleX: 1 + 0.12 * lift.get() + 0.22 * pull.get() }, { scaleY: 1 + 0.35 * lift.get() - 0.2 * pull.get() }] }));
   const shadow = t.dark ? "0 8px 28px rgba(0,0,0,0.6)" : "0 8px 28px rgba(0,0,0,0.12)";
   const focus = hover ?? index;
   return (
@@ -246,9 +268,9 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
       <LinearGradient pointerEvents="none" colors={[t.bg + "00", t.bg + "F2"]} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: insets.bottom + 10 + TAB_BAR_H + 24 }} />
       <GestureDetector gesture={gesture}>
         <View collapsable={false} style={{ width: pillW, height: TAB_BAR_H }}>
-        <Glass live strong radius={TAB_BAR_H / 2} style={{ width: pillW, height: TAB_BAR_H }}>
+        <Glass live strong wave={wave} radius={TAB_BAR_H / 2} style={{ width: pillW, height: TAB_BAR_H }}>
         <View accessibilityRole="tablist" style={{ flex: 1, flexDirection: "row", paddingHorizontal: inner }}>
-          <RNAnimated.View pointerEvents="none" style={{ position: "absolute", top: inner, left: 0, width: itemW, height: TAB_BAR_H - inner * 2, borderRadius: (TAB_BAR_H - inner * 2) / 2, backgroundColor: capColor, opacity: hover === null ? 1 : 0, transform: [{ translateX: x }],
+          <RNAnimated.View pointerEvents="none" style={{ position: "absolute", top: inner, left: 0, width: itemW, height: TAB_BAR_H - inner * 2, borderRadius: (TAB_BAR_H - inner * 2) / 2, backgroundColor: capColor, opacity: hover === null ? 1 : 0, transform: wet ? [{ translateX: x }, { scaleX: drop(1.3) }, { scaleY: drop(0.84) }] : [{ translateX: x }],
             boxShadow: t.dark ? undefined : "0 2px 8px rgba(0,0,0,0.08)" }} />
           {ROUTES.map((r, i) => {
             const on = focus === i;
@@ -256,14 +278,14 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
               <View key={r.key} collapsable={false} testID={`tab-${r.key}`} accessibilityRole="tab" accessibilityState={{ selected: index === i }} accessibilityLabel={r.title}
                 style={{ width: itemW, alignItems: "center", justifyContent: "center", gap: 1 }}>
                 <View style={{ transform: [{ scale: hover === i ? 1.12 : 1 }] }}>
-                  <Icon name={r.icon} size={23} color={on ? r.color : t.label2} weight={on ? "fill" : "regular"} />
+                  <Icon name={r.icon} size={23} color={on ? tone(r.color, t) : t.glass ? t.label : t.label2} weight={on ? "fill" : "regular"} />
                   {r.key === "today" && pending.length ? (
                     <View style={{ position: "absolute", top: -4, right: -10, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: t.red, alignItems: "center", justifyContent: "center" }}>
                       <T style={{ color: "#fff", fontFamily: font.semibold, fontSize: 11 }}>{pending.length > 99 ? "99+" : String(pending.length)}</T>
                     </View>
                   ) : null}
                 </View>
-                <T style={{ fontFamily: on ? font.semibold : font.medium, fontSize: 11, color: on ? r.color : t.label2 }}>{r.title}</T>
+                <T style={{ fontFamily: on ? font.semibold : font.medium, fontSize: 11, color: t.glass || on ? t.label : t.label2, ...(t.glass ? { textShadowColor: t.dark ? "rgba(0,0,0,0.55)" : "rgba(255,255,255,0.8)", textShadowRadius: 5 } : {}) }}>{r.title}</T>
               </View>
             );
           })}
@@ -271,7 +293,7 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
         </Glass>
         {/* The lens rides above the glass so it can bulge past the bar's edge. */}
         <Animated.View pointerEvents="none" style={[{ position: "absolute", top: inner, left: 0, width: itemW, height: TAB_BAR_H - inner * 2, borderRadius: (TAB_BAR_H - inner * 2) / 2,
-          backgroundColor: t.dark ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.30)", borderWidth: 1, borderColor: t.dark ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.85)",
+          backgroundColor: t.dark ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: t.dark ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.85)",
           boxShadow: t.dark ? "0 10px 26px rgba(0,0,0,0.5)" : "0 10px 26px rgba(20,20,40,0.16)" }, lens]} />
         </View>
       </GestureDetector>
@@ -280,7 +302,7 @@ function TabBar({ position, index, onPick }: SceneRendererProps & { index: numbe
   );
 }
 
-/** Ask: a gradient disc with a soft shadow (no glow). Tap to chat with your AI, hold to ask by voice. */
+/** Ask: a gold disc with a soft shadow (no glow). Tap to chat with your AI, hold to ask by voice. */
 function AskOrb({ size }: { size: number }) {
   const t = useTheme();
   return (
@@ -291,10 +313,9 @@ function AskOrb({ size }: { size: number }) {
       { icon: "lock", label: "Passwords", run: () => router.push("/passwords") },
     ]}>
       <View style={{ width: size, height: size, borderRadius: size / 2, boxShadow: t.dark ? "0 6px 16px rgba(0,0,0,0.55)" : "0 6px 16px rgba(0,0,0,0.16)" }}>
-        <LinearGradient colors={["#E9C46A", "#B8862B", "#6B4FD8"]} locations={[0, 0.5, 1]} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }}
-          style={{ flex: 1, borderRadius: size / 2, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)" }}>
+        <View style={{ backgroundColor: "#B8862B", flex: 1, borderRadius: size / 2, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)" }}>
           <Icon name="ask" size={26} color="#fff" weight="fill" />
-        </LinearGradient>
+        </View>
       </View>
     </QuickHold>
   );
@@ -311,10 +332,13 @@ function QuickHold({ items, onTap, size, label, testID, children }: { items: Qui
   const hover = useSharedValue(-1);
   const active = useSharedValue(0);
   const press = useSharedValue(1);
+  const slid = useSharedValue(false);
   const show = () => { setShown(true); haptic.medium(); };
   const tick = () => haptic.tap();
-  const finish = (i: number) => {
+  const finish = (i: number, slid: boolean) => {
     if (i >= 0 && items[i]) { haptic.light(); items[i].run(); }
+    // Held and let go without sliding: the same choices stay open to be tapped.
+    else if (!slid) openMenu({ title: label, items: items.map((x) => ({ label: x.label, icon: x.icon, onPress: x.run })) });
     setTimeout(() => setShown(false), 160);
   };
   const tap = Gesture.Tap().maxDuration(260)
@@ -322,8 +346,10 @@ function QuickHold({ items, onTap, size, label, testID, children }: { items: Qui
     .onEnd((_e, ok) => { if (ok) scheduleOnRN(onTap); })
     .onFinalize(() => { if (!active.get()) press.set(withTiming(1, { duration: 140 })); });
   const pan = Gesture.Pan().activateAfterLongPress(260)
-    .onStart(() => {
+    .onStart((e) => {
       active.set(1);
+      slid.set(false);
+      scheduleOnRN(noteTouch, e.absoluteX, e.absoluteY);
       hover.set(-1);
       press.set(withTiming(0.92, { duration: 100 }));
       open.set(withSpring(1, { duration: 280, dampingRatio: 0.82 }));
@@ -333,6 +359,7 @@ function QuickHold({ items, onTap, size, label, testID, children }: { items: Qui
       // Rows stack upward from just above the button; sideways drift up to a row's width still counts.
       const i = Math.floor((-e.translationY - size * 0.5) / QROW);
       const n = i >= 0 && i < items.length && e.translationX < 40 && e.translationX > -260 ? i : -1;
+      if (Math.abs(e.translationX) + Math.abs(e.translationY) > 24) slid.set(true);
       if (n !== hover.get()) { hover.set(n); if (n >= 0) scheduleOnRN(tick); }
     })
     .onFinalize(() => {
@@ -342,7 +369,7 @@ function QuickHold({ items, onTap, size, label, testID, children }: { items: Qui
       hover.set(-1);
       press.set(withTiming(1, { duration: 140 }));
       open.set(withTiming(0, { duration: 140 }));
-      scheduleOnRN(finish, i);
+      scheduleOnRN(finish, i, slid.get());
     });
   const g = Gesture.Race(pan, tap);
   const btn = useAnimatedStyle(() => ({ transform: [{ scale: press.get() }] }));
@@ -354,7 +381,7 @@ function QuickHold({ items, onTap, size, label, testID, children }: { items: Qui
         </View>
       ) : null}
       <GestureDetector gesture={g}>
-        <Animated.View testID={testID} accessible accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Hold and slide up for quick actions"
+        <Animated.View testID={testID} accessible accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Hold for more"
           accessibilityActions={items.map((x) => ({ name: x.label, label: x.label }))}
           onAccessibilityAction={(e) => items.find((x) => x.label === e.nativeEvent.actionName)?.run()}
           style={btn}>
@@ -374,12 +401,13 @@ function QuickRow({ item, i, n, open, hover }: { item: Quick; i: number; n: numb
     return {
       opacity: o,
       transform: [{ translateY: (1 - o) * 14 }, { scale: (0.94 + o * 0.06) * (on ? 1.04 : 1) }],
-      backgroundColor: on ? t.accent : t.dark ? "rgba(44,44,48,0.94)" : "rgba(255,255,255,0.94)",
+      backgroundColor: on ? t.accent : "rgba(0,0,0,0)",
     };
   });
   const txt = useAnimatedStyle(() => ({ color: hover.get() === i ? t.accentInk : t.label }));
   return (
-    <Animated.View style={[{ height: QROW - 6, paddingHorizontal: 16, borderRadius: (QROW - 6) / 2, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: t.dark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.9)", boxShadow: t.dark ? "0 6px 18px rgba(0,0,0,0.5)" : "0 6px 18px rgba(20,20,40,0.16)" }, st]}>
+    <Animated.View style={[{ height: QROW - 6, paddingHorizontal: 16, borderRadius: (QROW - 6) / 2, flexDirection: "row", alignItems: "center", gap: 10 }, st]}>
+      <Glass live radius={(QROW - 6) / 2} style={{ position: "absolute", inset: 0, zIndex: -1 }} />
       <Icon name={item.icon} size={20} color={t.accent} />
       <Animated.Text style={[{ fontFamily: font.semibold, fontSize: 16 }, txt]}>{item.label}</Animated.Text>
     </Animated.View>

@@ -30,6 +30,8 @@ describe("safeNotificationRoute", () => {
     expect(safeNotificationRoute("/")).toBe("/");
     expect(safeNotificationRoute("/card/c_12ab-CD")).toBe("/card/c_12ab-CD");
     expect(safeNotificationRoute("/ipo/12ab-CD")).toBe("/ipo/12ab-CD");
+    expect(safeNotificationRoute("/invest")).toBe("/invest");
+    expect(safeSystemPath("kosh://invest", false)).toBeNull();
     expect(safeNotificationRoute("/ipo-edit")).toBeNull();
     expect(safeNotificationRoute("/card/x/edit")).toBeNull();
     expect(safeNotificationRoute("/card-edit?id=1")).toBeNull();

@@ -1,7 +1,6 @@
 // One khata page: balance, settle up, and every entry with the running balance.
 import { friendlyError } from "../../lib/errors";
 import { away } from "../../lib/vault";
-import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import * as Sharing from "expo-sharing";
@@ -20,7 +19,9 @@ import { afterPayment, dayText, dueText, personTotals, statementText } from "../
 import { isLiquid, isParty, kindOf, nowTime, today, Txn } from "../../lib/money";
 import { useVault } from "../../lib/vault";
 import { currencyOf, formatMoney, hiddenMoney, homeCurrency, pageCurrency } from "../../lib/currency";
+import { Overlay } from "../../ui/Overlay";
 import { Icon, KIND_ICON } from "../../ui/Icon";
+import { Notice } from "../../ui/glassy";
 import { Amount, Button, Card, Chip, IconButton, Press, Segmented, SwipeTabs, T, haptic, usePrivacy } from "../../ui/kit";
 import { txnLook } from "../../ui/money";
 import { DateField } from "../../ui/DateField";
@@ -106,7 +107,7 @@ export default function AccountPage() {
               </View>
             </View>
             <View style={{ borderRadius: 24, overflow: "hidden" }}>
-            <LinearGradient colors={[(a.color || k.tint) + "26", t.surface]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ alignItems: "center", gap: 6, paddingVertical: space.xl, paddingHorizontal: space.l }}>
+            <View style={{ backgroundColor: (a.color || k.tint) + "1A", alignItems: "center", gap: 6, paddingVertical: space.xl, paddingHorizontal: space.l }}>
               <View style={{ width: 64, height: 64, borderRadius: 22, backgroundColor: (a.color || k.tint) + "22", alignItems: "center", justifyContent: "center" }}>
                 <Icon name={KIND_ICON[a.kind]} size={32} color={a.color || k.tint} />
               </View>
@@ -116,7 +117,7 @@ export default function AccountPage() {
               {since ? <T testID="due-since" v="footnote" c={sinceDays > 30 ? "orange" : "label3"}>Open since {shortDate(since)}{sinceDays ? ` · ${sinceDays} day${sinceDays === 1 ? "" : "s"}` : ""}</T> : null}
               {held ? <T testID="ipo-held" v="footnote" c="label2">{hide ? "Some is blocked for IPOs" : `${rupees(held)} blocked for IPOs · ${rupees(v - held)} free`}</T> : null}
               {dueDays != null ? <T testID="due-on" v="footnote" c={dueDays < 0 ? "orange" : "label2"}>{dueText(dueDays)}</T> : null}
-            </LinearGradient>
+            </View>
             </View>
             <DatePicker visible={dueOpen} onClose={() => setDueOpen(false)} mode="day" value={a.due || today()} onPick={setDue} future />
             {party && sums.count > 1 ? (
@@ -248,9 +249,7 @@ function SettleSheet({ visible, onClose, page, balance, accounts }: { visible: b
     } catch (e) { toast(friendlyError(e, "Could not save the payment."), { error: true }); } finally { setBusy(false); }
   };
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-start", padding: space.l, paddingTop: "14%" }}>
-        <Pressable testID="settle-sheet" onPress={() => {}} style={{ backgroundColor: t.elevated, borderRadius: 28, padding: space.l, gap: space.m }}>
+    <Overlay top visible={visible} onClose={onClose} testID="settle-sheet">
           <T v="headline">{balance > 0 ? `${page.name} pays you` : `You pay ${page.name}`}</T>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <T style={{ fontFamily: font.semibold, fontSize: 28, color: t.label2 }}>{currencyOf(cur).symbol}</T>
@@ -267,14 +266,12 @@ function SettleSheet({ visible, onClose, page, balance, accounts }: { visible: b
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {places.map((x) => <Chip key={x.id} testID={`settle-via-${x.name}`} label={x.name} icon={KIND_ICON[x.kind]} active={place === x.id} onPress={() => setVia(x.id)} />)}
           </View>
-          {!places.length ? <T v="footnote" c="orange">Add a cash or bank page in {cur} first.</T> : null}
+          {!places.length ? <Notice onPress={() => router.push("/page-edit")}>{`Add a cash or bank page in ${cur} first`}</Notice> : null}
           <DateField testID="settle-date" label="Paid on" value={date} onChange={setDate} clearable={false} style={{ marginBottom: 0 }} />
           <TextInput testID="settle-note" value={note} onChangeText={setNote} placeholder="Note (optional)" placeholderTextColor={t.label3} maxLength={120}
             style={{ height: 48, borderRadius: 24, backgroundColor: t.fill, paddingHorizontal: 16, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
           <Button testID="settle-go" title={after.state === "part" ? `Record ${rupees(value || 0)}` : `Settle ${rupees(value || 0)}`} onPress={go} loading={busy} disabled={!place || !(value > 0)} />
-        </Pressable>
-      </Pressable>
-    </Modal>
+    </Overlay>
   );
 }
 

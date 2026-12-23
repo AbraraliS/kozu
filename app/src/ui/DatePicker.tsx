@@ -1,14 +1,13 @@
 // One calendar for jumping far back without tapping arrows: a month of days (Today's date title), or a year of
-// months (Khata's Month view, and the day picker's own month title). Pure JS, so no native picker to match the
+// months (Khata's Month view, and the day picker's own month title), or twelve years at once (tap the year). Pure JS, so no native picker to match the
 // theme; a centred card that fades in, Back closes it. Future dates are shown but can't be picked, unless `future` is set.
 import { useEffect, useState } from "react";
-import { Modal, Pressable, View } from "react-native";
-import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
-import { useBackClose } from "../lib/back";
+import { View } from "react-native";
+import { Overlay } from "./Overlay";
 import { today } from "../lib/money";
 import { Icon } from "./Icon";
 import { Button, IconButton, Press, T, haptic } from "./kit";
-import { font, radius, space, useTheme } from "./theme";
+import { font, radius, useTheme } from "./theme";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEK = ["S", "M", "T", "W", "T", "F", "S"];
@@ -33,7 +32,7 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks, futur
   const [ny, nm] = now.split("-").map(Number);
   const [vy, vm] = value.split("-").map(Number);
   // What the card shows: a month of days, or a year of months.
-  const [view, setView] = useState<"days" | "months">(mode === "month" ? "months" : "days");
+  const [view, setView] = useState<"days" | "months" | "years">(mode === "month" ? "months" : "days");
   const [y, setY] = useState(vy);
   const [m, setM] = useState(vm);
   useEffect(() => {
@@ -42,7 +41,6 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks, futur
     setY(vy);
     setM(vm);
   }, [visible]);
-  useBackClose(visible, () => (mode === "day" && view === "months" ? setView("days") : onClose()));
 
   const shiftMonth = (n: number) => {
     const d = new Date(y, m - 1 + n, 1);
@@ -50,6 +48,10 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks, futur
     haptic.tap();
     setY(d.getFullYear());
     setM(d.getMonth() + 1);
+  };
+  const shiftYears = (n: number) => {
+    haptic.tap();
+    setY(Math.min(last, y + n * 12));
   };
   const shiftYear = (n: number) => {
     if (!ahead && y + n > ny) return;
@@ -67,25 +69,23 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks, futur
   const count = new Date(y, m, 0).getDate();
   const cells: (number | null)[] = [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
   while (cells.length % 7) cells.push(null);
-  const canNext = ahead || (view === "days" ? y * 12 + m < ny * 12 + nm : y < ny);
+  // Twelve years to a page, this year's page ending with this year (or running on, where later days can be picked).
+  const last = ahead ? ny + 8 : ny;
+  const from = last - 11 - Math.max(0, Math.floor((last - y) / 12)) * 12;
+  const canNext = view === "years" ? from + 12 <= last : ahead || (view === "days" ? y * 12 + m < ny * 12 + nm : y < ny);
 
   return (
-    <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
-      {visible ? (
-        <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)} style={{ flex: 1 }}>
-          <Pressable onPress={onClose} accessibilityLabel="Close" style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)", alignItems: "center", justifyContent: "center", padding: space.l }}>
-            <Animated.View entering={ZoomIn.duration(200).withInitialValues({ transform: [{ scale: 0.96 }] })} style={{ width: "100%", maxWidth: 380 }}>
-              <Pressable testID="date-picker" onPress={() => {}} style={{ backgroundColor: t.elevated, borderRadius: radius.xl, padding: space.l, gap: space.m }}>
+    <Overlay visible={visible} onClose={() => (view === "years" ? setView("months") : mode === "day" && view === "months" ? setView("days") : onClose())} testID="date-picker">
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <IconButton icon="left" label={view === "days" ? "Previous month" : "Previous year"} size={36} onPress={() => (view === "days" ? shiftMonth(-1) : shiftYear(-1))} />
-                  <Press testID="picker-title" onPress={() => { haptic.tap(); setView(view === "days" ? "months" : mode === "day" ? "days" : "months"); }} scaleTo={0.96}
-                    accessibilityLabel={view === "days" ? `${MONTHS[m - 1]} ${y}, choose a month` : `${y}`}
+                  <IconButton icon="left" label={view === "days" ? "Previous month" : view === "months" ? "Previous year" : "Earlier years"} size={44} onPress={() => (view === "days" ? shiftMonth(-1) : view === "months" ? shiftYear(-1) : shiftYears(-1))} />
+                  <Press testID="picker-title" onPress={() => { haptic.tap(); setView(view === "days" ? "months" : view === "months" ? "years" : "months"); }} scaleTo={0.96}
+                    accessibilityLabel={view === "days" ? `${MONTHS[m - 1]} ${y}, choose a month` : view === "months" ? `${y}, choose a year` : "Years"}
                     style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, minHeight: 44 }}>
-                    <T v="headline">{view === "days" ? `${MONTHS[m - 1]} ${y}` : `${y}`}</T>
-                    {view === "days" ? <Icon name="down" size={16} color={t.label3} /> : null}
+                    <T v="headline">{view === "days" ? `${MONTHS[m - 1]} ${y}` : view === "months" ? `${y}` : `${from} to ${from + 11}`}</T>
+                    {view === "years" ? null : <Icon name="down" size={16} color={t.label2} />}
                   </Press>
-                  <IconButton icon="right" label={view === "days" ? "Next month" : "Next year"} size={36} tint={canNext ? t.label : t.label3}
-                    onPress={() => (view === "days" ? shiftMonth(1) : shiftYear(1))} />
+                  <IconButton icon="right" label={view === "days" ? "Next month" : view === "months" ? "Next year" : "Later years"} size={44} tint={canNext ? t.label : t.label3}
+                    onPress={() => (view === "days" ? shiftMonth(1) : view === "months" ? shiftYear(1) : canNext && shiftYears(1))} />
                 </View>
 
                 {view === "days" ? (
@@ -116,6 +116,17 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks, futur
                       </View>
                     ))}
                   </View>
+                ) : view === "years" ? (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                    {Array.from({ length: 12 }, (_, i) => from + i).map((yr) => (
+                      <View key={yr} style={{ width: "33.33%", padding: 4 }}>
+                        <Press testID={`pick-y-${yr}`} onPress={() => { haptic.tap(); setY(yr); if (!ahead && yr === ny && m > nm) setM(nm); setView("months"); }} scaleTo={0.95} accessibilityLabel={`${yr}`}
+                          style={{ height: 48, borderRadius: radius.m, alignItems: "center", justifyContent: "center", backgroundColor: yr === vy ? t.label : t.fill }}>
+                          <T v="callout" num style={{ fontFamily: yr === vy ? font.bold : font.medium, color: yr === vy ? t.bg : t.label }}>{yr}</T>
+                        </Press>
+                      </View>
+                    ))}
+                  </View>
                 ) : (
                   <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
                     {MONTHS.map((name, i) => {
@@ -139,11 +150,6 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks, futur
                   onPick(mode === "day" ? now : now.slice(0, 7));
                   onClose();
                 }} />
-              </Pressable>
-            </Animated.View>
-          </Pressable>
-        </Animated.View>
-      ) : null}
-    </Modal>
+    </Overlay>
   );
 }

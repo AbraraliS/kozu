@@ -19,3 +19,6 @@ export const useTabs = create<{ index: number; go(i: number | TabName): void; wr
 export const useWalletFolder = create<{ folder: string; open(f: string): void }>((set) => ({ folder: "", open: (folder) => set({ folder }) }));
 /** Whose an item is: "" means mine. Names compare without case. */
 export const ownerOf = (c: { owner?: string }) => String(c.owner || "").trim();
+
+/** The Notes tab holds two books: notes and the diary. */
+export const useNotesView = create<{ view: "notes" | "diary"; set(v: "notes" | "diary"): void }>((set) => ({ view: "notes", set: (view) => set({ view }) }));

@@ -6,6 +6,7 @@ import { Modal, Pressable, TextInput, View } from "react-native";
 import { useBackClose } from "../lib/back";
 import { addCategories, removeCategory, saveSettings, useSettings, useCategories, useTxns } from "../lib/hooks";
 import { cleanCatName, isCustomCat, knownCat, type CustomCat, type TxnKind } from "../lib/money";
+import { Overlay } from "../ui/Overlay";
 import { CAT_ICON_CHOICES, catIcon, Icon, type IconName } from "../ui/Icon";
 import { Button, Chip, Press, T, haptic } from "../ui/kit";
 import { openMenu } from "../ui/menu";
@@ -88,9 +89,7 @@ export function NewCategory({ editing, kind, onClose, onMade }: { editing?: Cust
     setName(""); setWords(""); setIcon("tag");
   };
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-start", padding: space.l, paddingTop: "14%" }}>
-        <Pressable testID="cat-sheet" onPress={() => {}} style={{ backgroundColor: t.elevated, borderRadius: 28, padding: space.l, gap: space.m }}>
+    <Overlay top onClose={onClose} testID="cat-sheet">
           <T v="headline">{editing ? "Edit category" : kind === "income" ? "New income category" : "New spending category"}</T>
           <TextInput testID="cat-name" autoFocus value={name} onChangeText={setName} placeholder="Name, like Pet care" placeholderTextColor={t.label3} maxLength={24}
             style={{ height: 48, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 14, color: t.label, fontFamily: font.semibold, fontSize: 17 }} />
@@ -105,8 +104,6 @@ export function NewCategory({ editing, kind, onClose, onMade }: { editing?: Cust
             ))}
           </View>
           <Button testID="cat-save" title={editing ? "Save changes" : clean ? `Add "${clean}"` : "Add"} onPress={save} disabled={!clean} />
-        </Pressable>
-      </Pressable>
-    </Modal>
+    </Overlay>
   );
 }

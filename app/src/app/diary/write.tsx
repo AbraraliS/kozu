@@ -18,13 +18,13 @@ import { space, useTheme } from "../../ui/theme";
 export default function DiaryWrite() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ date?: string }>();
+  const params = useLocalSearchParams<{ date?: string; ask?: string }>();
   const [day] = useState(() => (params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : today()));
   const settings = useSettings();
   const notes = useNotes();
   useDiaries();
   const find = () => (Object.values(useVault.getState().data.diary) as Diary[]).find((d) => d.date === day);
-  const [start] = useState<Block[]>(() => { const b = diaryBlocks(find() || null); return b.length ? b : [{ k: "t", text: "" }]; });
+  const [start] = useState<Block[]>(() => { const b = diaryBlocks(find() || null); if (params.ask) return [...b.filter((x, i) => i < b.length - 1 || x.text.trim()), { k: "h", text: params.ask.slice(0, 80) }, { k: "t", text: "" }]; return b.length ? b : [{ k: "t", text: "" }]; });
   const blocks = useRef(start);
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

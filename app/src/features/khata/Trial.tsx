@@ -54,7 +54,7 @@ export function TrialBalance({ pages, bal }: { pages: Account[]; bal: Record<str
           <T style={{ ...cell, width: cw, textAlign: "right", fontFamily: font.bold }}>{n(cr)}</T>
         </View>
       </View>
-      <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>Dr: money held or owed to you. Cr: money you owe. Open a page for its full ledger and PDF.</T>
+      <T v="footnote" c="label3" style={{ marginTop: 8, marginHorizontal: 4 }}>Dr: held or owed to you. Cr: you owe.</T>
     </View>
   );
 }

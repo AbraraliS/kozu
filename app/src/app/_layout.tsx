@@ -1,4 +1,5 @@
 import { setSmsAlerts } from "../../modules/kosh-sms";
+import { takeWidgetAction } from "../../modules/kosh-widget";
 import Onboarding from "../features/Onboarding";
 import { Intro } from "../ui/Intro";
 import { setHapticsOn } from "../ui/kit";
@@ -21,10 +22,11 @@ import { sqliteStore } from "../lib/db";
 import { startAutoSync } from "../lib/autosync";
 import { dues } from "../lib/khata";
 import { today } from "../lib/money";
+import { useTabs } from "../lib/tabs";
 import { planReminders } from "../lib/notify";
 import * as Notifications from "expo-notifications";
 import { setStore, useVault, awayAllowed } from "../lib/vault";
-import { DEFAULT_LOCK_MIN, saveSettings, useBalances, useCards, useIpos, useNotes, useSettings } from "../lib/hooks";
+import { DEFAULT_LOCK_MIN, saveSettings, useBalances, useCards, useHoldings, useIpos, useNotes, useSettings } from "../lib/hooks";
 import Lock from "../features/Lock";
 import RecoverySheet from "../features/RecoverySheet";
 import { ToastHost, toast } from "../ui/toast";
@@ -44,6 +46,9 @@ import { ErrorScreen } from "../ui/ErrorScreen";
 /** Any screen that breaks shows "Try again" instead of closing the app (expo-router ErrorBoundary). */
 export { ErrorScreen as ErrorBoundary };
 import { useTheme } from "../ui/theme";
+import { BlurTargetView } from "expo-blur";
+import { GlassTarget } from "../ui/Glass";
+import { OverlayHost } from "../ui/Overlay";
 import { MenuHost, noteTouch } from "../ui/menu";
 import { loadLook } from "../lib/appearance";
 
@@ -92,11 +97,14 @@ export default function Root() {
     if (!__DEV__) void blockScreen(!(status === "open" && shots));
   }, [status, shots]);
 
+  const root = useRef<any>(null);
+  const target = useMemo(() => ({ ref: root, id: "root" }), []);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }} onTouchStart={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
       <SafeAreaProvider>
         <KeyboardProvider>
           <StatusBar style={t.dark ? "light" : "dark"} />
+          <BlurTargetView ref={root} style={{ flex: 1 }}>
           {status === "open" ? (
             <Open />
           ) : (
@@ -104,9 +112,14 @@ export default function Root() {
           )}
           {status === "open" && recovery ? <RecoverySheet code={recovery} /> : null}
           {status === "open" && !recovery && !settings.onboarded && fresh ? <Onboarding /> : null}
+          </BlurTargetView>
+          {/* Glass popups blur everything drawn above this line. */}
+          <GlassTarget.Provider value={target}>
+            <OverlayHost />
+            <MenuHost />
+            <ToastHost />
+          </GlassTarget.Provider>
           <Intro ready={status !== "loading"} />
-          <MenuHost />
-          <ToastHost />
         </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -115,18 +128,38 @@ export default function Root() {
 
 function Open() {
   const t = useTheme();
+  const sheet = { backgroundColor: t.bg };
   const settings = useSettings();
   useAutoLock(settings.autoLockMin ?? DEFAULT_LOCK_MIN);
   useEffect(() => startAutoSync(), []);
   useEffect(() => { warnRiskyPhone(); }, []);
+  // A button on the home-screen widget: waits here until Kozu is unlocked, then opens its screen.
+  useEffect(() => {
+    const go = () => setTimeout(() => {
+      if (useVault.getState().status !== "open") return; // it just locked; the next unlock runs this again
+      const a = takeWidgetAction();
+      if (a === "note") router.push({ pathname: "/note/[id]", params: { id: "new" } });
+      else if (a === "voice" || a === "write" || a === "scan") router.push({ pathname: "/capture", params: { [a]: "1" } });
+      else if (a === "ask" || a === "askvoice") router.push({ pathname: "/ask", params: a === "askvoice" ? { voice: "1" } : {} });
+      else if (a === "invest") router.push("/invest");
+      else if (a === "diary") router.push({ pathname: "/diary/[date]", params: { date: today() } });
+      else if (a) { router.dismissTo("/"); useTabs.getState().go(a); }
+    }, 60);
+    go();
+    const sub = AppState.addEventListener("change", (s) => { if (s === "active") go(); });
+    return () => sub.remove();
+  }, []);
   const cards = useCards();
   const ipos = useIpos();
   const notes = useNotes();
+  const holdings = useHoldings();
   const { accounts, bal } = useBalances();
   const owed = useMemo(() => dues(accounts, bal, today()), [accounts, bal]);
   useEffect(() => {
-    planReminders(settings, cards, ipos, notes, owed).catch(() => {});
-  }, [settings, cards, ipos, notes, owed]);
+    // Once the changes settle: a burst of saves plans the reminders one time, not once each.
+    const id = setTimeout(() => planReminders(settings, cards, ipos, notes, owed, holdings).catch(() => {}), 1200);
+    return () => clearTimeout(id);
+  }, [settings, cards, ipos, notes, owed, holdings]);
   useEffect(() => {
     // Tapping a reminder opens the right screen.
     const sub = Notifications.addNotificationResponseReceivedListener((r) => {
@@ -143,24 +176,27 @@ function Open() {
           headerShown: false,
           contentStyle: { backgroundColor: t.bg },
           animation: "default",
+          freezeOnBlur: true, // screens under the open one stop drawing and computing
         }}
       >
         <Stack.Screen name="index" />
-        <Stack.Screen name="capture" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.surface } }} />
-        <Stack.Screen name="review" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
-        <Stack.Screen name="entry" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
-        <Stack.Screen name="count" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
-        <Stack.Screen name="page-edit" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
-        <Stack.Screen name="card-new" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="capture" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="review" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="entry" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="count" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="page-edit" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="card-new" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
         <Stack.Screen name="card-edit" options={{ presentation: "modal" }} />
-        <Stack.Screen name="note-share" options={{ presentation: "formSheet", sheetAllowedDetents: [0.9], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
-        <Stack.Screen name="shares" options={{ presentation: "formSheet", sheetAllowedDetents: [0.7, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
-        <Stack.Screen name="note-versions" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
-        <Stack.Screen name="note-new" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.surface } }} />
-        <Stack.Screen name="holding" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
-        <Stack.Screen name="ipo-edit" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
-        <Stack.Screen name="ipo-step" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
-        <Stack.Screen name="demat" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: t.bg } }} />
+        <Stack.Screen name="note-share" options={{ presentation: "formSheet", sheetAllowedDetents: [0.9], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="shares" options={{ presentation: "formSheet", sheetAllowedDetents: [0.7, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="note-versions" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="note-new" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="holding" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="ipo-edit" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="ipo-step" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="ipo-app" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="holding-trade" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
+        <Stack.Screen name="demat" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
         <Stack.Screen name="passwords" />
         <Stack.Screen name="bin" />
         <Stack.Screen name="reports" />

@@ -1,10 +1,12 @@
 // Khata › People: who owes whom, with what is due first, a search and a filter.
+import { inIndia } from "../../lib/currency";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { dues, dueText } from "../../lib/khata";
 import { isParty, kindOf, today, type Account } from "../../lib/money";
 import { KIND_ICON } from "../../ui/Icon";
+import { Avatar } from "../../ui/glassy";
 import { Amount, Card, Chip, Empty, Field, Row, T, haptic } from "../../ui/kit";
 import { font, space } from "../../ui/theme";
 
@@ -21,7 +23,7 @@ export function People({ accounts, bal }: { accounts: Account[]; bal: Record<str
     const rank = (a: Account) => { const d = due.get(a.id); return d && (show === "due" || d.days <= 3) ? d.days : 1e6; };
     return [...l].sort((a, b) => rank(a) - rank(b));
   }, [people, bal, due, show, q]);
-  if (!people.length) return <Card style={{ marginTop: space.m }}><Empty icon="people" title="No people yet" sub="Lend, borrow or hold someone's money, and they get a page here. Try: Rahul ko 500 diye" /></Card>;
+  if (!people.length) return <Card style={{ marginTop: space.m }}><Empty icon="people" title="No people yet" sub={`Try: ${inIndia() ? "Rahul ko 500 diye" : "lent Sam 50"}`} /></Card>;
   const chips: [Show, string][] = [["all", "All"], ["in", "Owe me"], ["out", "I owe"], ...(due.size ? [["due", `Due ${due.size}`] as [Show, string]] : []), ["done", "Settled"]];
   return (
     <View style={{ marginTop: space.m }}>
@@ -32,7 +34,7 @@ export function People({ accounts, bal }: { accounts: Account[]; bal: Record<str
           {list.map((a, i) => {
             const v = bal[a.id] || 0, d = due.get(a.id);
             const sub = v > 0 ? "owes you" : v < 0 ? (a.kind === "business" ? "you hold" : "you owe") : "settled";
-            return <Row key={a.id} testID={`person-${a.name}`} icon={KIND_ICON[a.kind]} tint={a.color || kindOf(a.kind).tint} title={a.name} sub={d ? `${sub} · ${dueText(d.days).toLowerCase()}` : sub}
+            return <Row key={a.id} testID={`person-${a.name}`} lead={<Avatar name={a.name} size={38} />} title={a.name} sub={d ? `${sub} · ${dueText(d.days).toLowerCase()}` : sub}
               right={<Amount currency={a.currency} value={Math.abs(v)} c={d && d.days < 0 ? "orange" : v > 0 ? "green" : v < 0 ? "red" : "label2"} style={{ fontFamily: font.semibold }} />} last={i === list.length - 1} chevron
               onPress={() => router.push({ pathname: "/page/[id]", params: { id: a.id } })} />;
           })}

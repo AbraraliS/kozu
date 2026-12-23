@@ -1,6 +1,6 @@
 // Savings goals: a target, by a day if you like, filled from a page's balance or by what you put aside.
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { friendlyError } from "../lib/errors";
@@ -9,8 +9,11 @@ import { saveSettings, useBalances, useSettings } from "../lib/hooks";
 import { dayText } from "../lib/khata";
 import { isParty, today } from "../lib/money";
 import { newRecId } from "../lib/vault";
+import { useFill } from "../lib/fillai";
+import { FillBox } from "../features/FillBox";
 import { DateField } from "../ui/DateField";
 import { KIND_ICON } from "../ui/Icon";
+import { Progress } from "../ui/glassy";
 import { Button, Card, Chip, Empty, Field, IconButton, T, haptic, rupees, usePrivacy } from "../ui/kit";
 import { openMenu } from "../ui/menu";
 import { Page } from "../ui/Page";
@@ -42,6 +45,9 @@ export default function Goals() {
     haptic.success();
     setEdit(null);
   };
+  const fill = (f: any) => setEdit((x) => ({ ...(x || { text: "" }), name: f.name || x?.name || "", text: f.target ? String(f.target) : x?.text || "", by: f.by || x?.by }));
+  // Words from Today or the chat open the form here already filled.
+  useEffect(() => { if (useFill.getState().form?.kind === "goal") setEdit({ name: "", text: "" }); }, []);
   const add = async (g: Goal, sign: 1 | -1) => {
     const n = num(put?.text || "");
     if (!(n > 0)) return toast("Enter an amount.", { error: true });
@@ -61,7 +67,8 @@ export default function Goals() {
       <ScrollView testID="goals" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, gap: space.m, paddingBottom: insets.bottom + 40 }}>
         {edit ? (
           <Card testID="goal-form">
-            <Field testID="goal-name" autoFocus label="What for" placeholder="Emergency fund" value={edit.name} onChangeText={(name) => setEdit({ ...edit, name })} maxLength={60} />
+            {!edit.id ? <FillBox kind="goal" placeholder="50,000 for a trip by June" onFill={fill} /> : null}
+            <Field testID="goal-name" label="What for" placeholder="Emergency fund" value={edit.name} onChangeText={(name) => setEdit({ ...edit, name })} maxLength={60} />
             <Field testID="goal-target" label="Amount to reach" keyboardType="decimal-pad" value={edit.text} onChangeText={(text) => setEdit({ ...edit, text })} />
             <DateField label="By (optional)" value={edit.by} onChange={(by) => setEdit({ ...edit, by: by || undefined })} />
             <T v="caption" c="label2" style={{ marginBottom: 6 }}>Kept in</T>
@@ -91,9 +98,7 @@ export default function Goals() {
                   { label: "Delete", icon: "trash", danger: true, onPress: () => { void store(goals.filter((x) => x.id !== g.id)); toast("Goal deleted", { action: { label: "Undo", run: () => void store(goals) } }); } },
                 ] })} />
               </View>
-              <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.floor(s.share * 100) }} style={{ height: 8, borderRadius: 4, backgroundColor: t.fill, overflow: "hidden" }}>
-                <View style={{ width: `${s.share * 100}%`, height: 8, borderRadius: 4, backgroundColor: full ? t.green : t.gold }} />
-              </View>
+              <Progress value={s.share} color={full ? t.green : t.gold} label={g.name} />
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <T v="footnote" c="label2" num style={{ flex: 1 }}>{m(s.saved)} of {m(g.target)}</T>
                 {!g.page ? <Button small kind="plain" testID={`goal-put-${g.name}`} title="Add money" onPress={() => setPut({ id: g.id, text: "" })} /> : null}
@@ -110,7 +115,7 @@ export default function Goals() {
             </Card>
           );
         })}
-        {!goals.length && !edit ? <Empty icon="medal" title="No goals yet" sub="A phone, a trip, an emergency fund. Kozu shows what each month needs." action="New goal" onAction={() => setEdit({ name: "", text: "" })} /> : null}
+        {!goals.length && !edit ? <Empty icon="medal" title="No goals yet" sub="See what to save each month." action="New goal" onAction={() => setEdit({ name: "", text: "" })} /> : null}
       </ScrollView>
     </Page>
   );

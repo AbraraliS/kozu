@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ACT_RULES, beforeActs, readActs } from "../src/lib/askact";
-import { citations, ownSums, planLocal, rangeIn, readLooks, Refs, runLooks, type AskData } from "../src/lib/askdata";
+import { ACT_RULES, beforeActs, needsLooks, readActs } from "../src/lib/askact";
+import { citations, forecast, ownSums, periodBefore, planLocal, rangeIn, readLooks, Refs, runLooks, type AskData } from "../src/lib/askdata";
 import { checkup } from "../src/lib/checkup";
 
 const DAY = "2026-12-22";
@@ -122,5 +122,39 @@ describe("monthly check-up", () => {
   it("the first month has no \"usual\" to be over", () => {
     const c = checkup([T("2026-11-28", "income", 100, { to: "sbi" }), T("2026-12-03", "expense", 900, { from: "sbi", category: "Food" })], "2026-12", DAY);
     expect([c.months, c.moved]).toEqual([0, []]);
+  });
+});
+
+describe("stronger chat", () => {
+  const acc: any[] = [{ id: "sbi", name: "SBI", kind: "bank", opening: 30000 }];
+  const tx = (id: string, date: string, amount: number, category: string, note = "") => ({ id, date, amount, category, note, kind: "expense", from: "sbi" });
+  const base = (txns: any[], recurring: any[] = []): any => ({ day: "2026-12-10", accounts: acc, txns, notes: [], cards: [], holdings: [], ipos: [], diary: [], recurring, goals: [], plans: {} });
+  it("compares the same days of the month before", () => {
+    expect(periodBefore("2026-12-01", "2026-12-10")).toEqual({ from: "2026-11-01", to: "2026-11-10" });
+    expect(periodBefore("2026-02-01", "2026-02-28")).toEqual({ from: "2026-01-01", to: "2026-01-31" });
+    expect(periodBefore("2026-12-05", "2026-12-11")).toEqual({ from: "2026-11-28", to: "2026-12-04" });
+    const s = runLooks([{ tool: "compare" }], base([tx("a", "2026-12-02", 500, "Food"), tx("b", "2026-11-05", 200, "Food"), tx("c", "2026-11-20", 999, "Food")]), new Refs());
+    expect(s).toMatch(/Food: ₹500, before ₹200 \(\+₹300\)/);
+  });
+  it("looks ahead to the end of the month", () => {
+    const f = forecast(base([tx("a", "2026-12-01", 900, "Food"), tx("b", "2026-12-09", 900, "Food")]));
+    expect(f.days).toBe(21);
+    expect(f.basis).toBe(9);
+    expect(f.daily).toBeCloseTo(100); // the first day itself starts the count
+    expect(f.left).toBeCloseTo(28200 - 2100);
+  });
+  it("asks for more look-ups, and never shows that part", () => {
+    const t = 'x\n```look\n{"look":[{"tool":"entries","words":["petrol"]},{"tool":"passwords"}]}\n```';
+    expect(needsLooks(t)).toHaveLength(1);
+    expect(needsLooks("plain answer")).toEqual([]);
+    expect(beforeActs(t)).toBe("x");
+    expect(readActs(t, [], "2026-12-10").text).toBe("x");
+  });
+  it("changes only what was looked up", () => {
+    const src: any[] = [{ ref: "e1", type: "txn", id: "real", label: "Lunch" }, { ref: "n2", type: "note", id: "note1", label: "Trip" }];
+    const go = (list: any[]) => readActs("```kozu\n" + JSON.stringify({ do: list, next: ["And November?", ""] }) + "\n```", acc, "2026-12-10", Date.now(), src);
+    const r = go([{ type: "change", ref: "[e1]", amount: 250, date: "2027-01-01" }, { type: "delete", ref: "e9" }, { type: "delete", ref: "n2" }, { type: "tick", ref: "n2", text: "- [ ] Bags" }, { type: "change", ref: "e1", amount: -5 }, { type: "remember", text: "Salary comes on the 5th" }, { type: "remember", text: "My card is 4111 1111 1111 1111" }]);
+    expect(r.acts).toEqual([{ type: "change", id: "real", label: "Lunch", set: { amount: 250 } }, { type: "tick", id: "note1", label: "Trip", text: "Bags" }, { type: "remember", text: "Salary comes on the 5th" }]);
+    expect(r.next).toEqual(["And November?"]);
   });
 });
