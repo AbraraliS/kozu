@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/widgets.mjs -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/kozu_w_classic" android:clipToOutline="true" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:orientation="vertical" android:paddingHorizontal="8dp" android:paddingVertical="8dp">
+<LinearLayout android:id="@+id/kozu_t0" android:background="@drawable/kozu_w_touch" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="8dp" android:contentDescription="@string/kozu_w_diary">
+<TextClock android:layout_width="wrap_content" android:layout_height="wrap_content" android:format12Hour="EEEE" android:format24Hour="EEEE" android:textColor="@color/kozu_w_red" android:textSize="13sp" android:maxLines="1" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" />
+<TextClock android:layout_width="wrap_content" android:layout_height="wrap_content" android:format12Hour="d" android:format24Hour="d" android:textColor="@color/kozu_w_ink" android:textSize="48sp" android:maxLines="1" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" />
+</LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="8dp" android:orientation="horizontal" android:gravity="center_vertical">
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/kozu_w_diary" android:textColor="@color/kozu_w_ink2" android:textSize="13sp" android:maxLines="2" />
+<ImageView android:id="@+id/kozu_c1" android:layout_width="40dp" android:layout_height="40dp" android:padding="10dp" android:src="@drawable/kozu_w_mic" android:tint="#FFFFFFFF" android:background="@drawable/kozu_w_c_speak" android:contentDescription="@string/kozu_w_speak" />
+</LinearLayout>
+</LinearLayout>

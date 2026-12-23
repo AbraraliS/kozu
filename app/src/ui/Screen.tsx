@@ -84,7 +84,7 @@ export function Screen({ title, kicker, right, children, fab, refreshing, onRefr
           <Animated.View pointerEvents="none" style={[inTabs
             ? { position: "absolute", left: space.l, alignItems: "flex-start" }
             : { position: "absolute", left: 0, right: 0, alignItems: "center" }, barStyle]}>
-            <View style={{ maxWidth: inTabs ? titleMax : undefined, paddingHorizontal: 16, height: 36, borderRadius: 18, justifyContent: "center", backgroundColor: t.surface, ...(t.glass ? { boxShadow: t.rim } : { borderWidth: 0.5, borderColor: t.sep, boxShadow: t.dark ? "0 4px 14px rgba(0,0,0,0.5)" : "0 4px 14px rgba(0,0,0,0.08)" }) }}>
+            <View style={{ maxWidth: inTabs ? titleMax : undefined, paddingHorizontal: 16, height: 36, borderRadius: 18, justifyContent: "center", backgroundColor: t.surface, ...(t.glass ? t.rim : { borderWidth: 0.5, borderColor: t.sep, boxShadow: t.liftHigh }) }}>
               <T v="headline" lines={1}>{title}</T>
             </View>
           </Animated.View>
@@ -107,7 +107,7 @@ export function Fab({ icon = "add", onPress, onLongPress, label, testID }: { ico
         onPress={() => { haptic.light(); onPress(); }}
         onLongPress={onLongPress ? () => { haptic.medium(); onLongPress(); } : undefined}
         delayLongPress={280}
-        style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: t.accent, alignItems: "center", justifyContent: "center", boxShadow: t.dark ? "0 6px 18px rgba(0,0,0,0.45)" : "0 6px 16px rgba(0,0,0,0.16)", borderWidth: 0.5, borderColor: "rgba(0,0,0,0.06)" }}>
+        style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: t.accent, alignItems: "center", justifyContent: "center", boxShadow: t.liftHigh }}>
         <Icon name={icon} size={30} color={t.accentInk} />
       </Press>
     </View>

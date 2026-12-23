@@ -11,7 +11,7 @@ import { slashItems, type Block, type BlockKind, type MarkCode } from "../../lib
 import type { Cmd, FromPage, PageState } from "../../lib/pagebridge";
 import { loadPhoto, savePhoto } from "../../lib/vault";
 import { Icon, type IconName } from "../../ui/Icon";
-import { Press, haptic } from "../../ui/kit";
+import { MENU_HOLD, Press, haptic } from "../../ui/kit";
 import { openMenu, type MenuItem } from "../../ui/menu";
 import { PhotoViewer } from "../../ui/PhotoViewer";
 import { toast } from "../../ui/toast";
@@ -96,7 +96,7 @@ export const Writer = forwardRef<WriterRef, Props>(function Writer({ header, pan
   };
 
   const tool = (icon: IconName, label: string, run: () => void, on = false, off = false) => (
-    <Tool key={label} icon={icon} label={label} on={on} off={off} onPress={() => { haptic.tap(); run(); }} testID={`tool-${label.toLowerCase().replace(/ /g, "-")}`} />
+    <Tool key={label} icon={icon} label={label} on={on} off={off} onPress={() => { haptic.tap(); run(); }} onHold={icon === "add" ? run : undefined} testID={`tool-${label.toLowerCase().replace(/ /g, "-")}`} />
   );
   const kind = (icon: IconName, label: string, k: BlockKind) => tool(icon, label, () => cmd("setKind", k), state?.k === k);
   const mark = (icon: IconName, label: string, m: MarkCode) => tool(icon, label, () => cmd("mark", m), !!state?.marks.includes(m));
@@ -166,7 +166,7 @@ function Bar({ children, end, bottom }: { children: ReactNode; end?: ReactNode; 
   return (
     // Glass: a pill that floats over the page. Classic: a plain bar on its bottom edge.
     <View style={[{ flexDirection: "row", alignItems: "center" }, t.glass
-      ? { marginHorizontal: space.m, marginTop: 6, marginBottom: bottom + 8, padding: 4, borderRadius: 26, borderCurve: "continuous", overflow: "hidden", backgroundColor: t.glassFill, boxShadow: t.rim }
+      ? { marginHorizontal: space.m, marginTop: 6, marginBottom: bottom + 8, padding: 4, borderRadius: 26, borderCurve: "continuous", overflow: "hidden", backgroundColor: t.glassFill, ...t.rim }
       : { paddingHorizontal: space.s, paddingTop: 5, paddingBottom: bottom + 5, borderTopWidth: 0.5, borderColor: t.sep }]}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ flex: 1 }} contentContainerStyle={{ alignItems: "center" }}>{children}</ScrollView>
       {end}
@@ -174,10 +174,10 @@ function Bar({ children, end, bottom }: { children: ReactNode; end?: ReactNode; 
   );
 }
 
-export function Tool({ icon, label, onPress, on, off, tint, testID }: { icon: IconName; label: string; onPress: () => void; on?: boolean; off?: boolean; tint?: string; testID?: string }) {
+export function Tool({ icon, label, onPress, onHold, on, off, tint, testID }: { icon: IconName; label: string; onPress: () => void; onHold?: () => void; on?: boolean; off?: boolean; tint?: string; testID?: string }) {
   const t = useTheme();
   return (
-    <Press testID={testID} onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!on, disabled: !!off }} scaleTo={0.9}
+    <Press testID={testID} onPress={onPress} onLongPress={onHold} delayLongPress={MENU_HOLD} disabled={off} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!on, disabled: !!off }} scaleTo={0.9}
       style={{ width: 44, height: 44, borderRadius: t.glass ? 22 : 14, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.accentSoft : "transparent" }}>
       <Icon name={icon} size={22} color={tint || (off ? t.label3 : on ? t.accent : t.label2)} />
     </Press>

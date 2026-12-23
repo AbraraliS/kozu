@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center" android:background="@drawable/kozu_w_classic" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:paddingStart="16dp" android:paddingEnd="8dp">
-  <LinearLayout android:id="@+id/kozu_t0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:contentDescription="@string/kozu_w_ask">
-    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/kozu_w_ask" android:importantForAccessibility="no" />
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:text="@string/kozu_w_ask" android:textColor="@color/kozu_w_ink2" android:textSize="16sp" android:maxLines="1" />
-  </LinearLayout>
-  <ImageView android:id="@+id/kozu_c1" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/kozu_w_well" android:src="@drawable/kozu_w_mic" android:contentDescription="@string/kozu_w_speak" />
+<!-- Made by scripts/widgets.mjs -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/kozu_w_classic" android:clipToOutline="true" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="8dp" android:paddingVertical="4dp">
+<LinearLayout android:id="@+id/kozu_t0" android:background="@drawable/kozu_w_touch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:contentDescription="@string/kozu_w_ask">
+<ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_marginStart="10dp" android:src="@drawable/kozu_w_ask" android:tint="@color/kozu_w_gold" android:importantForAccessibility="no" />
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kozu_w_ask" android:textColor="@color/kozu_w_ink2" android:textSize="16sp" android:maxLines="1" android:includeFontPadding="false" android:layout_marginStart="10dp" />
+</LinearLayout>
+<ImageView android:id="@+id/kozu_c1" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:src="@drawable/kozu_w_mic" android:tint="#FFFFFFFF" android:background="@drawable/kozu_w_c_speak" android:contentDescription="@string/kozu_w_speak" />
 </LinearLayout>

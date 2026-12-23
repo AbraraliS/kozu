@@ -8,15 +8,14 @@ import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { useEffect, useMemo, useState } from "react";
-import { AppState, FlatList, View } from "react-native";
+import { useMemo, useState } from "react";
+import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { verifyUser } from "../lib/biometric";
 import { clearClipboardLater } from "../lib/clip";
 import { checkup, groupLabel, groupOf, loginsFromCsv, sameLogin, searchLogins } from "../lib/bin";
 import { isSecretType, typeOf } from "../lib/cards";
-import { autofillOn, autofillSupported, openAutofillSettings } from "../../modules/kosh-autofill";
-import { saveSettings, useCards, useSettings, type Card } from "../lib/hooks";
+import { useCards, type Card } from "../lib/hooks";
 import { useVault } from "../lib/vault";
 import { CARD_ICON, Icon } from "../ui/Icon";
 import { Avatar, CheckMark } from "../ui/glassy";
@@ -45,9 +44,6 @@ export default function Passwords() {
 
   // Passwords live here, not in the Wallet: logins, net banking, secret keys and recovery phrases.
   const secrets = useMemo(() => cards.filter((c) => isSecretType(c.cardType)), [cards]);
-  const settings = useSettings();
-  const [fillOn, setFillOn] = useState(autofillOn());
-  useEffect(() => { const s = AppState.addEventListener("change", (x) => { if (x === "active") setFillOn(autofillOn()); }); return () => s.remove(); }, []);
   const health = useMemo(() => checkup(secrets.map((c) => ({ id: c.id, password: c.password, updatedAt: c.updatedAt }))), [secrets]);
   const flagged = useMemo(() => {
     if (only === "weak") return new Set(health.weak);
@@ -137,25 +133,6 @@ export default function Passwords() {
         contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: insets.bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}
         ListHeaderComponent={
           <View style={{ gap: space.m, marginBottom: space.m }}>
-            {autofillSupported() && !fillOn && !settings.autofillCardHidden ? (
-              <View style={{ padding: 14, borderRadius: radius.l, backgroundColor: t.accentSoft, gap: 12 }}>
-                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-                  <Icon name="lock" size={22} color={t.accent} />
-                  <View style={{ flex: 1 }}>
-                    <T v="headline">Fill passwords in apps</T>
-                    <T v="footnote" c="label2">Let Kozu fill and save logins.</T>
-                  </View>
-                </View>
-                <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
-                  <Button testID="autofill-skip" title="Not now" small kind="plain" onPress={() => {
-                    haptic.tap();
-                    saveSettings({ autofillCardHidden: true });
-                    toast("Turn it on any time in Settings › Auto-fill");
-                  }} />
-                  <Button testID="autofill-on" title="Turn on" small onPress={() => { haptic.tap(); away(async () => openAutofillSettings()); }} />
-                </View>
-              </View>
-            ) : null}
             <Field testID="pw-search" placeholder="Search site, username, group" value={q} onChangeText={setQ} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" />
             {secrets.length ? (
               <Box>

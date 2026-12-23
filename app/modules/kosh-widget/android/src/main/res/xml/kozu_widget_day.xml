@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/widgets.mjs -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
   android:minWidth="180dp" android:minHeight="40dp" android:minResizeWidth="110dp" android:minResizeHeight="40dp" android:targetCellWidth="4" android:targetCellHeight="1"
-  android:updatePeriodMillis="0" android:initialLayout="@layout/kozu_widget_day" android:previewLayout="@layout/kozu_widget_day"
+  android:updatePeriodMillis="0" android:initialLayout="@layout/kozu_widget_day" android:previewLayout="@layout/kozu_widget_day" android:previewImage="@drawable/kozu_p_day"
   android:description="@string/kozu_widget_day_info" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen" />

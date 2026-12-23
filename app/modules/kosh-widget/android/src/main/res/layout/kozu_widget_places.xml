@@ -1,19 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center" android:background="@drawable/kozu_w_classic" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:paddingHorizontal="8dp" android:paddingVertical="4dp">
-  <LinearLayout android:id="@+id/kozu_t0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:contentDescription="@string/kozu_w_khata">
-    <ImageView android:id="@+id/kozu_c0" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/kozu_w_well" android:src="@drawable/kozu_w_khata" android:importantForAccessibility="no" />
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/kozu_w_khata" android:textColor="@color/kozu_w_ink" android:textSize="11sp" android:maxLines="1" />
-  </LinearLayout>
-  <LinearLayout android:id="@+id/kozu_t1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:contentDescription="@string/kozu_w_wallet">
-    <ImageView android:id="@+id/kozu_c1" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/kozu_w_well" android:src="@drawable/kozu_w_wallet" android:importantForAccessibility="no" />
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/kozu_w_wallet" android:textColor="@color/kozu_w_ink" android:textSize="11sp" android:maxLines="1" />
-  </LinearLayout>
-  <LinearLayout android:id="@+id/kozu_t2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:contentDescription="@string/kozu_w_notes">
-    <ImageView android:id="@+id/kozu_c2" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/kozu_w_well" android:src="@drawable/kozu_w_doc" android:importantForAccessibility="no" />
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/kozu_w_notes" android:textColor="@color/kozu_w_ink" android:textSize="11sp" android:maxLines="1" />
-  </LinearLayout>
-  <LinearLayout android:id="@+id/kozu_t3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:contentDescription="@string/kozu_w_invest">
-    <ImageView android:id="@+id/kozu_c3" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/kozu_w_well" android:src="@drawable/kozu_w_chart" android:importantForAccessibility="no" />
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/kozu_w_invest" android:textColor="@color/kozu_w_ink" android:textSize="11sp" android:maxLines="1" />
-  </LinearLayout>
+<!-- Made by scripts/widgets.mjs -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/kozu_w_classic" android:clipToOutline="true" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:orientation="horizontal" android:gravity="center" android:paddingHorizontal="8dp" android:paddingVertical="4dp">
+<LinearLayout android:id="@+id/kozu_t0" android:background="@drawable/kozu_w_touch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:contentDescription="@string/kozu_w_khata">
+<ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:src="@drawable/kozu_w_khata" android:tint="#FFFFFFFF" android:background="@drawable/kozu_w_c_khata" android:importantForAccessibility="no" />
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kozu_w_khata" android:textColor="@color/kozu_w_ink" android:textSize="12sp" android:maxLines="1" android:includeFontPadding="false" android:layout_marginTop="4dp" />
+</LinearLayout>
+<LinearLayout android:id="@+id/kozu_t1" android:background="@drawable/kozu_w_touch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:contentDescription="@string/kozu_w_wallet">
+<ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:src="@drawable/kozu_w_wallet" android:tint="#FFFFFFFF" android:background="@drawable/kozu_w_c_wallet" android:importantForAccessibility="no" />
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kozu_w_wallet" android:textColor="@color/kozu_w_ink" android:textSize="12sp" android:maxLines="1" android:includeFontPadding="false" android:layout_marginTop="4dp" />
+</LinearLayout>
+<LinearLayout android:id="@+id/kozu_t2" android:background="@drawable/kozu_w_touch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:contentDescription="@string/kozu_w_notes">
+<ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:src="@drawable/kozu_w_doc" android:tint="#FFFFFFFF" android:background="@drawable/kozu_w_c_notes" android:importantForAccessibility="no" />
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kozu_w_notes" android:textColor="@color/kozu_w_ink" android:textSize="12sp" android:maxLines="1" android:includeFontPadding="false" android:layout_marginTop="4dp" />
+</LinearLayout>
+<LinearLayout android:id="@+id/kozu_t3" android:background="@drawable/kozu_w_touch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:contentDescription="@string/kozu_w_invest">
+<ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:src="@drawable/kozu_w_chart" android:tint="#FFFFFFFF" android:background="@drawable/kozu_w_c_invest" android:importantForAccessibility="no" />
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kozu_w_invest" android:textColor="@color/kozu_w_ink" android:textSize="12sp" android:maxLines="1" android:includeFontPadding="false" android:layout_marginTop="4dp" />
+</LinearLayout>
 </LinearLayout>

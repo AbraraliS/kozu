@@ -56,6 +56,13 @@ access, or unlocked and in someone else's hands while Kozu is open. See **Limits
 - **Overlays (tapjacking):** Kozu's windows ignore touches while another app's window covers them
   (`filterTouchesWhenObscured`), so a fake screen on top cannot make you tap "Copy" or "Fill" in Kozu.
   Android 12+ also blocks most such overlays itself.
+- **Remote-control apps:** apps such as AnyDesk, and most screen-reading malware, use Android's Accessibility access.
+  On Android 14+ Kozu lets only real accessibility tools read or press its screen. On every version, while an installed
+  app holds that access, Kozu refuses to show, copy, fill or share a card or password and names the app. You can trust an app you
+  chose yourself; that needs your fingerprint or the phone's PIN.
+- **No way in from the internet:** Kozu has no remote commands, no push messages (Firebase's receiver is removed from the
+  app), no open port and no code download. Every connection is made by Kozu itself, over HTTPS with the phone's own certificates, so a
+  proxy in between cannot read it.
 - **Links from other apps:** a `kosh://` link can open only the home page or the bank-message inbox, and
   any values in it are dropped. Notification taps open only the screens Kozu's own reminders use. Nothing
   can be pre-filled, saved or revealed from a link.
@@ -75,6 +82,8 @@ Reading bank SMS is off until you turn it on, and needs Android's SMS permission
   with no money word in it (personal chats). Only the message id and time cross over for those.
 - From bank and UPI messages Kozu keeps a short summary ("Debited INR 500 UPI"), the amount, the matched page,
   the merchant name and the bank reference. The message text itself is never stored, logged or synced.
+- Payment app notifications are read only from the apps you picked, never from the phone's messages app, and with the
+  same code filter.
 - Items waiting for your tap (and their copies in the recycle bin) stay on the phone: they are left out of
   sync. An item you confirm becomes a normal diary entry, which syncs encrypted like every other entry.
 - The optional "Alert me" notification shows only the amount and direction ("₹1,250 debited"), is hidden on

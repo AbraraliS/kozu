@@ -37,7 +37,7 @@ import { notifyAllowed } from "../lib/notify";
 import { loadPhoto, savePhoto, useVault } from "../lib/vault";
 import { Icon, type IconName } from "../ui/Icon";
 import { Notice } from "../ui/glassy";
-import { Button, Chip, Empty, IconButton, Press, rupees, T, haptic } from "../ui/kit";
+import { Button, Chip, Empty, IconButton, MENU_HOLD, Press, rupees, T, haptic } from "../ui/kit";
 import { Logo } from "../ui/Logo";
 import { Glass } from "../ui/Glass";
 import { Markdown } from "../ui/Markdown";
@@ -372,7 +372,7 @@ export default function Ask() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 8 }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
         <IconButton testID="ask-history" icon="bullets" label="Chats" onPress={() => { haptic.tap(); setDrawer(true); }} />
-        <Press testID="ask-model" onPress={switchModel} style={{ flex: 1, alignItems: "center" }}>
+        <Press testID="ask-model" onPress={switchModel} onLongPress={switchModel} delayLongPress={MENU_HOLD} style={{ flex: 1, alignItems: "center" }}>
           <T v="headline" lines={1} center>{title}</T>
           {ai ? <T v="caption" c="label3" lines={1} center>{providerOf(ai.provider).name.replace(/ \(.*\)/, "")} · {ai.model || "default"} ▾</T> : null}
         </Press>
@@ -429,7 +429,7 @@ export default function Ask() {
                 </Animated.View>
               ) : null}
             </View>
-            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, borderRadius: 28, backgroundColor: t.glassFill, padding: 5, borderWidth: 0.5, borderColor: t.glassLine, boxShadow: t.rim }}>
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, borderRadius: 28, backgroundColor: t.glassFill, padding: 5, borderWidth: 0.5, borderColor: t.glassLine }}>
               <IconButton testID="ask-photo" icon="photo" label="Attach a photo" size={44} onPress={async () => { const u = await pickImage(); if (u) setPhoto(await jpegBase64(u, 1024, 0.7)); }} />
               <TextInput testID="ask-input" value={text} onChangeText={setText} placeholder={listening ? "Listening…" : "Message Kozu"} placeholderTextColor={t.label3} multiline
                 style={{ flex: 1, maxHeight: 140, minHeight: 40, paddingHorizontal: 6, paddingTop: 9, paddingBottom: 9, color: t.label, fontFamily: font.regular, fontSize: 17 }} />
@@ -528,7 +528,7 @@ function Extras({ item, index, last, h }: { item: Msg; index: number; last: bool
       {item.acts?.map((a, n) => {
         const [icon, title, sub, word] = actLine(a, name);
         return (
-          <View key={n} testID={`act-${a.type}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 18, backgroundColor: t.surface, boxShadow: t.rim }}>
+          <View key={n} testID={`act-${a.type}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 18, backgroundColor: t.surface, ...t.rim }}>
             <Icon name={icon} size={20} color={t.accent} weight="duotone" />
             <View style={{ flex: 1 }}><T v="callout" lines={2}>{title}</T>{sub ? <T v="caption" c="label2" lines={2}>{sub}</T> : null}</View>
             {a.done ? <Icon name="checkCircle" size={22} color={t.green} /> : <Button small testID={`act-${n}-go`} title={word} onPress={() => h.current.doAct(index, n)} />}

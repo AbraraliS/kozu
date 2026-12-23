@@ -28,7 +28,7 @@ import { Toggle, Button, Card, Chip, Field, IconButton, Press, Row, Section, Seg
 import { Icon } from "../ui/Icon";
 import { NavHeader } from "../ui/Screen";
 import { Logo } from "../ui/Logo";
-import { canPinWidget, pinWidget } from "../../modules/kosh-widget";
+import { canPinWidget } from "../../modules/kosh-widget";
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
 import { Page } from "../ui/Page";
@@ -36,7 +36,7 @@ import { font, space, useTheme } from "../ui/theme";
 import { useLook } from "../lib/appearance";
 import { useUpdate } from "../lib/updateStore";
 import { BEST_START, detectProvider, MODEL_TIPS, modelKind, modelLabel, modelTier, pickVision, PROVIDERS, providerOf, rankModels, TIER, type ModelTip, type ProviderId, quickModels } from "../lib/aiproviders";
-import { installUpdate } from "../lib/installer";
+import { currentVersion, installUpdate } from "../lib/installer";
 import { queueStatus } from "../lib/aiqueue";
 import { kickAi } from "../lib/useAutoTidy";
 import { CategoriesSettings } from "../features/CategoriesSettings";
@@ -47,7 +47,7 @@ const COFFEE = "https://buymeacoffee.com/abraralis";
 const REPO = "https://github.com/AbraraliS/kozu";
 const AUTHOR = "https://github.com/AbraraliS";
 const openDoc = (file: string) => Linking.openURL(file ? `${REPO}/blob/main/${file}` : REPO).catch(() => toast("Could not open the link", { error: true }));
-const VERSION = "1.28.0";
+const VERSION = currentVersion();
 type Sec = "security" | "money" | "categories" | "rules" | "ai" | "autofill" | "sync" | "data" | "look" | "about" | "updates";
 const TITLES: Record<Sec, string> = { security: "Security", money: "Money", categories: "Categories", rules: "Rules", ai: "Kozu AI", autofill: "Auto-fill & reminders", sync: "Sync", data: "Backups & data", look: "Look & feel", about: "About Kozu", updates: "Updates" };
 
@@ -171,7 +171,7 @@ function Look() {
         {glass ? (
           <>
             <View style={{ height: space.m }} />
-            <Segmented value={backdrop} options={[["water", "Water"], ["waves", "Waves"], ["plain", "Plain"]]} onChange={(v) => { haptic.tap(); setBackdrop(v); }} />
+            <Segmented value={backdrop} options={[["water", "Lines"], ["waves", "Waves"], ["plain", "Plain"]]} onChange={(v) => { haptic.tap(); setBackdrop(v); }} />
           </>
         ) : null}
       </Section>
@@ -181,9 +181,7 @@ function Look() {
             <Toggle testID="smooth-switch" value={smooth} onValueChange={(v) => { haptic.tap(); setSmooth(v); }} />} />
           <Row tile testID="set-haptics" icon="bolt" tint={t.orange} title="Vibration" last={!canPin} right={
             <Toggle testID="haptics-switch" value={s.haptics !== false} onValueChange={(v) => { setHapticsOn(v); saveSettings({ haptics: v }); if (v) haptic.light(); }} />} />
-          {canPin ? <Row tile testID="set-widget" icon="add" tint={t.green} title="Home-screen widget" chevron last onPress={() => openMenu({ title: "Add to home screen", sub: "Buttons only. No money is shown.", items: [
-            ...([["bar", "Add: a row", "add"], ["square", "Add: a square", "add"], ["ask", "Ask Kozu AI", "ask"], ["day", "Diary", "diary"], ["places", "Khata, Wallet, Notes, Invest", "khata"], ["voice", "Speak", "mic"]] as const).map(([kind, label, icon]) => ({ label, icon, onPress: () => { away(async () => pinWidget(kind)).catch(() => {}); } })),
-          ] })} /> : null}
+          {canPin ? <Row tile testID="set-widget" icon="add" tint={t.green} title="Home-screen widgets" chevron last onPress={() => router.push("/widgets")} /> : null}
         </Card>
       </Section>
     </>
@@ -635,9 +633,9 @@ function AutoFill() {
       <Section title="Auto-fill">
         <Card pad={false}>
           {autofillSupported() ? (
-            <Row testID="set-pw-autofill" icon="lock" tint={t.blue} title="Fill passwords in apps" sub={autofillOn() ? "Kozu fills and saves logins" : "Off"}
+            <Row testID="set-pw-autofill" icon="lock" tint={t.blue} title="Fill passwords in apps" sub={autofillOn() ? "Kozu fills and saves logins" : "Takes the place of Google's autofill"}
               right={autofillOn() ? "On" : "Turn on"} rightColor={autofillOn() ? "label3" : "accent"} chevron
-              onPress={() => { haptic.tap(); saveSettings({ autofillCardHidden: false }); away(async () => openAutofillSettings()); }} />
+              onPress={() => { haptic.tap(); away(async () => openAutofillSettings()); }} />
           ) : null}
           <Row icon="sms" tint={t.green} title={(s.currency || "INR") === "INR" ? "Bank and UPI messages" : "Indian bank SMS"} sub="On this phone only. OTPs ignored." right={
             <Toggle testID="sms-switch" value={!!s.smsOn} onValueChange={async (v) => {

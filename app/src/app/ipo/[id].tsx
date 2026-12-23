@@ -166,7 +166,7 @@ export default function IpoPage() {
         {waiting.length && inIndia() ? (
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button testID="ipo-check" title="Check allotment" icon="globe" kind="secondary" small style={{ flex: 1 }} onPress={check} />
-            {ipo.registrar ? <IconButton icon="edit" label="Change the registrar" size={44} onPress={pickPage} /> : null}
+            {ipo.registrar ? <IconButton menu icon="edit" label="Change the registrar" size={44} onPress={pickPage} /> : null}
           </View>
         ) : null}
         {waiting.length > 1 ? (

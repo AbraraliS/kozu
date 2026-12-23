@@ -82,7 +82,10 @@ appId: dev.criza.kosh
 - tapOn: { id: "set-look" }
 - tapOn: "Classic"
 - takeScreenshot: shots/45-classic
-- assertVisible: { id: "set-widget" }
+- tapOn: { id: "set-widget" }
+- extendedWaitUntil: { visible: { id: "add-home" }, timeout: 5000 }
+- takeScreenshot: shots/47-widgets
+- back
 - back
 - back
 - takeScreenshot: shots/46-classic-khata

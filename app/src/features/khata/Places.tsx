@@ -36,7 +36,7 @@ export function Places({ live, bal, inv, ipo }: { live: Account[]; bal: Record<s
   // Three small tiles in one line, so the places below start higher.
   const link = (testID: string, icon: IconName, tint: string, title: string, sub: string, spoken: string, to: "/invest" | "/ipo" | "/goals") => (
     <Press testID={testID} accessibilityRole="button" accessibilityLabel={spoken ? `${title}, ${spoken}` : title} onPress={() => { haptic.tap(); router.push(to); }} scaleTo={0.97}
-      style={{ flex: 1, minHeight: 64, alignItems: "center", justifyContent: "center", gap: 3, paddingVertical: 9, paddingHorizontal: 6, borderRadius: 18, backgroundColor: t.surface, boxShadow: t.rim }}>
+      style={{ flex: 1, minHeight: 64, alignItems: "center", justifyContent: "center", gap: 3, paddingVertical: 9, paddingHorizontal: 6, borderRadius: 18, backgroundColor: t.surface, ...t.rim }}>
       <Icon name={icon} size={20} color={tint} weight="duotone" />
       <T v="footnote" lines={1} style={{ fontFamily: font.semibold }}>{title}</T>
       {sub ? <T v="caption" c="label2" num lines={1}>{sub}</T> : null}

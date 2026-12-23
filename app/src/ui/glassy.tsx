@@ -26,14 +26,14 @@ const TONES: Record<"light" | "dark", Record<Tone, { fill: string; ink: string; 
 function useTone(tone: Tone) {
   const t = useTheme();
   const c = TONES[t.dark ? "dark" : "light"][tone];
-  return { ...c, edge: t.glass ? `inset 0px 1px 0px rgba(255,255,255,${t.dark ? 0.12 : 0.9}), inset 0px 0px 0px 0.5px rgba(${c.tint},0.42)` : undefined };
+  return c;
 }
 
 /** A small word in a tone: "Allotted", "Late", "Closed". */
 export function Badge({ label, tone = "neutral", dot }: { label: string; tone?: Tone; dot?: boolean }) {
   const c = useTone(tone);
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: c.fill, boxShadow: c.edge }}>
+    <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: c.fill }}>
       {dot ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: `rgb(${c.tint})` }} /> : null}
       <T lines={1} style={{ fontSize: 12, lineHeight: 16, fontFamily: font.semibold, color: c.ink }}>{label}</T>
     </View>
@@ -44,7 +44,7 @@ const NOTICE_ICON: Record<Tone, IconName> = { neutral: "info", blue: "info", gre
 /** One short thing to know, in place, where it matters. Tap to act on it when it leads somewhere. */
 export function Notice({ children, tone = "orange", icon, onPress, testID, style }: { children: string; tone?: Tone; icon?: IconName; onPress?: () => void; testID?: string; style?: StyleProp<ViewStyle> }) {
   const c = useTone(tone);
-  const box = [{ flexDirection: "row" as const, alignItems: "center" as const, gap: 12, minHeight: 44, paddingHorizontal: 16, paddingVertical: 11, borderRadius: 18, borderCurve: "continuous" as const, backgroundColor: c.fill, boxShadow: c.edge }, style];
+  const box = [{ flexDirection: "row" as const, alignItems: "center" as const, gap: 12, minHeight: 44, paddingHorizontal: 16, paddingVertical: 11, borderRadius: 18, borderCurve: "continuous" as const, backgroundColor: c.fill }, style];
   const inside = (
     <>
       <Icon name={icon || NOTICE_ICON[tone]} size={20} color={c.ink} />
@@ -64,8 +64,7 @@ export function Avatar({ name, size = 40, square }: { name: string; size?: numbe
   const t = useTheme();
   const [a, b] = toneOf(name.trim().toLowerCase());
   return (
-    <View importantForAccessibility="no-hide-descendants" style={[{ width: size, height: size, borderRadius: square ? size / 3.1 : size / 2, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: b },
-      t.glass && { boxShadow: "inset 0px 1px 0px rgba(255,255,255,0.45), inset 0px 0px 0px 0.5px rgba(255,255,255,0.22)" }]}>
+    <View importantForAccessibility="no-hide-descendants" style={[{ width: size, height: size, borderRadius: square ? size / 3.1 : size / 2, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: b }]}>
       <T style={{ color: "#FFFFFF", fontFamily: font.semibold, fontSize: size * 0.38, lineHeight: size * 0.5 }}>{square ? initials(name)[0] : initials(name)}</T>
     </View>
   );
@@ -81,7 +80,7 @@ export function Progress({ value, color, height = 8, label, style }: { value: nu
   const fill = useAnimatedStyle(() => ({ transform: [{ translateX: `${(at.get() - 1) * 100}%` }] }));
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.floor(p * 100) }}
-      style={[{ height, borderRadius: height / 2, backgroundColor: t.fill2, overflow: "hidden" }, t.glass && { boxShadow: "inset 0px 1px 2px rgba(0,0,0,0.12)" }, style]}>
+      style={[{ height, borderRadius: height / 2, backgroundColor: t.fill2, overflow: "hidden" }, style]}>
       <Animated.View style={[{ width: "100%", height, borderRadius: height / 2, backgroundColor: color || t.accent }, fill]} />
     </View>
   );
@@ -140,8 +139,8 @@ export function CheckMark({ on, round, size = 24 }: { on: boolean; round?: boole
   const mark = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(v.get(), [0, 1], [0.5, 1]) }] }));
   const r = round ? size / 2 : size * 0.34;
   return (
-    <View style={[{ width: size, height: size, borderRadius: r, borderCurve: "continuous", backgroundColor: t.fill, borderWidth: 1.5, borderColor: t.label3 }, t.glass && { boxShadow: "inset 0px 1px 2px rgba(0,0,0,0.10)" }]}>
-      <Animated.View style={[{ position: "absolute", inset: -1.5, borderRadius: r, borderCurve: "continuous", backgroundColor: t.accent, alignItems: "center", justifyContent: "center" }, t.glass && { boxShadow: "inset 0px 1px 0px rgba(255,255,255,0.45)" }, cover]}>
+    <View style={[{ width: size, height: size, borderRadius: r, borderCurve: "continuous", backgroundColor: t.fill, borderWidth: 1.5, borderColor: t.label3 }]}>
+      <Animated.View style={[{ position: "absolute", inset: -1.5, borderRadius: r, borderCurve: "continuous", backgroundColor: t.accent, alignItems: "center", justifyContent: "center" }, cover]}>
         <Animated.View style={mark}>
           {round ? <View style={{ width: size * 0.38, height: size * 0.38, borderRadius: size, backgroundColor: t.accentInk }} /> : <Icon name="check" size={size * 0.68} color={t.accentInk} weight="bold" />}
         </Animated.View>
@@ -194,7 +193,7 @@ export function Slider({ value, steps, onChange, onSlide, label, say, testID }: 
         onAccessibilityAction={(e) => put(value + (e.nativeEvent.actionName === "increment" ? 1 : -1))}
         onLayout={(e) => w.set(e.nativeEvent.layout.width)} style={{ height: 44, justifyContent: "center" }}>
         <View style={{ height: 8, borderRadius: 4, backgroundColor: t.fill2, overflow: "hidden" }}><Animated.View style={[{ height: 8, borderRadius: 4, backgroundColor: t.accent }, fill]} /></View>
-        <Animated.View style={[{ position: "absolute", left: 0, width: TW, height: TH, borderRadius: TH / 2, backgroundColor: "#FFFFFF", boxShadow: "0px 2px 6px rgba(0,0,0,0.18), 0px 0px 0px 0.5px rgba(0,0,0,0.06)" }, knob]} />
+        <Animated.View style={[{ position: "absolute", left: 0, width: TW, height: TH, borderRadius: TH / 2, backgroundColor: "#FFFFFF", boxShadow: "0px 1px 4px rgba(0,0,0,0.16)" }, knob]} />
       </View>
     </GestureDetector>
   );
@@ -228,8 +227,8 @@ export function Tiles({ items, style }: { items: { testID: string; icon: IconNam
   return (
     <View style={[{ flexDirection: "row", gap: 8 }, style]}>
       {items.map((x) => (
-        <Press key={x.testID} testID={x.testID} accessibilityRole="button" accessibilityLabel={x.hint || x.label} onPress={() => { haptic.tap(); x.onPress(); }} scaleTo={0.95}
-          style={{ flex: 1, minHeight: 66, borderRadius: radius.l, borderCurve: "continuous", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: t.surface, boxShadow: t.glass ? `${t.rim}, ${t.lift}` : undefined }}>
+        <Press key={x.testID} testID={x.testID} accessibilityRole="button" accessibilityLabel={x.hint || x.label} onPress={() => { haptic.tap(); x.onPress(); }} scaleTo={0.93}
+          style={{ flex: 1, minHeight: 66, borderRadius: radius.l, borderCurve: "continuous", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: t.surface, ...t.rim }}>
           <Icon name={x.icon} size={22} color={t.accent} weight="duotone" />
           <T v="caption" lines={1}>{x.label}</T>
         </Press>

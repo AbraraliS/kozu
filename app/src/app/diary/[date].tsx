@@ -55,6 +55,8 @@ export default function DiaryDay() {
   const marks = useMemo(() => new Map([...written].map((d) => [d, 1])), [written]);
   const [picking, setPicking] = useState(false);
   const [all, setAll] = useState(false);
+  // A busy day is folded, but never your own lines.
+  const shown = all ? line : line.filter((x, i) => i < 12 || x.kind === "moment");
   useEffect(() => setAll(false), [day]);
 
   const [moment, setMoment] = useState("");
@@ -138,6 +140,7 @@ export default function DiaryDay() {
         <IconButton icon="share" label="Share this day" onPress={share} />
       </View>
       <GestureDetector gesture={swipe}>
+        <View collapsable={false} style={{ flex: 1 }}>
         <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: insets.bottom + 60, maxWidth: 760, width: "100%", alignSelf: "center" }}>
           <Press onPress={() => { haptic.tap(); setPicking(true); }} scaleTo={0.98} accessibilityRole="button" accessibilityLabel={`${longDay(day)}. Choose a date`} style={{ marginTop: space.s, alignSelf: "flex-start" }}>
             <T v="footnote" c="label2">{day === today() ? "Today" : day === addDays(today(), -1) ? "Yesterday" : day.slice(0, 4)}</T>
@@ -192,7 +195,7 @@ export default function DiaryDay() {
                   {kozu.moved ? <View style={{ flex: 1 }}><T v="caption" c="label2">Moved</T><Amount value={kozu.moved} v="headline" c="label2" /></View> : null}
                 </View>
               ) : null}
-              {(all ? line : line.slice(0, 12)).map((x) => x.kind === "moment" ? (
+              {shown.map((x) => x.kind === "moment" ? (
                 editing?.id === x.moment.id ? (
                   <TextInput key={x.moment.id} autoFocus value={editing!.text} onChangeText={(s: string) => setEditing({ id: x.moment.id, text: s })} onSubmitEditing={saveEdit} onBlur={saveEdit}
                     style={{ minHeight: 48, paddingHorizontal: 16, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
@@ -206,7 +209,7 @@ export default function DiaryDay() {
                 <Line key={x.kind + x.id} icon={x.kind === "note" ? "notes" : x.kind === "card" ? "card" : "count"} text={x.text} right={x.total != null ? <Amount value={x.total} v="callout" /> : undefined}
                   onPress={x.kind === "note" ? () => router.push({ pathname: "/note/[id]", params: { id: x.id } }) : x.kind === "card" ? () => router.push({ pathname: "/card/[id]", params: { id: x.id } }) : undefined} />
               ))}
-              {line.length > 12 && !all ? <Press onPress={() => setAll(true)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 16 }}><T v="callout" c="accent">Show all {line.length}</T></Press> : null}
+              {shown.length < line.length ? <Press onPress={() => setAll(true)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 16 }}><T v="callout" c="accent">Show all {line.length}</T></Press> : null}
               <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 6, minHeight: 52 }}>
                 <TextInput testID="moment-add" value={moment} onChangeText={setMoment} onSubmitEditing={addLine} returnKeyType="done" blurOnSubmit={false}
                   placeholder={day === today() ? "Add a line, like: met Sam" : "Add a line"} placeholderTextColor={t.label2}
@@ -228,6 +231,7 @@ export default function DiaryDay() {
             </Section>
           ) : null}
         </KeyboardAwareScrollView>
+        </View>
       </GestureDetector>
     </Page>
   );

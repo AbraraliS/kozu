@@ -1,6 +1,6 @@
 // Kozu UI kit: the few building blocks every screen is made of.
 import * as Haptics from "expo-haptics";
-import { ReactNode, createContext, forwardRef, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ReactNode, createContext, forwardRef, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Pressable, PressableProps, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle, type TextInputInstance, type ViewInstance } from "react-native";
 import Animated, { Easing, interpolate, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, useAnimatedReaction, type SharedValue } from "react-native-reanimated";
 import { create } from "zustand";
@@ -42,29 +42,25 @@ export function T({ children, style, v = "body", c = "label", num, lines, center
   );
 }
 
-// ---------- Press feedback: scale 0.97 on press-in, 120ms ease-out, no re-render ----------
+// ---------- Press feedback: gives way under the finger, bounces back once let go; no re-render ----------
 export const Press = forwardRef<ViewInstance, PressableProps & { style?: StyleProp<ViewStyle>; scaleTo?: number; children?: ReactNode; haptics?: boolean }>(function Press(
   { style, scaleTo = 0.97, children, onPressIn, onPressOut, onPress, haptics = false, ...rest },
   ref,
 ) {
   const s = useSharedValue(1);
   const reduced = useReducedMotion();
-  const jelly = useLook((x) => x.glass) && !reduced;
-  // Glass: a small control swells under the finger and wobbles back like jelly (wide while it is short, then the other
-  // way); rows and cards only sink. Classic: one plain step in and out.
-  const swell = jelly && scaleTo < 0.97;
-  const a = useAnimatedStyle(() => { const v = s.get(); return { transform: swell ? [{ scaleX: v }, { scaleY: 1 + (v - 1) * 0.35 }] : [{ scale: v }] }; });
+  const a = useAnimatedStyle(() => ({ transform: [{ scale: s.get() }] }));
   const { outer, inner } = splitStyle(style);
   return (
     <Pressable
       ref={ref}
       pressRetentionOffset={16}
       onPressIn={(e) => {
-        if (!reduced) s.set(swell ? withSpring(1.07, springs.press) : withTiming(scaleTo, { duration: motion.press, easing: EASE_OUT }));
+        if (!reduced) s.set(withSpring(scaleTo, springs.press));
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        s.set(reduced ? 1 : jelly ? withSpring(1, swell ? springs.jelly : springs.press) : withTiming(1, { duration: motion.press, easing: EASE_OUT }));
+        s.set(reduced ? 1 : withSpring(1, springs.bounce));
         onPressOut?.(e);
       }}
       onPress={(e) => {
@@ -99,7 +95,7 @@ function splitStyle(style: StyleProp<ViewStyle>) {
 export function Rim({ radius: r }: { radius: number }) {
   const t = useTheme();
   if (!t.glass) return null;
-  return <View pointerEvents="none" style={{ position: "absolute", inset: 0, borderRadius: r, borderCurve: "continuous", boxShadow: t.rim }} />;
+  return <View pointerEvents="none" style={{ position: "absolute", inset: 0, borderRadius: r, borderCurve: "continuous", ...t.rim }} />;
 }
 /** True inside a Card: inputs there use the grey fill so they stay visible on the white card. */
 export const OnSurface = createContext(false);
@@ -182,24 +178,25 @@ export function Button({ title, onPress, kind = "primary", icon, disabled, loadi
   const bg = kind === "primary" ? t.accent : kind === "secondary" ? t.glassFill : kind === "danger" ? t.red + "1F" : "transparent";
   const fg = kind === "primary" ? t.accentInk : kind === "danger" ? t.red : kind === "plain" ? t.accent : t.label;
   return (
-    <Press testID={testID} accessibilityRole="button" accessibilityLabel={title} disabled={disabled || loading} onPress={onPress} haptics={kind === "primary"}
+    <Press testID={testID} accessibilityRole="button" accessibilityLabel={title} disabled={disabled || loading} onPress={onPress} haptics={kind === "primary"} scaleTo={0.95}
       style={[{ height: small ? 40 : 50, paddingHorizontal: small ? 16 : 24, borderRadius: radius.pill, borderCurve: "continuous", backgroundColor: bg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, opacity: disabled ? 0.4 : 1 },
-        kind === "secondary" && { borderWidth: StyleSheet.hairlineWidth, borderColor: t.glassLine, boxShadow: t.rim },
-        // Tinted glass: a lit top edge and a soft shadow in its own colour.
-        kind === "primary" && t.glass && { boxShadow: `inset 0px 1px 0px rgba(255,255,255,0.45), inset 0px 0px 0px 1px rgba(255,255,255,0.14)${t.dark ? "" : ", 0px 6px 16px -4px rgba(50,145,255,0.42)"}` }, style]}>
+        kind === "secondary" && { borderWidth: StyleSheet.hairlineWidth, borderColor: t.glassLine, },
+        style]}>
       {loading ? <Logo size={small ? 22 : 28} loading shadow={false} /> : icon ? <Icon name={icon} size={small ? 18 : 20} color={fg} /> : null}
       <Text style={[small ? type.label : type.headline, { color: fg, opacity: loading ? 0.7 : 1, fontSize: small ? 14 : 16 }]}>{title}</Text>
     </Press>
   );
 }
 
-/** Round glass button. Swells a little under the finger and settles on a spring, like the reference's glass. */
-export function IconButton({ icon, onPress, label, tint, bg, size = 40, testID }: { icon: IconName; onPress?: () => void; label: string; tint?: string; bg?: string; size?: number; testID?: string }) {
+/** Round glass button. Gives way under the finger and bounces back. */
+/** `menu`: it opens a menu. Then a press that stays down opens it too, and the same finger slides to a choice (ui/menu). */
+export const MENU_HOLD = 170;
+export function IconButton({ icon, onPress, label, tint, bg, size = 40, testID, menu = icon === "more" }: { menu?: boolean; icon: IconName; onPress?: () => void; label: string; tint?: string; bg?: string; size?: number; testID?: string }) {
   const t = useTheme();
   return (
-    <Press testID={testID} accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} scaleTo={1.08}
+    <Press testID={testID} accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} onLongPress={menu ? onPress : undefined} delayLongPress={MENU_HOLD} scaleTo={0.88}
       style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg ?? t.glassFill, alignItems: "center", justifyContent: "center" },
-        bg == null && { borderWidth: StyleSheet.hairlineWidth, borderColor: t.glassLine, boxShadow: t.rim }]}>
+        bg == null && { borderWidth: StyleSheet.hairlineWidth, borderColor: t.glassLine }]}>
       <Icon name={icon} size={size * 0.5} color={tint ?? t.label} />
     </Press>
   );
@@ -208,24 +205,13 @@ export function IconButton({ icon, onPress, label, tint, bg, size = 40, testID }
 export function Chip({ label, active, onPress, onLongPress, icon, testID }: { label: string; active?: boolean; onPress?: () => void; onLongPress?: () => void; icon?: IconName; testID?: string }) {
   const t = useTheme();
   return (
-    <Press testID={testID} onPress={() => { haptic.tap(); onPress?.(); }} onLongPress={onLongPress} accessibilityRole="button" accessibilityState={{ selected: !!active }}
-      style={[{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: active ? t.thumb : t.fill, flexDirection: "row", alignItems: "center", gap: 6 },
-        active && { boxShadow: t.dark ? t.rim : `${t.rim}, 0px 1px 4px rgba(0,0,0,0.12)` }]}>
+    <Press testID={testID} onPress={() => { haptic.tap(); onPress?.(); }} onLongPress={onLongPress} accessibilityRole="button" accessibilityState={{ selected: !!active }} scaleTo={0.93}
+      style={[{ height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: active ? t.thumb : t.fill, flexDirection: "row", alignItems: "center", gap: 6 }
+      ]}>
       {icon ? <Icon name={icon} size={16} color={active ? t.label : t.label2} /> : null}
       <Text style={[type.label, { color: active ? t.label : t.label2, fontFamily: font.semibold, fontSize: 14 }, scriptFix(label, 14)]}>{label}</Text>
     </Press>
   );
-}
-
-/** How fast something slides, 0 to 1, for the jelly look: it stretches along the way and gets back its shape on landing. */
-export function useStretch(x: SharedValue<number>, step: number, on: boolean) {
-  const v = useSharedValue(0);
-  useAnimatedReaction(() => x.get(), (now, last) => {
-    if (!on || last == null || !step) return;
-    const speed = Math.min(1, Math.abs(now - last) / (step * 0.12));
-    v.set(v.get() + (speed - v.get()) * 0.35);
-  }, [on, step]);
-  return v;
 }
 
 /** iOS segmented control with a sliding thumb. Tap a segment, or slide a finger along it: the thumb
@@ -258,17 +244,15 @@ export function Segmented<K extends string>({ value, options, onChange }: { valu
     .onEnd((e) => { const i = at(e.x); x.set(withSpring(i * seg, springs.travel)); scheduleOnRN(pick, i); })
     .onFinalize(() => { lens.set(withSpring(0, springs.travel)); scheduleOnRN(setHover, null); });
   const tap = Gesture.Tap().onEnd((e, ok) => { if (ok) scheduleOnRN(pick, at(e.x)); });
-  // The lens grows 12% wider and a little taller while it follows the finger, then settles back into the pill.
-  const pull = useStretch(x, seg, t.glass && !reduced);
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { scaleX: 1 + 0.12 * lens.get() + pull.get() * 0.26 }, { scaleY: 1 + 0.2 * lens.get() - pull.get() * 0.2 }] }));
+  // The pill lifts a little while it follows the finger.
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { scale: 1 + 0.06 * lens.get() }] }));
   const on = hover ?? idx;
   return (
     <GestureDetector gesture={Gesture.Race(pan, tap)}>
       <View accessibilityRole="tablist" onLayout={(e) => setW(e.nativeEvent.layout.width)}
         style={{ flexDirection: "row", backgroundColor: t.fill, borderRadius: radius.pill, padding: 4 }}>
         {seg ? (
-          <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 4, left: 4, width: seg, height: 36, borderRadius: 18, borderCurve: "continuous", backgroundColor: t.thumb,
-            boxShadow: t.dark ? "0 2px 8px rgba(0,0,0,0.45)" : "0 2px 8px rgba(0,0,0,0.10), 0 0 0 0.5px rgba(0,0,0,0.04)" }, thumb]} />
+          <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 4, left: 4, width: seg, height: 36, borderRadius: 18, borderCurve: "continuous", backgroundColor: t.thumb }, thumb]} />
         ) : null}
         {options.map(([k, l], i) => (
           <View key={k} accessibilityRole="tab" accessibilityLabel={l} accessibilityState={{ selected: value === k }}
@@ -308,7 +292,7 @@ export function Toggle({ value, onValueChange, disabled, testID, label }: { valu
   const W = 58, H = 30, TH = 26, TW = 32, PAD = 2;
   const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(on.get(), [0, 1], [t.dark ? "#34353B" : "#C6C5C9", t.accent]) }));
   const thumb = useAnimatedStyle(() => {
-    const w = TW + 10 * held.get(); // stretches while held (reference: ×1.55 of a narrower thumb)
+    const w = TW + 6 * held.get(); // stretches while held (reference: ×1.55 of a narrower thumb)
     return { width: w, transform: [{ translateX: interpolate(on.get(), [0, 1], [PAD, W - PAD - w]) }] };
   });
   return (
@@ -319,13 +303,24 @@ export function Toggle({ value, onValueChange, disabled, testID, label }: { valu
       style={{ opacity: disabled ? 0.4 : 1 }}>
       <Animated.View style={[{ width: W, height: H, borderRadius: H / 2, justifyContent: "center" }, track]}>
         <Animated.View style={[{ position: "absolute", left: 0, height: TH, borderRadius: TH / 2, backgroundColor: "#FFFFFF",
-          boxShadow: "0 2px 6px rgba(0,0,0,0.18), 0 0 0 0.5px rgba(0,0,0,0.04)" }, thumb]} />
+          boxShadow: "0 1px 4px rgba(0,0,0,0.16)" }, thumb]} />
       </Animated.View>
     </Pressable>
   );
 }
 
 // ---------- Inputs ----------
+/** Android's multi-line boxes claim every touch, so a page would not scroll when the finger started on one. Until the box
+ *  is being typed in, touches belong to the page and a tap starts the typing. */
+export function TapToType({ typing, start, children }: { typing: boolean; start: () => void; children: ReactNode }) {
+  return (
+    <Pressable accessible={false} onPress={start} disabled={typing} style={{ flex: 1 }}>
+      {/* Kept as a real view: if Android dropped it when it changes, the box would lose the focus it just got. */}
+      <View collapsable={false} pointerEvents={typing ? "auto" : "none"}>{children}</View>
+    </Pressable>
+  );
+}
+
 export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: string; right?: ReactNode; big?: boolean }>(function Field({ label, right, big, style, secureTextEntry, ...rest }, ref) {
   const onCard = useContext(OnSurface);
   const t = useTheme();
@@ -340,25 +335,25 @@ export const Field = forwardRef<TextInputInstance, TextInputProps & { label?: st
   const sent = useRef(outer);
   useEffect(() => { if (outer !== sent.current) { sent.current = outer; setText(outer); } }, [outer]);
   const controlled = outer !== undefined;
+  const own = useRef<TextInputInstance | null>(null);
+  const setRef = useCallback((r: TextInputInstance | null) => { own.current = r; if (typeof ref === "function") ref(r); else if (ref) ref.current = r; }, [ref]);
+  const wrap = (box: ReactNode) => (rest.multiline ? <TapToType typing={focus} start={() => own.current?.focus()}>{box}</TapToType> : box);
   return (
     <View style={{ marginBottom: space.m }}>
       {label ? <T v="caption" c="label2" style={{ marginBottom: 6, marginLeft: 4 }}>{label}</T> : null}
       <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: onCard ? t.fill : t.glassFill, borderRadius: rest.multiline ? radius.m + 2 : 25, borderCurve: "continuous", borderWidth: 1.5,
         borderColor: focus ? t.accent : onCard ? "transparent" : t.glassLine, paddingHorizontal: 16 }}>
-        <TextInput
-          ref={ref}
+        {wrap(<TextInput
+          ref={setRef}
           placeholderTextColor={t.label3}
           selectionColor={t.accent}
           onFocus={(e) => { setFocus(true); rest.onFocus?.(e); }}
           onBlur={(e) => { setFocus(false); rest.onBlur?.(e); }}
-          style={[big ? type.title : type.body, { flex: 1, color: t.label, minHeight: big ? 60 : 50, paddingVertical: 10 }, style]}
+          style={[big ? type.title : type.body, { flex: rest.multiline ? undefined : 1, color: t.label, minHeight: big ? 60 : 50, paddingVertical: 10 }, style]}
           secureTextEntry={!!secureTextEntry && !shown}
-          // A box that grows with its text must not scroll itself: on Android it would catch the page's vertical
-          // swipe and the screen felt stuck. Boxes with a maxHeight still scroll inside.
-          scrollEnabled={rest.scrollEnabled ?? !(rest.multiline && !StyleSheet.flatten(style)?.maxHeight)}
           {...rest}
           {...(controlled ? { value: text, onChangeText: (v: string) => { setText(v); sent.current = v; rest.onChangeText?.(v); } } : {})}
-        />
+        />)}
         {secureTextEntry ? (
           <Pressable testID={rest.testID ? `${rest.testID}-eye` : undefined} accessibilityRole="button" accessibilityLabel={shown ? "Hide password" : "Show password"}
             hitSlop={10} onPress={() => { setShown((v) => !v); haptic.tap(); }} style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center", marginRight: -8 }}>

@@ -2,7 +2,7 @@
 import { friendlyError } from "../../lib/errors";
 import { away } from "../../lib/vault";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import * as Sharing from "expo-sharing";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { ledger, meaning, periods, side, statementHtml } from "../../lib/ledger";
@@ -16,7 +16,7 @@ import { blockedIn } from "../../lib/ipo";
 import { reminderText } from "../../lib/recurring";
 import { agingBuckets, openItems, simpleInterest } from "../../lib/actual";
 import { afterPayment, dayText, dueText, personTotals, statementText } from "../../lib/khata";
-import { isLiquid, isParty, kindOf, nowTime, today, Txn } from "../../lib/money";
+import { isLiquid, isParty, kindOf, nowTime, today, type Account, Txn } from "../../lib/money";
 import { useVault } from "../../lib/vault";
 import { currencyOf, formatMoney, hiddenMoney, homeCurrency, pageCurrency } from "../../lib/currency";
 import { Overlay } from "../../ui/Overlay";
@@ -183,26 +183,9 @@ export default function AccountPage() {
             ) : null}
           </View>
         }
-        renderItem={({ item, index }) => {
-          const look = txnLook(item.t as Txn, accounts);
-          return (
-            <View style={{ backgroundColor: t.surface, borderTopLeftRadius: index === 0 ? 20 : 0, borderTopRightRadius: index === 0 ? 20 : 0, borderBottomLeftRadius: index === rows.length - 1 ? 20 : 0, borderBottomRightRadius: index === rows.length - 1 ? 20 : 0 }}>
-              {/* The whole row opens the entry (before, only the title did). */}
-              <Press testID={`page-entry-${index}`} scaleTo={0.99} accessibilityRole="button" accessibilityLabel={look.title}
-                onPress={() => router.push({ pathname: "/entry", params: { id: item.t.id } })}
-                style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, paddingVertical: 12, gap: 12, borderBottomWidth: index === rows.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
-                <View style={{ flex: 1 }}>
-                  <T v="callout" lines={1}>{look.title}</T>
-                  <T v="footnote" c="label2" lines={1}>{shortDate(item.t.date)} · {look.sub}</T>
-                </View>
-                <View style={{ alignItems: "flex-end" }}>
-                  <Amount currency={cur} value={item.delta} sign c={item.delta > 0 ? "green" : "label"} style={{ fontFamily: font.semibold }} />
-                  <Amount currency={cur} value={item.run} v="caption" c="label2" />
-                </View>
-              </Press>
-            </View>
-          );
-        }}
+        initialNumToRender={12}
+        windowSize={9}
+        renderItem={({ item, index }) => <HistoryRow item={item} index={index} last={index === rows.length - 1} accounts={accounts} cur={cur} />}
         ListEmptyComponent={view === "ledger" ? undefined : <Card><T v="sub" c="label2" center>No entries yet{a.opening ? `. Opening balance ${rupees(a.opening)}.` : "."}</T></Card>}
       />
       </SwipeTabs>
@@ -317,3 +300,25 @@ function LedgerTable({ led, hide, onOpen, cur = homeCurrency() }: { led: ReturnT
     </View>
   );
 }
+
+/** Drawn again only when its own entry, balance or place in the list changes: a page can hold thousands. */
+const HistoryRow = memo(function HistoryRow({ item, index, last, accounts, cur }: { item: { t: Txn; delta: number; run: number }; index: number; last: boolean; accounts: Account[]; cur: string }) {
+  const t = useTheme();
+  const look = txnLook(item.t, accounts);
+  return (
+    <View style={{ backgroundColor: t.surface, borderTopLeftRadius: index === 0 ? 20 : 0, borderTopRightRadius: index === 0 ? 20 : 0, borderBottomLeftRadius: last ? 20 : 0, borderBottomRightRadius: last ? 20 : 0 }}>
+      <Press testID={`page-entry-${index}`} scaleTo={0.99} accessibilityRole="button" accessibilityLabel={look.title}
+        onPress={() => router.push({ pathname: "/entry", params: { id: item.t.id } })}
+        style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, paddingVertical: 12, gap: 12, borderBottomWidth: last ? 0 : 0.5, borderColor: t.sep }}>
+        <View style={{ flex: 1 }}>
+          <T v="callout" lines={1}>{look.title}</T>
+          <T v="footnote" c="label2" lines={1}>{shortDate(item.t.date)} · {look.sub}</T>
+        </View>
+        <View style={{ alignItems: "flex-end" }}>
+          <Amount currency={cur} value={item.delta} sign c={item.delta > 0 ? "green" : "label"} style={{ fontFamily: font.semibold }} />
+          <Amount currency={cur} value={item.run} v="caption" c="label2" />
+        </View>
+      </Press>
+    </View>
+  );
+});

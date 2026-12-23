@@ -8,5 +8,6 @@ version = '1.0.0'
 
 android {
   namespace "dev.criza.kosh.display"
+  defaultConfig { consumerProguardFiles "consumer-rules.pro" }
 }
 

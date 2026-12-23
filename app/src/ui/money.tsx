@@ -81,7 +81,7 @@ function SwipeAction({ icon, label, color, onPress, progress }: { icon: "edit" |
   return (
     <Pressable onPress={onPress} accessibilityLabel={label} accessibilityRole="button" style={{ width: 88 }}>
       <Animated.View style={[{ flex: 1, alignItems: "center", justifyContent: "center", gap: 3 }, st]}>
-        <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: color, boxShadow: "inset 0px 1px 0px rgba(255,255,255,0.4)" }}><Icon name={icon} size={18} color="#fff" /></View>
+        <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: color }}><Icon name={icon} size={18} color="#fff" /></View>
         <T v="caption" style={{ color }}>{label}</T>
       </Animated.View>
     </Pressable>

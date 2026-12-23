@@ -43,6 +43,8 @@ class KozuFillActivity : ReactActivity() {
     super.onCreate(null)
     // Tapjacking guard: ignore touches while another app's window covers this one.
     window.decorView.filterTouchesWhenObscured = true
+    // Android 14+: only real accessibility tools may read or press it.
+    if (Build.VERSION.SDK_INT >= 34) window.decorView.setAccessibilityDataSensitive(android.view.View.ACCESSIBILITY_DATA_SENSITIVE_YES)
     current = WeakReference(this)
     setResult(Activity.RESULT_CANCELED)
   }

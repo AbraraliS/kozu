@@ -25,5 +25,7 @@ class KoshWidgetModule : Module() {
       val provider = (ALL[kind] ?: return@Function false).javaClass
       AppWidgetManager.getInstance(context)?.requestPinAppWidget(ComponentName(context, provider), null, null) ?: false
     }
+
+    View(PreviewView::class) { Prop("kind") { v: PreviewView, k: String -> v.kind = k } }
   }
 }

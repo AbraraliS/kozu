@@ -1,7 +1,8 @@
 // The card face: the signature element. Credit-card proportions (ISO 7810, 1.586), one flat colour, a real chip and
 // contactless mark for payment cards, network mark, masked number until revealed.
-// Fine engraved lines run across it, as on real cards and banknotes.
+// Flat shapes one shade off its colour, as on real bank cards (pictures from scripts/backdrop.mjs).
 // FlipCard turns it over: the back has the stripe, the signature strip and the CVV (only once revealed).
+import { Image } from "expo-image";
 import { memo, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -61,30 +62,26 @@ function Network({ name, w, ink }: { name: string; w: number; ink: string }) {
   return <T style={{ color: ink, fontFamily: font.bold, fontStyle: name === "AMEX" ? "normal" : "italic", fontSize: w * 0.056, letterSpacing: name === "VISA" ? 0.4 : -0.4 }}>{name}</T>;
 }
 
-// The engraving, drawn once for a 100 wide card: two sets of waves that cross, as on a banknote.
-const wave = (y: number, a: number, f: number, p: number) => "M" + Array.from({ length: 27 }, (_, i) => `${i * 4} ${(y + a * Math.sin((i * 4) / f + p)).toFixed(2)}`).join("L");
-const ENGRAVED = Array.from({ length: 18 }, (_, i) => wave(i * 4.2 - 4, 7, 15, i * 0.16) + wave(i * 4.2 - 4, 7, 15, 3 - i * 0.16)).join("");
+const ART = { pay: require("../../assets/card-discs.png"), id: require("../../assets/card-seal.png"), other: require("../../assets/card-sweep.png") };
+const artOf = (c: Partial<Card>) => (c.cardType === "payment" || c.cardType === "account" ? ART.pay : typeOf(c.cardType).group === "id" ? ART.id : ART.other);
 
-/** The body both sides share: colour, engraved lines and a lit edge. */
-function Body({ c, width, still, children }: { c: Partial<Card>; width: number; still?: boolean; children: React.ReactNode }) {
+/** The body both sides share: colour, shapes and a hairline edge. */
+function Body({ c, width, layer, children }: { c: Partial<Card>; width: number; layer?: boolean; children: React.ReactNode }) {
   const s = cardStyle(c);
-  const r = width * 0.055;
+  const light = s.ink !== "#FFFFFF" && s.ink !== "#E8C36A";
   return (
-    // A resting card is kept as one picture on the graphics chip, so scrolling and dealing only move it.
-    <View renderToHardwareTextureAndroid={still} style={{ width, height: width / CARD_RATIO, borderRadius: r, borderCurve: "continuous", overflow: "hidden", backgroundColor: s.c }}>
-      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 100 63.05" preserveAspectRatio="none">
-        <Path d={ENGRAVED} stroke={s.ink} strokeOpacity={0.09} strokeWidth={0.28} fill="none" />
-      </Svg>
+    // Kept as one picture on the graphics chip, so moving it costs next to nothing.
+    <View renderToHardwareTextureAndroid={layer} style={{ width, height: width / CARD_RATIO, borderRadius: width * 0.055, borderCurve: "continuous", overflow: "hidden", backgroundColor: s.c, borderWidth: 1, borderColor: light ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.14)" }}>
+      <Image source={artOf(c)} tintColor={s.ink} contentFit="cover" cachePolicy="memory" style={[StyleSheet.absoluteFill, { opacity: light ? 0.07 : 0.13 }]} />
       {children}
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: r, borderCurve: "continuous", boxShadow: "inset 0px 1px 0px rgba(255,255,255,0.38), inset 0px 0px 0px 1px rgba(255,255,255,0.10)" }]} />
     </View>
   );
 }
 
-type FaceProps = { c: Partial<Card>; width: number; reveal?: boolean; testID?: string; /** Last digits beside the name, when another card in the stack looks the same. */ mark?: string; /** Waiting in the stack: nothing inside it moves. */ still?: boolean };
+type FaceProps = { c: Partial<Card>; width: number; reveal?: boolean; testID?: string; /** Last digits beside the name, when another card in the stack looks the same. */ mark?: string; /** In the stack: nothing inside it moves, and its shadow is the phone's own, which is free. */ still?: boolean; /** Kept as a picture (about 3 MB each, so only in a short stack). */ layer?: boolean };
 
 /** Drawn again only when its own card changes: the stack re-renders on every tap. */
-export const WalletCard = memo(function WalletCard({ c, width, reveal = false, testID, mark, still }: FaceProps) {
+export const WalletCard = memo(function WalletCard({ c, width, reveal = false, testID, mark, still, layer }: FaceProps) {
   const ty = typeOf(c.cardType);
   const face = ty.face(c as any);
   const { ink } = cardStyle(c);
@@ -92,8 +89,8 @@ export const WalletCard = memo(function WalletCard({ c, width, reveal = false, t
   const pay = c.cardType === "payment";
   const net = pay ? network(c.number) : "";
   return (
-    <View testID={testID} style={{ width, borderRadius: width * 0.055, borderCurve: "continuous", boxShadow: "0px 6px 16px -4px rgba(0,0,0,0.34)" }}>
-      <Body c={c} width={width} still={still}>
+    <View testID={testID} style={[{ width, borderRadius: width * 0.055, borderCurve: "continuous" }, still ? { elevation: 4, backgroundColor: cardStyle(c).c } : { boxShadow: "0px 4px 14px rgba(0,0,0,0.16)" }]}>
+      <Body c={c} width={width} layer={layer}>
         <View style={{ flex: 1, padding: width * 0.065, justifyContent: "space-between" }}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
             <View style={{ flex: 1 }}>
@@ -128,7 +125,7 @@ function CardBack({ c, width, reveal }: FaceProps) {
   const dim = dimOf(ink);
   const cvv = String(c.cvv || "");
   return (
-    <View style={{ width, borderRadius: width * 0.055, borderCurve: "continuous", boxShadow: "0px 6px 16px -4px rgba(0,0,0,0.34)" }}>
+    <View style={{ width, borderRadius: width * 0.055, borderCurve: "continuous", boxShadow: "0px 4px 14px rgba(0,0,0,0.16)" }}>
       <Body c={c} width={width}>
         <View style={{ height: width * 0.12, marginTop: width * 0.06, backgroundColor: "#0B0B0D" }} />
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: width * 0.05, marginHorizontal: width * 0.065 }}>

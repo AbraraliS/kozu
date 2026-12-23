@@ -24,3 +24,16 @@ for (let i = -6; i < 74; i++)
   waves.push(`<path d="${path(Array.from({ length: 73 }, (_, k) => { const x = k * 10; return [x, i * 23 + 46 * Math.sin(x / 170 + i * 0.085) + 20 * Math.sin(x / 74 - i * 0.16)]; }))}" stroke-opacity="${(0.55 + 0.45 * Math.sin(i * 0.24)).toFixed(2)}"/>`);
 
 await Promise.all([save(water, "../assets/backdrop-water.png"), save(waves, "../assets/backdrop-waves.png")]);
+
+// The art on wallet cards: flat shapes, one shade off the card's own colour (white here; the app tints it). As pictures
+// they cost nothing while cards move. ui/WalletCard.tsx picks one by the kind of card.
+const CW = 860, CH = 542;
+const card = (body, file) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${CW}" height="${CH}">${body}</svg>`)).png({ compressionLevel: 9, palette: true, colours: 32 }).toFile(at(file));
+const disc = (x, y, r, o) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" fill-opacity="${o}"/>`;
+const sweep = (y, h, o) => `<path d="M0 ${y}C${CW * 0.3} ${y - h} ${CW * 0.6} ${y + h * 0.7} ${CW} ${y - h * 0.8}V${CH}H0Z" fill="#fff" fill-opacity="${o}"/>`;
+const guilloche = Array.from({ length: 9 }, (_, k) => `<path d="${path(Array.from({ length: 181 }, (_, i) => { const th = (i / 180) * Math.PI * 2, q = 168 + 58 * Math.sin(th * 6 + k * 0.35); return [CW * 0.8 + q * Math.cos(th), CH * 0.52 + q * Math.sin(th)]; }))}Z" fill="none" stroke="#fff" stroke-width="1.6" stroke-opacity=".6"/>`).join("");
+await Promise.all([
+  card(disc(CW * 0.86, CH * 0.06, 400, 0.45) + disc(CW * 0.98, CH * 0.02, 250, 0.55), "../assets/card-discs.png"), // payment
+  card(guilloche, "../assets/card-seal.png"), // IDs: the rosette of a certificate
+  card(sweep(CH * 0.62, 90, 0.45) + sweep(CH * 0.82, 70, 0.55), "../assets/card-sweep.png"), // everything else
+]);

@@ -44,7 +44,7 @@ export default function Wallet() {
   const cw = width - space.l * 2;
   const ch = cw / CARD_RATIO;
   const peek = Math.round(ch * 0.27);
-  const soon = items.flatMap((c) => expiries(c).filter((e) => e.days <= 60).map((e) => ({ c, e }))).sort((a, b) => a.e.days - b.e.days);
+  const soon = useMemo(() => items.flatMap((c) => expiries(c).filter((e) => e.days <= 60).map((e) => ({ c, e }))).sort((a, b) => a.e.days - b.e.days), [items]);
   return (
     <Screen topButtons={2} testID="wallet" title={folder ? `${folder}'s cards` : "Wallet"} {...pull}>
       {folder ? (
@@ -65,7 +65,7 @@ export default function Wallet() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8, marginBottom: space.l }}>
             {GROUPS.filter(([k]) => k !== "secret").map(([k, l]) => <Chip key={k} label={l} active={group === k} onPress={() => setGroup(k)} />)}
           </ScrollView>
-          <WalletStack key={group} cards={shown} width={cw} onMove={moveCard} />
+          <WalletStack cards={shown} width={cw} onMove={moveCard} />
           {!folder ? <Folders list={folders} onOpen={openFolder} /> : null}
           {soon.length ? (
             <Section title="Coming up">

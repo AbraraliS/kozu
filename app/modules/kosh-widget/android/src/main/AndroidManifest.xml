@@ -25,6 +25,14 @@
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/kozu_widget_places" />
     </receiver>
+    <receiver android:name="dev.criza.kosh.widget.HomeWidget" android:label="@string/kozu_widget_home" android:exported="false">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/kozu_widget_home" />
+    </receiver>
+    <receiver android:name="dev.criza.kosh.widget.DateWidget" android:label="@string/kozu_widget_date" android:exported="false">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/kozu_widget_date" />
+    </receiver>
     <!-- Not exported: only Kozu's own widgets can ask for an action. A kosh:// link still cannot (lib/deeplink). -->
     <activity
       android:name="dev.criza.kosh.widget.WidgetTapActivity"

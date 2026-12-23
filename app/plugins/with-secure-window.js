@@ -1,7 +1,8 @@
 // Tapjacking guard: the main window ignores touches while another app's window covers it (an overlay that
 // tricks the owner into tapping "Copy password" or "Allow"). Android 12+ already blocks most untrusted
 // overlays; this covers older phones and the overlay types Android still lets through.
-// Adds one line to MainActivity.onCreate, right after super.onCreate(null).
+// Also blocks screenshots from the very first frame; modules/kosh-display lifts it if the owner allows them.
+// Adds two lines to MainActivity.onCreate, right after super.onCreate(null).
 const { withMainActivity, WarningAggregator } = require("expo/config-plugins");
 const { mergeContents } = require("@expo/config-plugins/build/utils/generateCode");
 
@@ -11,7 +12,7 @@ module.exports = function withSecureWindow(config) {
     try {
       const out = mergeContents({
         src: c.modResults.contents,
-        newSrc: java ? "    getWindow().getDecorView().setFilterTouchesWhenObscured(true);" : "    window.decorView.filterTouchesWhenObscured = true",
+        newSrc: java ? "    getWindow().getDecorView().setFilterTouchesWhenObscured(true);\n    getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);" : "    window.decorView.filterTouchesWhenObscured = true\n    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)",
         tag: "kozu-secure-window",
         anchor: /super\.onCreate\(/,
         offset: 1,

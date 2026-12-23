@@ -3,6 +3,7 @@ package dev.criza.kosh.sms
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.provider.Telephony
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.service.notification.NotificationListenerService
@@ -25,6 +26,7 @@ class MoneyNoticeService : NotificationListenerService() {
     try {
       val n = sbn ?: return
       if (n.packageName == packageName || n.packageName !in apps(this)) return
+      if (n.packageName == Telephony.Sms.getDefaultSmsPackage(this)) return // the messages app is where codes arrive
       val note = n.notification ?: return
       if (note.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT) != 0) return
       val x = note.extras ?: return

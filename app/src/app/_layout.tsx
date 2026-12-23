@@ -49,7 +49,8 @@ import { useTheme } from "../ui/theme";
 import { BlurTargetView } from "expo-blur";
 import { GlassTarget } from "../ui/Glass";
 import { OverlayHost } from "../ui/Overlay";
-import { MenuHost, noteTouch } from "../ui/menu";
+import { MenuHost, noteLift, noteMove, noteTouch } from "../ui/menu";
+import { Bounce } from "../../modules/kosh-display/Bounce";
 import { loadLook } from "../lib/appearance";
 
 loadLook();
@@ -94,19 +95,20 @@ export default function Root() {
   useEffect(() => {
     // Cards and IDs must not show up in screenshots or the recent-apps preview, unless the owner allows it in
     // Settings › Security. Debug builds allow screenshots so the screens can be checked on the emulator.
-    if (!__DEV__) void blockScreen(!(status === "open" && shots));
+    blockScreen(!__DEV__ && !(status === "open" && shots));
   }, [status, shots]);
 
   const root = useRef<any>(null);
   const target = useMemo(() => ({ ref: root, id: "root" }), []);
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }} onTouchStart={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: t.bg }} onTouchStart={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY, true)}
+      onTouchMove={(e) => noteMove(e.nativeEvent.pageX, e.nativeEvent.pageY)} onTouchEnd={() => noteLift(true)} onTouchCancel={() => noteLift(false)}>
       <SafeAreaProvider>
         <KeyboardProvider>
           <StatusBar style={t.dark ? "light" : "dark"} />
           <BlurTargetView ref={root} style={{ flex: 1 }}>
           {status === "open" ? (
-            <Open />
+            <Bounce style={{ flex: 1 }}><Open /></Bounce>
           ) : (
             <Lock />
           )}
@@ -198,6 +200,7 @@ function Open() {
         <Stack.Screen name="holding-trade" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
         <Stack.Screen name="demat" options={{ presentation: "formSheet", sheetAllowedDetents: [0.95], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: sheet }} />
         <Stack.Screen name="passwords" />
+        <Stack.Screen name="widgets" />
         <Stack.Screen name="bin" />
         <Stack.Screen name="reports" />
         <Stack.Screen name="audit" />

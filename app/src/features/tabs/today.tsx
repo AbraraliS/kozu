@@ -26,7 +26,7 @@ import { parseDiary } from "../../lib/parse";
 import { useDraft } from "../../lib/draft";
 import { checkSms } from "../../lib/capture";
 import { Icon } from "../../ui/Icon";
-import { Amount, Card, IconButton, Press, Section, T, haptic, usePrivacy, Empty, rupees } from "../../ui/kit";
+import { Amount, Card, IconButton, Press, Section, T, TapToType, haptic, usePrivacy, Empty, rupees } from "../../ui/kit";
 import { formatMoney, hiddenMoney, txnCurrency } from "../../lib/currency";
 import { EntryRow, PlaceTile, WhoseBar } from "../../ui/money";
 import { Fab, Screen } from "../../ui/Screen";
@@ -224,7 +224,7 @@ function Composer({ day }: { day: string }) {
   const t = useTheme();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [tall, setTall] = useState(false);
+  const [typing, setTyping] = useState(false);
   const input = useRef<TextInputInstance>(null);
   const { accounts } = useBalances();
   const settings = useSettings();
@@ -277,6 +277,7 @@ function Composer({ day }: { day: string }) {
   return (
     <Animated.View entering={FadeIn} style={{ marginTop: space.m, backgroundColor: t.surface, borderRadius: radius.l, padding: 6, paddingLeft: 16 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
+        <TapToType typing={typing} start={() => input.current?.focus()}>
         <TextInput
           testID="composer"
           ref={input}
@@ -286,11 +287,11 @@ function Composer({ day }: { day: string }) {
           placeholderTextColor={t.label3}
           selectionColor={t.accent}
           multiline
-          // It scrolls itself only when the text is taller than the box; otherwise it would catch the page's swipe.
-          scrollEnabled={tall}
-          onContentSizeChange={(e) => setTall(e.nativeEvent.contentSize.height > 130)}
-          style={{ flex: 1, color: t.label, fontFamily: font.regular, fontSize: 17, lineHeight: 24, paddingVertical: 12, maxHeight: 160 }}
+          onFocus={() => setTyping(true)}
+          onBlur={() => setTyping(false)}
+          style={{ color: t.label, fontFamily: font.regular, fontSize: 17, lineHeight: 24, paddingVertical: 12, maxHeight: 160 }}
         />
+        </TapToType>
         {text.trim() ? (
           <Press testID="composer-send" accessibilityRole="button" accessibilityLabel="Add to diary. Hold for diary only" onPress={send} onLongPress={diaryOnly} delayLongPress={350} scaleTo={0.9}
             style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: t.accent, alignItems: "center", justifyContent: "center" }}>

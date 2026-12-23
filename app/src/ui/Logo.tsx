@@ -73,7 +73,7 @@ export function Logo({ size = 72, animate = false, loading = false, shadow = tru
 
   return (
     <Animated.View style={[{ width: size, height: size, borderRadius: size * 0.28, borderCurve: "continuous", backgroundColor: LOGO_INK },
-      { boxShadow: `${shadow ? `0px ${Math.round(size * 0.07)}px ${Math.round(size * 0.2)}px rgba(0,0,0,0.26), ` : ""}inset 0px 1px 0px rgba(255,255,255,0.30), inset 0px 0px 0px 0.5px rgba(255,255,255,0.10)` }, tileStyle] as any}
+      { boxShadow: `${shadow ? `0px ${Math.round(size * 0.04)}px ${Math.round(size * 0.12)}px rgba(0,0,0,0.16), ` : ""}inset 0px 0px 0px 0.5px rgba(255,255,255,0.14)` }, tileStyle] as any}
       accessibilityRole={loading ? "progressbar" : "image"} accessibilityLabel={loading ? "Loading" : "Kozu"}>
       <Animated.View style={coinStyle}>
       <Svg width={size} height={size} viewBox="0 0 100 100">

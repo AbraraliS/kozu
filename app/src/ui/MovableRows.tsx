@@ -50,7 +50,7 @@ function MovableRow({ children, onDrop, onHeight }: { children: ReactNode; onDro
     zIndex: on.get() ? 10 : 0,
     backgroundColor: on.get() ? solid : "rgba(0,0,0,0)",
     transform: [{ translateY: y.get() }, { scale: on.get() ? 1.02 : 1 }],
-    boxShadow: on.get() ? "0 10px 24px rgba(0,0,0,0.18)" : "0 0 0 rgba(0,0,0,0)",
+    boxShadow: on.get() ? "0 6px 16px rgba(0,0,0,0.14)" : "0 0 0 rgba(0,0,0,0)",
   }));
   return (
     <GestureDetector gesture={pan}>

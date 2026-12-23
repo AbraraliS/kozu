@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center" android:background="@drawable/kozu_w_glass" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:paddingStart="16dp" android:paddingEnd="8dp">
-  <LinearLayout android:id="@+id/kozu_t0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical">
-    <TextClock android:shadowColor="#80FFFFFF" android:shadowRadius="5" android:shadowDy="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:format12Hour="EEEE, d MMMM" android:format24Hour="EEEE, d MMMM" android:textColor="#FF16171C" android:textStyle="bold" android:textSize="15sp" android:maxLines="1" />
-    <TextView android:shadowColor="#80FFFFFF" android:shadowRadius="5" android:shadowDy="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kozu_w_diary" android:textColor="#D916171C" android:textSize="13sp" android:maxLines="1" />
-  </LinearLayout>
-  <ImageView android:tint="#FF16171C" android:id="@+id/kozu_c1" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/kozu_w_drop" android:src="@drawable/kozu_w_mic" android:contentDescription="@string/kozu_w_speak" />
+<!-- Made by scripts/widgets.mjs -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/kozu_w_glass_dark" android:clipToOutline="true" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="8dp" android:paddingVertical="4dp">
+<LinearLayout android:id="@+id/kozu_t0" android:background="@drawable/kozu_w_touch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:contentDescription="@string/kozu_w_diary">
+<TextClock android:layout_width="wrap_content" android:layout_height="wrap_content" android:format12Hour="d" android:format24Hour="d" android:textColor="#FF16171C" android:textSize="34sp" android:maxLines="1" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" android:layout_marginStart="12dp" />
+<LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:orientation="vertical">
+<TextClock android:layout_width="wrap_content" android:layout_height="wrap_content" android:format12Hour="EEEE" android:format24Hour="EEEE" android:textColor="#FF16171C" android:textSize="13sp" android:maxLines="1" android:includeFontPadding="false" android:fontFamily="sans-serif-medium" />
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kozu_w_diary" android:textColor="#D916171C" android:textSize="15sp" android:maxLines="1" android:includeFontPadding="false" android:layout_marginTop="2dp" />
+</LinearLayout>
+</LinearLayout>
+<ImageView android:id="@+id/kozu_c1" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:src="@drawable/kozu_w_mic" android:tint="#FF16171C" android:background="@drawable/kozu_w_drop_dark" android:contentDescription="@string/kozu_w_speak" />
 </LinearLayout>

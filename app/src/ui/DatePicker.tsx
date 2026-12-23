@@ -1,8 +1,10 @@
 // One calendar for jumping far back without tapping arrows: a month of days (Today's date title), or a year of
 // months (Khata's Month view, and the day picker's own month title), or twelve years at once (tap the year). Pure JS, so no native picker to match the
-// theme; a centred card that fades in, Back closes it. Future dates are shown but can't be picked, unless `future` is set.
+// theme; a centred card that fades in, Back closes it. Swipe sideways for the next or previous page. Future dates are shown but can't be picked, unless `future` is set.
 import { useEffect, useState } from "react";
 import { View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
 import { Overlay } from "./Overlay";
 import { today } from "../lib/money";
 import { Icon } from "./Icon";
@@ -74,8 +76,12 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks, futur
   const from = last - 11 - Math.max(0, Math.floor((last - y) / 12)) * 12;
   const canNext = view === "years" ? from + 12 <= last : ahead || (view === "days" ? y * 12 + m < ny * 12 + nm : y < ny);
 
+  const turn = (n: number) => (view === "days" ? shiftMonth(n) : view === "months" ? shiftYear(n) : (n < 0 || canNext) && shiftYears(n));
+  const swipe = Gesture.Pan().activeOffsetX([-18, 18]).failOffsetY([-14, 14]).onEnd((e) => {
+    if (Math.abs(e.translationX) > 50 || Math.abs(e.velocityX) > 600) scheduleOnRN(turn, e.translationX < 0 ? 1 : -1);
+  });
   return (
-    <Overlay visible={visible} onClose={() => (view === "years" ? setView("months") : mode === "day" && view === "months" ? setView("days") : onClose())} testID="date-picker">
+    <Overlay visible={visible} onSwipe={onClose} onClose={() => (view === "years" ? setView("months") : mode === "day" && view === "months" ? setView("days") : onClose())} testID="date-picker">
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                   <IconButton icon="left" label={view === "days" ? "Previous month" : view === "months" ? "Previous year" : "Earlier years"} size={44} onPress={() => (view === "days" ? shiftMonth(-1) : view === "months" ? shiftYear(-1) : shiftYears(-1))} />
                   <Press testID="picker-title" onPress={() => { haptic.tap(); setView(view === "days" ? "months" : view === "months" ? "years" : "months"); }} scaleTo={0.96}
@@ -88,6 +94,8 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks, futur
                     onPress={() => (view === "days" ? shiftMonth(1) : view === "months" ? shiftYear(1) : canNext && shiftYears(1))} />
                 </View>
 
+                <GestureDetector gesture={swipe}>
+                <View collapsable={false}>
                 {view === "days" ? (
                   <View>
                     <View style={{ flexDirection: "row" }}>
@@ -144,6 +152,8 @@ export function DatePicker({ visible, onClose, mode, value, onPick, marks, futur
                     })}
                   </View>
                 )}
+                </View>
+                </GestureDetector>
 
                 <Button testID="pick-now" title={mode === "day" ? "Today" : "This month"} kind="secondary" small onPress={() => {
                   haptic.tap();

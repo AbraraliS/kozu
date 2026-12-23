@@ -31,13 +31,12 @@ const light = {
   scrim: "rgba(0,0,0,0.30)",
   glassFill: "rgba(255,255,255,0.52)", // clear glass (buttons, inputs on the page)
   glassLine: "rgba(255,255,255,0.75)",
-  thumb: "rgba(255,255,255,0.58)", // selected tab pill
-  // Glass edges and shadows from Glassy UI (MIT, src/vendor/GLASSYUI-LICENSE): a lit top edge and a hairline all round.
-  rim: "inset 1px 1px 0px rgba(255,255,255,0.92), inset -1px -1px 0px rgba(255,255,255,0.62), inset 0px 0px 0px 0.5px rgba(255,255,255,0.40)",
-  // Floating glass: the light also pools inside, along the top left and the bottom right, as it does in water.
-  rimDeep: "inset 1px 1px 0px rgba(255,255,255,0.95), inset -1px -1px 0px rgba(255,255,255,0.60), inset 0px 0px 0px 0.5px rgba(70,80,120,0.10), inset -2px -3px 6px -3px rgba(80,90,130,0.16)",
-  lift: "0px 1px 2px rgba(0,0,0,0.05), 0px 8px 24px -6px rgba(0,0,0,0.12)",
-  liftHigh: "0px 2px 6px rgba(0,0,0,0.06), 0px 28px 56px -18px rgba(0,0,0,0.26)",
+  thumb: "#FBFBFD", // selected pill: solid, or a line shows where its two round halves overlap on some screens
+  // Edges and shadows as iOS and ColorOS draw them: one hairline and one short, soft shadow. Nothing glows.
+  rim: { borderWidth: 0.5, borderColor: "rgba(255,255,255,0.55)" },
+  material: "rgba(250,250,252,0.62)", // floating glass (tab bar, menus): the blurred page under a thin milk
+  lift: "0px 1px 3px rgba(0,0,0,0.05)",
+  liftHigh: "0px 4px 16px rgba(0,0,0,0.10)",
   glass: true,
   dark: false,
 };
@@ -65,22 +64,22 @@ const dark: typeof light = {
   scrim: "rgba(0,0,0,0.55)",
   glassFill: "rgba(255,255,255,0.10)",
   glassLine: "rgba(255,255,255,0.15)",
-  thumb: "rgba(255,255,255,0.20)",
-  rim: "inset 1px 1px 0px rgba(255,255,255,0.32), inset -1px -1px 0px rgba(255,255,255,0.15), inset 0px 0px 0px 0.5px rgba(255,255,255,0.10)",
-  rimDeep: "inset 1px 1px 0px rgba(255,255,255,0.46), inset -1px -1px 0px rgba(255,255,255,0.24), inset 3px 4px 8px -3px rgba(255,255,255,0.20), inset -3px -5px 10px -4px rgba(255,255,255,0.12)",
-  lift: "0px 1px 2px rgba(0,0,0,0.18), 0px 8px 24px -4px rgba(0,0,0,0.28)",
-  liftHigh: "0px 2px 6px rgba(0,0,0,0.20), 0px 30px 60px -18px rgba(0,0,0,0.55)",
+  thumb: "#4B4B50",
+  rim: { borderWidth: 0.5, borderColor: "rgba(255,255,255,0.12)" },
+  material: "rgba(30,30,34,0.62)",
+  lift: "0px 0px 0px rgba(0,0,0,0)", // on black a shadow only muddies
+  liftHigh: "0px 4px 16px rgba(0,0,0,0.32)",
   glass: true,
   dark: true,
 };
 export type Theme = typeof light;
 // Classic: the same layout without the glass. Solid white (or dark grey) cards and controls on a flat page, thin
-// lines instead of lit rims, no pools of light. Cheaper to draw too.
+// lines, no blur. Cheaper to draw too.
 const NONE = "0px 0px 0px rgba(0,0,0,0)";
 const classicLight: Theme = { ...light, bg: "#F2F2F7", surface: "#FFFFFF", solid: "#FFFFFF", elevated: "#FFFFFF", label2: "#6E6E75", label3: "rgba(110,110,117,0.62)", fill: "rgba(0,0,0,0.055)", fill2: "rgba(0,0,0,0.08)", thumb: "#FFFFFF", surface2: "#F2F2F7", glassFill: "#FFFFFF", glassLine: "rgba(0,0,0,0.14)",
-  rim: NONE, rimDeep: NONE, lift: NONE, liftHigh: "0px 4px 16px rgba(0,0,0,0.14)", glass: false };
+  rim: { borderWidth: 0, borderColor: "transparent" }, lift: NONE, liftHigh: "0px 4px 16px rgba(0,0,0,0.14)", glass: false };
 const classicDark: Theme = { ...dark, bg: "#000000", surface: "#1C1C1E", solid: "#1C1C1E", label2: "#8D8D95", label3: "rgba(141,141,149,0.62)", fill: "rgba(255,255,255,0.06)", fill2: "rgba(255,255,255,0.12)", thumb: "#404040", surface2: "#2C2C2E", elevated: "#2C2C2E", glassFill: "#2C2C2E", glassLine: "rgba(255,255,255,0.16)",
-  rim: NONE, rimDeep: NONE, lift: NONE, liftHigh: "0px 4px 16px rgba(0,0,0,0.6)", glass: false };
+  rim: { borderWidth: 0, borderColor: "transparent" }, lift: NONE, liftHigh: "0px 4px 16px rgba(0,0,0,0.6)", glass: false };
 export const themes = { light, dark, classicLight, classicDark };
 
 /** Forces light or dark for a part of the screen: a dark note on a light phone gets light tools. */
@@ -131,10 +130,10 @@ export const motion = {
 // Springs from the reference, as ω (rad/s) / ζ: stiffness = ω², damping = 2ζω (mass 1).
 const spring = (w: number, z: number) => ({ mass: 1, stiffness: w * w, damping: 2 * z * w });
 export const springs = {
-  press: spring(16, 0.6), // swell / settle of a pressed control
-  jelly: spring(15, 0.32), // a small glass control let go: two soft wobbles
+  press: spring(26, 0.9), // a control giving way under the finger
+  bounce: spring(19, 0.5), // let go: back past its size once, then still, as on iOS and ColorOS
   travel: spring(14, 0.75), // a lens or thumb travelling to its new place
   follow: spring(40, 1), // following the finger
   land: spring(15, 0.7), // switch thumb landing
-  menuOpen: spring((2 * Math.PI) / 0.38, 0.86), // the reference takes 0.94 s; a menu opened all day has to be quicker
+  menuOpen: spring((2 * Math.PI) / 0.36, 0.72), // the reference takes 0.94 s; a menu opened all day has to be quicker
 };

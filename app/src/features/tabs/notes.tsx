@@ -175,7 +175,7 @@ function NoteCardImpl({ n, wide, all, on, onPick, folders }: CardProps) {
       <Animated.View entering={FadeIn.duration(160)}>
         <Press testID={`note-${n.title}`} accessibilityRole="button" accessibilityLabel={`${n.title || "Untitled"}${n.locked ? ", locked" : ""}`} accessibilityState={on === null ? undefined : { selected: on }} scaleTo={0.97}
           onPress={() => (on === null ? router.push({ pathname: "/note/[id]", params: { id: n.id } }) : onPick(n.id))} onLongPress={() => (on === null ? menu() : onPick(n.id))}
-          style={[{ borderRadius: radius.l, backgroundColor: plain ? page.surface : look.bg, overflow: "hidden", borderWidth: 2, borderColor: on ? page.accent : "transparent", boxShadow: page.rim },
+          style={[{ borderRadius: radius.l, backgroundColor: plain ? page.surface : look.bg, overflow: "hidden", borderWidth: 2, borderColor: on ? page.accent : "transparent" },
             wide && { flexDirection: "row", alignItems: "center" }]}>
           {photo ? <Image source={{ uri: photo }} style={wide ? { width: 84, height: 84 } : { width: "100%", aspectRatio: 4 / 3 }} contentFit="cover" transition={150} /> : null}
           <CardText n={n} preview={preview} p={p} voice={voice} on={on} wide={wide} />
