@@ -82,6 +82,7 @@ export default function Root() {
   // The welcome steps are for a new vault; one that already holds entries (an update, a joined phone) skips them.
   const fresh = useVault((s) => Object.keys(s.data.txn || {}).length === 0);
   useEffect(() => { if (status === "open" && !settings.onboarded && !fresh && !recovery) saveSettings({ onboarded: true }); }, [status, fresh, recovery]);
+  const welcome = status === "open" && !recovery && !settings.onboarded && fresh;
   const shots = useScreenGuard((s) => s.allowed);
   useEffect(() => { setHapticsOn(settings.haptics !== false); }, [settings.haptics]);
   useEffect(() => { if (status === "open") setSmsAlerts(!!settings.smsOn && !!settings.smsAlerts); }, [status, settings.smsOn, settings.smsAlerts]);
@@ -112,12 +113,12 @@ export default function Root() {
           <StatusBar style={t.dark ? "light" : "dark"} />
           <BlurTargetView ref={root} style={{ flex: 1 }}>
           {status === "open" ? (
-            <Bounce style={{ flex: 1 }}><Open /></Bounce>
+            <View style={{ flex: 1 }} importantForAccessibility={welcome ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={welcome}><Bounce style={{ flex: 1 }}><Open /></Bounce></View>
           ) : (
             <Lock />
           )}
           {status === "open" && recovery ? <RecoverySheet code={recovery} /> : null}
-          {status === "open" && !recovery && !settings.onboarded && fresh ? <Onboarding /> : null}
+          {welcome ? <Onboarding /> : null}
           </BlurTargetView>
           {/* Glass popups blur everything drawn above this line. */}
           <GlassTarget.Provider value={target}>

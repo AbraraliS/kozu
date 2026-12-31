@@ -4,9 +4,9 @@ import { Camera } from "expo-camera";
 import { router } from "expo-router";
 import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 import { useEffect, useState } from "react";
-import { Linking, Modal, ScrollView, View } from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { Linking, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useBackClose } from "../lib/back";
 import { biometricAvailable, biometricEnabled, enableBiometric } from "../lib/biometric";
 import { smsPermission } from "../lib/capture";
 import { saveSettings } from "../lib/hooks";
@@ -42,14 +42,16 @@ export default function Onboarding() {
       setOn(r);
     })();
   }, [step]);
+  useBackClose(true, () => { if (step > 0) setStep(step - 1); });
   const finish = (ai: boolean) => {
     haptic.success();
     saveSettings({ onboarded: true, smsOn: on.sms || undefined });
     if (ai) setTimeout(() => router.push({ pathname: "/settings", params: { section: "ai" } }), 300);
   };
 
+  // A plain layer over the app, not a phone window of its own: on some starts Android left that window empty.
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => { if (step > 0) setStep(step - 1); }} statusBarTranslucent>
+    <View accessibilityViewIsModal style={{ position: "absolute", inset: 0, zIndex: 10 }}>
       <Page>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: insets.top + 28, paddingBottom: insets.bottom + 24 }}>
         <View style={{ flexDirection: "row", gap: 6, marginBottom: 28 }}>
@@ -57,7 +59,7 @@ export default function Onboarding() {
         </View>
 
         {step === 0 ? (
-          <Animated.View key="s0" entering={FadeIn.duration(220)} style={{ flex: 1 }}>
+          <View key="s0" style={{ flex: 1 }}>
             <T v="largeTitle">Your data stays yours</T>
             <View style={{ gap: 16, marginTop: 22, flex: 1 }}>
               {([
@@ -65,20 +67,20 @@ export default function Onboarding() {
                 ["sync", "Sync is optional", "If you turn it on, only encrypted data leaves the phone."],
                 ["ask", "Kozu AI is your choice", "Off until you pick one. Card numbers, IDs and passwords are never sent."],
                 ["shield", "No ads, no tracking", "No accounts and no analytics. Open source."],
-              ] as [IconName, string, string][]).map(([icon, title, sub], i) => (
-                <Animated.View key={title} entering={FadeInDown.delay(60 + i * 50).duration(260)} style={{ flexDirection: "row", gap: 14 }}>
+              ] as [IconName, string, string][]).map(([icon, title, sub]) => (
+                <View key={title} style={{ flexDirection: "row", gap: 14 }}>
                   <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: t.accentSoft, alignItems: "center", justifyContent: "center" }}><Icon name={icon} size={20} color={t.accent} /></View>
                   <View style={{ flex: 1 }}><T v="headline">{title}</T><T v="sub" c="label2">{sub}</T></View>
-                </Animated.View>
+                </View>
               ))}
             </View>
             <T v="footnote" c="label2" style={{ marginTop: 20 }}>
               By continuing you agree to the <T v="footnote" c="accent" onPress={() => Linking.openURL(REPO + "TERMS.md")}>Terms</T> and have read the <T v="footnote" c="accent" onPress={() => Linking.openURL(REPO + "PRIVACY.md")}>Privacy policy</T>. Kozu comes as is, with no warranty.
             </T>
             <Button testID="onboard-agree" title="Agree and continue" style={{ marginTop: 16 }} onPress={() => { haptic.tap(); setStep(1); }} />
-          </Animated.View>
+          </View>
         ) : step === 1 ? (
-          <Animated.View key="s1" entering={FadeIn.duration(220)} style={{ flex: 1 }}>
+          <View key="s1" style={{ flex: 1 }}>
             <T v="largeTitle">Allow what you want</T>
             <T v="sub" c="label2" style={{ marginTop: 6 }}>All optional. Change them any time.</T>
             <Card style={{ marginTop: 22, gap: 4, paddingVertical: 6 }}>
@@ -100,9 +102,9 @@ export default function Onboarding() {
             </Card>
             <View style={{ flex: 1 }} />
             <Button testID="onboard-next" title="Continue" style={{ marginTop: 24 }} onPress={() => { haptic.tap(); setStep(2); }} />
-          </Animated.View>
+          </View>
         ) : (
-          <Animated.View key="s2" entering={FadeIn.duration(220)} style={{ flex: 1 }}>
+          <View key="s2" style={{ flex: 1 }}>
             <T v="largeTitle">Kozu AI</T>
             <T v="sub" c="label2" style={{ marginTop: 6 }}>Reads long stories, bills and photos, and answers questions.</T>
             <View style={{ gap: 12, marginTop: 22 }}>
@@ -121,10 +123,10 @@ export default function Onboarding() {
             <View style={{ flex: 1 }} />
             <Button testID="onboard-ai" title="Set up Kozu AI" style={{ marginTop: 24 }} onPress={() => finish(true)} />
             <Button testID="onboard-done" title="Later" kind="plain" style={{ marginTop: 6 }} onPress={() => finish(false)} />
-          </Animated.View>
+          </View>
         )}
       </ScrollView>
       </Page>
-    </Modal>
+    </View>
   );
 }

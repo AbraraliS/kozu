@@ -25,13 +25,17 @@ adb shell settings put system screen_off_timeout 1800000
 
 git worktree add -q --detach old "${FROM:-v1.29.0}"
 adb install old.apk || exit 1
-for f in 01-setup-and-diary 02-khata-and-count 03-wallet 04-notes; do flow "old $f" "old/app/.maestro/$f.yaml"; stop "the old version could not be filled with data"; done
+# 1.29.0 sometimes shows an empty welcome page after setup (fixed in 1.30.0), so its setup may take a few tries.
+for try in 1 2 3; do maestro test old/app/.maestro/01-setup-and-diary.yaml > flow.log 2>&1 && break; echo "old setup, try $try did not finish"; done
+for f in 02-khata-and-count 03-wallet 04-notes; do flow "old $f" "old/app/.maestro/$f.yaml"; stop "the old version could not be filled with data"; done
 adb shell dumpsys package $APP | grep -E "versionName|versionCode" | head -2
 adb install -r new.apk || { echo "FAIL the update does not install"; exit 1; }
 adb shell dumpsys package $APP | grep -E "versionName|versionCode" | head -2
 flow "after the update everything is there" app/.maestro/20-after-update.yaml; stop "the update lost something"
 
 for f in app/.maestro/[0-9]*.yaml; do
+  # Everything after the first flow needs the vault that flow makes.
+  case "$f" in *02-*) stop "a new vault could not be set up";; esac
   case "$f" in *20-after-update*) continue;; esac
   flow "new $(basename "$f" .yaml)" "$f"
 done
