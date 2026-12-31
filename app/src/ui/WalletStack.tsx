@@ -35,7 +35,7 @@ type Shared = Record<"sel" | "prev" | "swap" | "lift" | "drag" | "side" | "live"
 type Acts = { press(pos: number): void; long(pos: number): void; move(pos: number, dy: number): void; dismiss(velocity: number): void; turned(to: number): void; turn(dir: 1 | -1): void };
 
 /** onMove: hold a card, drag it up or down, let go (ids of the card and the one whose place it takes). */
-export function WalletStack({ cards, width, onMove, tags }: { cards: Card[]; width: number; onMove?: (fromId: string, toId: string) => void; /** A line under a card's name in place of its usual one: what is due on it. */ tags?: Record<string, string> }) {
+export function WalletStack({ cards, width, onMove, tags, due }: { cards: Card[]; width: number; onMove?: (fromId: string, toId: string) => void; /** A line under a card's name in place of its usual one: what is due on it. */ tags?: Record<string, string>; /** Cards with something to pay: their key in the bills. */ due?: Record<string, string> }) {
   const ctx = useContext(ScrollCtx);
   const reduced = useReducedMotion();
   const ch = width / CARD_RATIO;
@@ -149,7 +149,8 @@ export function WalletStack({ cards, width, onMove, tags }: { cards: Card[]; wid
       {lifted ? (
         <Animated.View entering={FadeIn.delay(140).duration(160)} exiting={FadeOut.duration(90)} style={[{ position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", gap: 10, zIndex: 200 }, actions]}>
           <Button testID="lift-open" title="Open" icon="right" small style={{ flex: 1 }} onPress={() => open(lifted)} />
-          {lifted.number ? <Button title="Copy number" icon="copy" kind="secondary" small style={{ flex: 1 }} onPress={() => copy(lifted)} /> : null}
+          {due?.[lifted.id] ? <Button testID="lift-pay" title="Pay bill" icon="upi" kind="secondary" small style={{ flex: 1 }} onPress={() => router.push({ pathname: "/bill/[key]", params: { key: due[lifted.id], pay: "1" } })} />
+            : lifted.number ? <Button title="Copy number" icon="copy" kind="secondary" small style={{ flex: 1 }} onPress={() => copy(lifted)} /> : null}
           <IconButton icon="close" label="Put back" onPress={() => putBack()} />
         </Animated.View>
       ) : null}

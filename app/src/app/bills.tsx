@@ -51,6 +51,7 @@ export default function Bills() {
           <Button testID="bill-open-pdf" title={st.busy ? "Reading" : "Open a statement"} icon="pdf" loading={st.busy} onPress={st.pick} />
           <Button testID="bill-type" title="Type a bill" kind="plain" small onPress={st.type} />
         </View>
+        {list.some((s) => [s.bill, ...s.past].some((b) => b.lines?.length)) ? <Card pad={false}><Row testID="bills-spends" last icon="search" title="Every card spend" sub="Find any of them, across all cards" chevron onPress={() => router.push("/spends")} /></Card> : null}
         {waiting.length ? (
           <Card pad={false}>
             {waiting.slice(0, 6).map((w, i, l) => (

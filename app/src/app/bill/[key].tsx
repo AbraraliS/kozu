@@ -3,9 +3,10 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { bookInKhata, CardChip, billName, DidItGo, dueTone, Paise, PaySheet, useInr, useStatement } from "../../features/bills";
+import { bookInKhata, CardChip, billName, DidItGo, dueTone, Months, Paise, PaySheet, ShopSheet, useInr, useStatement } from "../../features/bills";
 import { reconcile, type StatementRow } from "../../lib/actual";
-import { dueWords, isPayment, nextBill, spentBy, twice, type Bill } from "../../lib/bills";
+import { dueWords, nextBill, type Bill } from "../../lib/bills";
+import { linesOf, trend, type Spend } from "../../lib/cardspends";
 import { useBills, useCardPage } from "../../lib/billstore";
 import { useDraft } from "../../lib/draft";
 import { friendlyError } from "../../lib/errors";
@@ -14,7 +15,6 @@ import { dayText } from "../../lib/khata";
 import { today, type Account } from "../../lib/money";
 import type { Proposal } from "../../lib/parse";
 import { applyRulesAll } from "../../lib/rules";
-import { isFee, shopCategory, shopName } from "../../lib/shops";
 import { useVault } from "../../lib/vault";
 import { shortDay } from "../../ui/DateField";
 import { Badge, Fold, Notice, Progress } from "../../ui/glassy";
@@ -29,17 +29,15 @@ import { space, useTheme } from "../../ui/theme";
 const FIRST = 25; // rows drawn at first: a long statement opens at once
 export default function BillPage() {
   const inr = useInr(), t = useTheme(), insets = useSafeAreaInsets();
-  const { key } = useLocalSearchParams<{ key: string }>();
+  const { key, pay } = useLocalSearchParams<{ key: string; pay?: string }>();
   const s = useBills().find((x) => x.key === key), hidden = useSettings().billHidden || [], settings = useSettings();
   const page = useCardPage(s?.card as CardRec | undefined), txns = useTxns(), accounts = useAccounts() as Account[];
-  const [at, setAt] = useState<string>(), [paying, setPaying] = useState(false), [all, setAll] = useState(false), [cat, setCat] = useState("");
+  const [at, setAt] = useState<string>(), [paying, setPaying] = useState(!!pay), [all, setAll] = useState(false), [cat, setCat] = useState(""), [sort, setSort] = useState<Spend | null>(null);
   const st = useStatement((k) => { setAt(undefined); if (k !== key) router.replace({ pathname: "/bill/[key]", params: { key: k } }); });
   const b: Bill | undefined = s && (s.past.find((x) => x.id === at) || s.bill), current = b === s?.bill;
-  const seen = useMemo(() => {
-    const lines = b?.lines || [], again = twice(lines, isFee);
-    return lines.map((l, i) => ({ i, day: l[0], raw: l[1], a: l[2], name: isPayment(l, b!) ? "Payment" : shopName(l[1]), cat: isPayment(l, b!) ? undefined : isFee(l[1]) ? "Fees & tax" : shopCategory(l[1]), pay: isPayment(l, b!), again: again.has(i) }));
-  }, [b]);
-  const groups = useMemo(() => (b ? spentBy(b, (x) => (isFee(x) ? "Fees & tax" : shopCategory(x))) : []), [b]);
+  const seen = useMemo(() => (b ? linesOf(b, settings.rules) : []), [b, settings.rules]);
+  const groups = useMemo(() => { const m = new Map<string, number>(); for (const l of seen) if (l.a > 0) m.set(l.cat || "Other", (m.get(l.cat || "Other") || 0) + l.a); return [...m].map(([name, a]) => ({ name, a })).sort((x, y) => y.a - x.a); }, [seen]);
+  const months = useMemo(() => (s ? trend([s.bill, ...s.past]) : []), [s]);
   if (!s || !b) return (
     <Page><View style={{ padding: space.l, paddingTop: insets.top + 8, gap: space.l }}><NavHeader title="Card bill" /><T v="sub" c="label2">This bill is gone. Its card may be hidden or deleted.</T></View></Page>
   );
@@ -102,6 +100,7 @@ export default function BillPage() {
         {!b.lines ? <Notice testID="bill-need-pdf" tone="blue" icon="pdf" onPress={st.pick}>Open the PDF statement to see where the money went.</Notice> : null}
         {b.lines && b.proved === false ? <Notice>The lines do not add up to the bank's total. Check them against the PDF.</Notice> : null}
         {doubt ? <Notice>{doubt === 1 ? "One spend is on this bill twice. Check that it is right." : `${doubt} spends are on this bill twice. Check that they are right.`}</Notice> : null}
+        {months.length > 1 ? <Months list={months} now={b.id} onPick={(id) => { setAt(id === s.bill.id ? undefined : id); setAll(false); setCat(""); }} /> : null}
         {groups.length ? (
           <Section title="Where it went" style={{ marginTop: space.s }}>
             <Card style={{ gap: 14 }}>
@@ -123,7 +122,7 @@ export default function BillPage() {
             ) : null}
             <Card pad={false}>
               {rows.map((l, i) => (
-                <Row key={l.i} last={i === rows.length - 1} icon={l.pay ? "check" : l.a < 0 ? "refund" : catIcon("expense", l.cat)} tint={l.a < 0 ? t.green : t.accent}
+                <Row key={l.i} testID={`line-${i}`} last={i === rows.length - 1} onPress={l.pay ? undefined : () => setSort(l)} icon={l.pay ? "check" : l.a < 0 ? "refund" : catIcon("expense", l.cat)} tint={l.a < 0 ? t.green : t.accent}
                   title={l.name} sub={`${shortDay(l.day)}${l.again ? " · twice" : l.cat ? ` · ${l.cat}` : ""}`} right={<Paise p={Math.abs(l.a)} sign={l.a < 0} c={l.a < 0 ? "green" : "label"} />} />
               ))}
             </Card>
@@ -151,6 +150,7 @@ export default function BillPage() {
         ) : null}
       </ScrollView>
       {paying && s.left && !s.open ? <PaySheet s={s} onClose={() => setPaying(false)} /> : null}
+      {sort ? <ShopSheet l={sort} onClose={() => setSort(null)} /> : null}
       {st.sheets}
     </Page>
   );

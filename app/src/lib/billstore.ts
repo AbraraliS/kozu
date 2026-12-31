@@ -61,14 +61,15 @@ export async function saveBill(next: Omit<Bill, "id">, password?: string, quiet?
   if (done) rec = (await vault().put("bill", done as any)) as unknown as Bill;
   let card = cardOf(key, allCards()), made: string | undefined;
   const was = card && { ...card };
-  if (!card) { card = (await vault().put("card", { cardType: "payment", variant: "Credit", bank: bankOf(next.bank).name, number: next.last4, usedAt: Date.now() } as any)) as unknown as Card; made = card.id; }
+  if (!card) { card = (await vault().put("card", { cardType: "payment", variant: "Credit", bank: bankOf(next.bank).name, number: next.last4, ...(next.product ? { product: next.product } : {}), usedAt: Date.now() } as any)) as unknown as Card; made = card.id; }
+  else if (next.product && !card.product) card = (await vault().put("card", { ...card, product: next.product } as any)) as unknown as Card;
   if (password && card.billPassword !== password) card = (await vault().put("card", { ...card, billPassword: password } as any)) as unknown as Card;
   const hidden = ((vault().data.settings[SETTINGS_ID] as unknown as Settings)?.billHidden || []);
   if (hidden.includes(key) && !made && !quiet) await vault().put("settings", { ...vault().data.settings[SETTINGS_ID], billHidden: hidden.filter((k) => k !== key) } as any);
   await lookBack(rec.day);
   return { key, bill: rec, newCard: !!made, undo: async () => {
     if (before) await vault().put("bill", before as any); else await vault().remove("bill", rec.id, { forever: true });
-    if (made) await vault().remove("card", made, { forever: true }); else if (was && password && was.billPassword !== password) await vault().put("card", was as any);
+    if (made) await vault().remove("card", made, { forever: true }); else if (was && ((password && was.billPassword !== password) || (next.product && !was.product))) await vault().put("card", was as any);
   } };
 }
 export const billFrom = (r: Read): Omit<Bill, "id"> => ({ bank: r.issuer, last4: r.last4, day: r.day, due: r.due, total: r.total, min: r.min, prev: r.prev, from: "pdf", proved: r.proved, rounded: r.rounded, ...(r.product ? { product: r.product } : {}), lines: r.lines });

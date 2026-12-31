@@ -52,6 +52,13 @@ export function finishOf(c: { style?: unknown; cardType?: string; bank?: unknown
   return bank ? BANK_FINISH[[...bank].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 248) % BANK_FINISH.length] : usual;
 }
 
+/** The engraving on a bank card: its bank and last digits pick it, so two cards of one bank tell apart and each keeps its own. */
+export const ENGRAVED = ["tide", "rings", "rays", "rose", "hills", "weave"] as const;
+export const engravingOf = (c: { number?: unknown; bank?: unknown; cardType?: string }) => {
+  const n = Number(String(c.number || "").replace(/\D/g, "").slice(-4)) || String(c.bank || "").length;
+  return ENGRAVED[(n * 7 + (n % 13)) % ENGRAVED.length];
+};
+
 const f = (key: string, label: string, extra: Partial<Field> = {}): Field => ({ key, label, ...extra });
 export const fmtDate = (iso?: string) => {
   if (!iso) return "";
@@ -114,6 +121,7 @@ export const CARD_TYPES: CardType[] = [
     id: "payment", label: "Bank card", group: "payment", icon: "CreditCard", style: "graphite", scan: "card",
     fields: [
       f("bank", "Bank", { placeholder: "HDFC Bank" }),
+      f("product", "Card name", { placeholder: "Regalia, Flipkart" }),
       f("variant", "Type", { options: ["Credit", "Debit", "Prepaid", "Forex"] }),
       f("number", "Card number", { numeric: true, mask: "card", primary: true }),
       f("holder", "Name on card", { upper: true }),
@@ -124,7 +132,7 @@ export const CARD_TYPES: CardType[] = [
       f("billDay", "Bill day", { numeric: true, placeholder: "15" }),
       f("helpline", "Helpline", { numeric: true }),
     ],
-    face: (v) => ({ title: v.bank || "Card", tag: v.variant, number: v.number, name: v.holder, right: v.expiry }),
+    face: (v) => ({ title: v.bank || "Card", tag: [v.product, v.variant].filter(Boolean).join(" · "), number: v.number, name: v.holder, right: v.expiry }),
   },
   {
     id: "account", label: "Bank account", group: "payment", icon: "Bank", style: "midnight", scan: "id",

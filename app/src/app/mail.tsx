@@ -51,8 +51,8 @@ export default function MailPage() {
               ))}
             </Card>
             <View style={{ flexDirection: "row", gap: 10 }}>
-              <Button testID="mail-check" title={busy ? "Reading" : "Check now"} icon="refund" loading={busy} style={{ flex: 1 }} onPress={() => check()} />
-              <Button testID="mail-add" title="Add account" icon="add" kind="secondary" style={{ flex: 1 }} onPress={() => add()} />
+              <Button testID="mail-check" title={busy ? "Reading" : "Check now"} icon="sync" small loading={busy} style={{ flex: 1 }} onPress={() => check()} />
+              <Button testID="mail-add" title="Add account" icon="add" kind="secondary" small style={{ flex: 1 }} onPress={() => add()} />
             </View>
             <Card pad={false}>
               {boxes.map((b, i) => (
@@ -71,7 +71,7 @@ export default function MailPage() {
           <Card pad={false}>
             <Row icon="eye" title="Only looks" sub="It has no way to send, move or delete mail" />
             <Row icon="shield" title="Trusts signed mail only" sub="Gmail must confirm the bank sent it" />
-            <Row icon="lock" title="Stays on this phone" sub="No sync, no backup, no AI. Mails are not kept" last />
+            <Row icon="lock" title="Stays on this phone" sub="Never synced. Mails are not kept" last />
           </Card>
         </Section>
         <Notice testID="mail-know" tone="orange">An app password opens the whole mailbox to whoever has it. Kozu locks it like your card numbers. Safest: a second Gmail that gets only your bank mail.</Notice>

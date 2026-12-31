@@ -5,23 +5,25 @@ import { File } from "expo-file-system";
 import { router } from "expo-router";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { Linking, ScrollView, TextInput, View } from "react-native";
-import { BANKS, bankOf, cardVpa, checkPay, dueWords, isCredit, keyOfCard, last4Of, maskVpa, typedPaise, upiLink, VPA, type BankId, type Bill, type Standing } from "../lib/bills";
+import { BANKS, bankOf, cardVpa, checkPay, dueWords, isCredit, keyOfCard, last4Of, maskVpa, provedVpa, typedPaise, upiLink, VPA, type BankId, type Bill, type Standing } from "../lib/bills";
 import { billFrom, finishPay, knownMobile, openStatement, paidElsewhere, readOpen, saveBill, saveVpa, startPay, tryPasswords, useCardPage, type Opened } from "../lib/billstore";
 import { hiddenMoney } from "../lib/currency";
 import { copySecret } from "../lib/clip";
 import { useDraft } from "../lib/draft";
 import { friendlyError } from "../lib/errors";
-import { useCards, type Card } from "../lib/hooks";
+import { saveSettings, useCards, useSettings, type Card as CardRec } from "../lib/hooks";
+import type { Spend } from "../lib/cardspends";
+import { CategoryPicker } from "./CategoryPicker";
 import { dayText } from "../lib/khata";
 import { today } from "../lib/money";
 import { checkMail, doneWaiting, fetchWaiting } from "../lib/mailstore";
 import { MAX_PDF, type PdfFile } from "../lib/pdf";
 import { doneShared } from "../lib/sharedfile";
-import { away, useVault } from "../lib/vault";
+import { away, newRecId, useVault } from "../lib/vault";
 import { Barcode } from "../ui/Barcode";
-import { DateField } from "../ui/DateField";
+import { DateField, shortDay } from "../ui/DateField";
 import { Badge, Notice, type Tone } from "../ui/glassy";
-import { Button, Chip, Field, Press, Row, T, haptic, rupees, usePrivacy } from "../ui/kit";
+import { Button, Card, Chip, Field, Press, Row, T, haptic, rupees, usePrivacy } from "../ui/kit";
 import { Overlay } from "../ui/Overlay";
 import { toast } from "../ui/toast";
 import { cardStyle } from "../ui/WalletCard";
@@ -40,7 +42,7 @@ export const dueTone = (s: Pick<Standing, "left" | "days">): Tone => (!s.left ? 
 const say = (e: unknown, fallback?: string) => toast(friendlyError(e, fallback), { error: true });
 
 /** The card as a small picture in its own colour. */
-export function CardChip({ card, w = 42 }: { card?: Partial<Card>; w?: number }) {
+export function CardChip({ card, w = 42 }: { card?: Partial<CardRec>; w?: number }) {
   const s = cardStyle(card || { cardType: "payment" });
   return (
     <View importantForAccessibility="no-hide-descendants" style={{ width: w, height: w / 1.5, borderRadius: w * 0.14, borderCurve: "continuous", backgroundColor: s.c, padding: w * 0.12, justifyContent: "flex-end" }}>
@@ -50,7 +52,7 @@ export function CardChip({ card, w = 42 }: { card?: Partial<Card>; w?: number })
 }
 export function BillRow({ s, last }: { s: Standing; last?: boolean }) {
   return (
-    <Row testID={`bill-${s.key}`} last={last} lead={<CardChip card={s.card as any} />} title={billName(s)}
+    <Row testID={`bill-${s.key}`} last={last} lead={<CardChip card={s.card as any} />} title={(s.card as any)?.product ? `${(s.card as any).product} ··${s.last4}` : billName(s)}
       sub={s.left && s.bill.due ? `Pay by ${dayText(s.bill.due)}` : `Bill of ${dayText(s.bill.day)}`}
       right={<Paise p={s.left || s.bill.total} c={s.left ? "label" : "label3"} />}
       rightSub={<Badge label={dueWords(s)} tone={dueTone(s)} />}
@@ -198,6 +200,46 @@ export function TypeBill({ seen, onClose, onSaved }: { seen: Seen; onClose: () =
   );
 }
 
+/** The last bills of a card as bars, this one filled. Tap a bar to open that month. */
+export function Months({ list, now, onPick }: { list: { id: string; day: string; a: number }[]; now: string; onPick: (id: string) => void }) {
+  const t = useTheme(), show = useInr(), top = Math.max(1, ...list.map((x) => x.a)), at = list.findIndex((x) => x.id === now), was = at > 0 ? list[at - 1] : undefined, is = list[at];
+  const more = was && is ? is.a - was.a : 0;
+  return (
+    <Card style={{ gap: 12 }}>
+      <T v="footnote" c="label2">{!was || !more ? "Month by month" : `${show(Math.abs(more))} ${more > 0 ? "more" : "less"} than the bill before`}</T>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, height: 112 }}>
+        {list.map((x) => (
+          <Press key={x.id} onPress={() => onPick(x.id)} accessibilityRole="button" accessibilityLabel={`Bill of ${dayText(x.day)}, ${show(x.a)}`} accessibilityState={{ selected: x.id === now }} style={{ flex: 1, height: 112, justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
+            <View style={{ width: "100%", maxWidth: 44, height: Math.max(6, (x.a / top) * 84), borderRadius: 10, borderCurve: "continuous", backgroundColor: x.id === now ? t.accent : t.accent + "33" }} />
+            <T v="caption" c={x.id === now ? "label" : "label2"}>{shortDay(x.day).split(" ")[1]}</T>
+          </Press>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
+/** Where a shop belongs, said once: kept as one of the owner's rules, for every spend there. */
+export function ShopSheet({ l, onClose }: { l: Spend; onClose: () => void }) {
+  const rules = useSettings().rules || [], word = l.name.replace(/,/g, " ").trim();
+  const pick = async (category: string) => {
+    const old = rules.find((r) => r.category && !r.page && r.contains.toLowerCase() === word.toLowerCase());
+    try {
+      await saveSettings({ rules: old ? rules.map((r) => (r === old ? { ...r, category } : r)) : [...rules, { id: newRecId(), contains: word, field: "any", category }] });
+      haptic.success();
+      toast(`${l.name} is ${category} from now on`, { action: { label: "Undo", run: () => { saveSettings({ rules }).catch(say); } } });
+      onClose();
+    } catch (e) { say(e); }
+  };
+  return (
+    <Overlay top onClose={onClose} testID="shop-sheet">
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}><T v="headline" lines={1} style={{ flex: 1 }}>{l.name}</T><Paise p={Math.abs(l.a)} v="headline" /></View>
+      <T v="footnote" c="label2">{dayText(l.day)}. Pick where every spend here belongs.</T>
+      <CategoryPicker kind="expense" value={l.cat} onChange={pick} />
+    </Overlay>
+  );
+}
+
 // ---------- Paying ----------
 /** The money moved in Khata too, through the review screen like everything else. */
 export function bookInKhata(page: string, name: string, paise: number) {
@@ -206,7 +248,7 @@ export function bookInKhata(page: string, name: string, paise: number) {
   router.push("/review");
 }
 const usePaid = (s: Standing) => {
-  const page = useCardPage(s.card as Card | undefined);
+  const page = useCardPage(s.card as CardRec | undefined);
   return (a: number, text: string, undo?: () => unknown) => {
     haptic.success();
     toast(text, page && a ? { action: { label: "Add to Khata", run: () => bookInKhata(page.id, billName(s), a) } } : undo ? { action: { label: "Undo", run: () => { undo(); } } } : {});
@@ -230,13 +272,14 @@ export function DidItGo({ s }: { s: Standing }) {
         <Button testID="paid-yes" title="Yes, paid" icon="check" small style={{ flex: 1 }} disabled={busy} onPress={() => answer(true)} />
         <Button testID="paid-no" title="No" kind="secondary" small style={{ flex: 1 }} disabled={busy} onPress={() => answer(false)} />
       </View>
+      {p.to ? <Button testID="paid-again" title="Open the UPI app again" kind="plain" small onPress={() => Linking.openURL(upiLink(p.to!, `${bankOf(s.bank).name} card`, p.a, `Card ${s.last4}`)).catch(() => say("No UPI app opened."))} /> : null}
     </View>
   );
 }
 
 /** Pay a bill: an amount, then the owner's UPI app with everything filled in. Kozu never moves money itself. */
 export function PaySheet({ s, onClose }: { s: Standing; onClose: () => void }) {
-  const t = useTheme(), b = s.bill, bank = bankOf(b.bank), card = s.card as Card | undefined;
+  const t = useTheme(), b = s.bill, bank = bankOf(b.bank), card = s.card as CardRec | undefined;
   const paid = usePaid(s);
   const [amt, setAmt] = useState("");
   const [vpa, setVpa] = useState<string>(() => {
@@ -248,11 +291,11 @@ export function PaySheet({ s, onClose }: { s: Standing; onClose: () => void }) {
   const a = amt ? typedPaise(amt) : s.left;
   const least = b.min && b.min < s.left ? b.min : undefined;
   const before = [b, ...s.past].some((x) => x.pays?.some((p) => p.s === "paid" && p.to === vpa));
-  const own = typing || !bank.needs;
+  const proved = provedVpa([b, ...s.past], vpa), own = typing || !bank.needs;
   const keepId = async () => {
     try {
       const v = cardVpa(b.bank, b.last4, own ? { typed: give } : bank.needs === "mobile" ? { mobile: give } : { number: give });
-      const now = card && (useVault.getState().data.card[card.id] as unknown as Card);
+      const now = card && (useVault.getState().data.card[card.id] as unknown as CardRec);
       if (now) await saveVpa(now, v, !own && bank.needs === "mobile" ? give.replace(/\D/g, "").slice(-10) : undefined);
       setVpa(v); setTyping(false);
     } catch (e) { say(e); }
@@ -309,6 +352,8 @@ export function PaySheet({ s, onClose }: { s: Standing; onClose: () => void }) {
             <T v="caption" c="label2">To</T>
             <T v="callout" lines={1}>{maskVpa(vpa)}</T>
           </Press>
+          {proved ? <Badge label="Your bank confirmed this ID" tone="green" /> : null}
+          {a != null && a > 200000 ? <T v="footnote" c="label2">Some UPI apps refuse larger amounts from a link. Then copy the ID and type the amount there.</T> : null}
           {!before ? <Notice icon="info">{`New UPI ID. Your UPI app shows a name before you pay: go on only if it is your card or bank.${b.bank === "axis" ? " Kozu could not confirm Axis's form, so try ₹1 first." : ""}`}</Notice> : null}
           <Button testID="pay-go" title={a != null ? `Pay ${inr(a)}` : "Pay"} icon="upi" loading={busy} disabled={a == null || a < 100 || a > s.left} onPress={() => start(() => Linking.openURL(link()))} />
           <View style={{ flexDirection: "row", gap: 10 }}>

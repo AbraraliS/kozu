@@ -53,6 +53,7 @@ export default function Wallet() {
   const inr = useInr(), hide = usePrivacy((s) => s.hide), bills = useBills(), india = inIndia();
   const owed = useMemo(() => (india ? bills.filter((b) => b.left) : []), [bills, india]);
   const tags = useMemo(() => Object.fromEntries(owed.filter((b) => b.card).map((b) => [b.card!.id, hide ? dueWords(b) : `${inr(b.left)} · ${dueWords(b)}`])), [owed, hide]);
+  const toPay = useMemo(() => Object.fromEntries(owed.filter((b) => b.card).map((b) => [b.card!.id, b.key])), [owed]);
   return (
     <Screen topButtons={2} testID="wallet" title={folder ? `${folder}'s cards` : "Wallet"} {...pull}>
       {folder ? (
@@ -80,7 +81,7 @@ export default function Wallet() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8, marginBottom: space.l }}>
             {GROUPS.filter(([k]) => k !== "secret").map(([k, l]) => <Chip key={k} label={l} active={group === k} onPress={() => setGroup(k)} />)}
           </ScrollView>
-          <WalletStack cards={shown} width={cw} onMove={moveCard} tags={tags} />
+          <WalletStack cards={shown} width={cw} onMove={moveCard} tags={tags} due={toPay} />
           {!folder ? <Folders list={folders} onOpen={openFolder} /> : null}
           {soon.length ? (
             <Section title="Coming up">

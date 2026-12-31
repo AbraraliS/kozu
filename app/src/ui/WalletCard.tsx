@@ -9,7 +9,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
-import { STYLES, finishOf, network, typeOf, groupCard, maskNumber } from "../lib/cards";
+import { STYLES, engravingOf, finishOf, network, typeOf, groupCard, maskNumber } from "../lib/cards";
 import type { Card } from "../lib/hooks";
 import { CARD_ICON, Icon } from "./Icon";
 import { T, haptic } from "./kit";
@@ -63,7 +63,8 @@ function Network({ name, w, ink }: { name: string; w: number; ink: string }) {
 }
 
 const ART = { pay: require("../../assets/card-discs.png"), id: require("../../assets/card-seal.png"), other: require("../../assets/card-sweep.png") };
-const artOf = (c: Partial<Card>) => (c.cardType === "payment" || c.cardType === "account" ? ART.pay : typeOf(c.cardType).group === "id" ? ART.id : ART.other);
+const LINES = { tide: require("../../assets/card-tide.png"), rings: require("../../assets/card-rings.png"), rays: require("../../assets/card-rays.png"), rose: require("../../assets/card-rose.png"), hills: require("../../assets/card-hills.png"), weave: require("../../assets/card-weave.png") };
+const artOf = (c: Partial<Card>) => (c.cardType === "payment" ? LINES[engravingOf(c)] : c.cardType === "account" ? ART.pay : typeOf(c.cardType).group === "id" ? ART.id : ART.other);
 
 /** The body both sides share: colour, shapes and a hairline edge. */
 function Body({ c, width, layer, children }: { c: Partial<Card>; width: number; layer?: boolean; children: React.ReactNode }) {
@@ -72,7 +73,7 @@ function Body({ c, width, layer, children }: { c: Partial<Card>; width: number; 
   return (
     // Kept as one picture on the graphics chip, so moving it costs next to nothing.
     <View renderToHardwareTextureAndroid={layer} style={{ width, height: width / CARD_RATIO, borderRadius: width * 0.055, borderCurve: "continuous", overflow: "hidden", backgroundColor: s.c, borderWidth: 1, borderColor: light ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.14)" }}>
-      <Image source={artOf(c)} tintColor={s.ink} contentFit="cover" cachePolicy="memory" style={[StyleSheet.absoluteFill, { opacity: light ? 0.07 : 0.13 }]} />
+      <Image source={artOf(c)} tintColor={s.ink} contentFit="cover" cachePolicy="memory" style={[StyleSheet.absoluteFill, { opacity: c.cardType === "payment" ? (light ? 0.2 : 0.3) : light ? 0.07 : 0.13 }]} />
       {children}
     </View>
   );

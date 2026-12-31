@@ -37,3 +37,23 @@ await Promise.all([
   card(guilloche, "../assets/card-seal.png"), // IDs: the rosette of a certificate
   card(sweep(CH * 0.62, 90, 0.45) + sweep(CH * 0.82, 70, 0.55), "../assets/card-sweep.png"), // everything else
 ]);
+
+// Bank cards: fine engraved lines, as on banknotes. Six drawings; a card's bank and last digits pick one, so each card
+// keeps its own (lib/cards artOf). Lines only: they sit on the card's flat colour, one shade off.
+const line = (pts, o, w = 1.6) => `<path d="${path(pts)}" fill="none" stroke="#fff" stroke-width="${w}" stroke-opacity="${o.toFixed(2)}"/>`;
+const steps = (n, f) => Array.from({ length: n }, (_, i) => f(i, i / (n - 1)));
+const engraved = {
+  // A current: lines that draw together on the right.
+  tide: steps(46, (i, u) => line(steps(87, (k, v) => [v * CW, -60 + i * 15 + (60 + 40 * u) * Math.sin(v * 4.2 + u * 2.4) * v + 18 * Math.sin(v * 9 - i * 0.12)]), 0.35 + 0.5 * u)),
+  // Rings from beyond the corner, each a little off the last.
+  rings: steps(34, (i, u) => line(steps(161, (k, v) => { const a = v * Math.PI * 2, r = 70 + i * 19; return [CW * 0.98 + r * Math.cos(a) * 1.1 - i * 4, CH * 0.02 + r * Math.sin(a) + i * 2]; }), 0.9 - 0.6 * u)),
+  // Two fans of rays crossing: the moire of a security print.
+  rays: [...steps(40, (i, u) => line([[CW * 1.05, -40], [CW * (1.05 - 1.5 * Math.sin(u * 1.5)), -40 + CH * 2.2 * Math.cos(u * 1.5)]], 0.5)), ...steps(40, (i, u) => line([[CW * 1.05, CH + 40], [CW * (1.05 - 1.5 * Math.sin(u * 1.5)), CH + 40 - CH * 2.2 * Math.cos(u * 1.5)]], 0.5))],
+  // A rosette, turned by a compass.
+  rose: steps(24, (i, u) => line(steps(361, (k, v) => { const a = v * Math.PI * 2, r = (44 + i * 17) * (1 + 0.13 * Math.sin(a * 10 + i * 0.3)); return [CW * 0.8 + r * Math.cos(a), CH * 0.42 + r * Math.sin(a)]; }), 0.9 - 0.55 * u)),
+  // Hills: one line above the other, high where they meet.
+  hills: steps(30, (i, u) => line(steps(120, (k, v) => { const x = v * CW, bump = (c, w, h) => h * Math.exp(-(((x - c) / w) ** 2)); return [x, 150 + i * 14 - bump(CW * 0.72, 130, 150 * (1 - u * 0.55)) - bump(CW * 0.4, 90, 70 * u) - bump(CW * 0.95, 70, 90 * (1 - u))]; }), 0.4 + 0.45 * u)),
+  // A weave of long diagonals.
+  weave: [...steps(48, (i) => line(steps(60, (k, v) => [i * 26 - 340 + v * 420, v * CH + 0]).map(([x, y]) => [x + 16 * Math.sin(y / 60 + i * 0.5), y]), 0.42)), ...steps(48, (i) => line(steps(60, (k, v) => [i * 26 + 40 - v * 420, v * CH]).map(([x, y]) => [x + 16 * Math.sin(y / 60 - i * 0.5), y]), 0.42))],
+};
+await Promise.all(Object.entries(engraved).map(([name, d]) => card(d.join(""), `../assets/card-${name}.png`)));

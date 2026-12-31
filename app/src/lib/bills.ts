@@ -95,15 +95,18 @@ function sinceBill<X extends { a: number; d: string }>(b: Bill, list: X[], until
 /** The bank can write about one payment more than once: the same amount on the same day counts once. */
 function distinct(l: Heard[]) {
   const once = (x: Heard[]) => x.filter((h, i) => x.findIndex((y) => y.a === h.a && y.d === h.d) === i);
-  // The bank's mail and its SMS about one payment can name neighbouring days: each mail finds its own SMS.
-  const mail = once(l.filter((h) => h.id.startsWith("m:"))), sms = once(l.filter((h) => !h.id.startsWith("m:"))), free = [...sms];
-  const near = (x: Heard, y: Heard) => Math.abs(Date.parse(x.d) - Date.parse(y.d));
-  const alone = mail.filter((m) => {
-    const twin = free.filter((s) => s.a === m.a && near(s, m) <= 2 * 86400_000).sort((x, y) => near(x, m) - near(y, m))[0];
-    if (twin) free.splice(free.indexOf(twin), 1);
-    return !twin;
-  });
-  return [...sms, ...alone];
+  // Three places can write about one payment: the bank by SMS, the bank by mail ("m:"), and CRED's receipt ("c:"), and the
+  // days they name can differ a little. Each later one first looks for its twin among those before it.
+  const from = (h: Heard) => (h.id.startsWith("m:") ? 1 : h.id.startsWith("c:") ? 2 : 0), gap = (x: Heard, y: Heard) => Math.abs(Date.parse(x.d) - Date.parse(y.d)) / 86400_000;
+  let out = once(l.filter((h) => from(h) === 0));
+  for (const [k, days] of [[1, 2], [2, 3]] as const) {
+    const free = [...out];
+    for (const m of once(l.filter((h) => from(h) === k))) {
+      const twin = free.filter((s) => s.a === m.a && gap(s, m) <= days).sort((x, y) => gap(x, m) - gap(y, m))[0];
+      if (twin) free.splice(free.indexOf(twin), 1); else out = [...out, m];
+    }
+  }
+  return out;
 }
 const toPaise = (n: number) => Math.round((Number(n) || 0) * 100);
 /** Money moved to the card's own page in Khata after the bill. */
@@ -116,6 +119,8 @@ export function paidOn(b: Bill, booked: Heard[] = [], until?: string) {
   return Math.max(sum((b.pays || []).filter((p) => p.s === "paid")), sum(distinct(sinceBill(b, b.heard || [], until))), sum(sinceBill(b, booked, until)));
 }
 export const leftOn = (b: Bill, booked: Heard[] = []) => Math.max(0, b.total - paidOn(b, booked));
+/** A payment sent to this UPI ID from here that the bank then confirmed: the ID reaches this card. */
+export const provedVpa = (bills: Bill[], vpa: string) => bills.some((b) => (b.pays || []).some((p) => p.s === "paid" && p.to === vpa && (b.heard || []).some((h) => h.a === p.a && h.d >= p.at.slice(0, 10))));
 export const openPay = (b: Bill) => (b.pays || []).find((p) => p.s === "started");
 /** A bank message about the same amount, on or after the day it was started, settles a payment that was still open. */
 export function settle(b: Bill): Bill | null {

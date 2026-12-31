@@ -11,17 +11,19 @@ import { expiries, fmtDate, groupCard, isSecretType, typeOf, type Extra } from "
 import { dueWords, keyOfCard } from "../../lib/bills";
 import { useBills } from "../../lib/billstore";
 import { inIndia } from "../../lib/currency";
-import { dueTone, useInr } from "../../features/bills";
+import { dueTone, Paise } from "../../features/bills";
+import { linesOf } from "../../lib/cardspends";
+import { shortDay } from "../../ui/DateField";
 import { totp } from "../../lib/crypto";
 import { groupKey, groupOf, type PwOld } from "../../lib/bin";
 import type { Card } from "../../lib/hooks";
 import { loadPhoto, useVault, deletePhoto } from "../../lib/vault";
-import { Icon } from "../../ui/Icon";
+import { catIcon, Icon } from "../../ui/Icon";
 import { Barcode, isSquare } from "../../ui/Barcode";
-import { Avatar, Badge, Notice } from "../../ui/glassy";
-import { Amount, Button, Card as Box, IconButton, Press, T, haptic } from "../../ui/kit";
+import { Avatar, Badge, Notice, Progress } from "../../ui/glassy";
+import { Amount, Button, Card as Box, IconButton, Press, Row, T, haptic } from "../../ui/kit";
 import { toast } from "../../ui/toast";
-import { useBalances } from "../../lib/hooks";
+import { useBalances, useSettings } from "../../lib/hooks";
 import { copySecret } from "../../lib/clip";
 import { verifyUser } from "../../lib/biometric";
 import { Page } from "../../ui/Page";
@@ -45,7 +47,7 @@ export default function CardDetail() {
     if (!key || key === "other") return [];
     return (Object.values(cardMap) as Card[]).filter((x) => x.id !== c.id && (groupOf(x) || groupKey(x as any)) === key).slice(0, 8);
   }, [c, cardMap]);
-  const inr = useInr();
+  const rules = useSettings().rules;
   const { accounts, bal } = useBalances();
   const [reveal, setReveal] = useState(false);
   const [back, setBack] = useState(false);
@@ -73,7 +75,9 @@ export default function CardDetail() {
   }, [c?.photos?.join()]);
   const bill = useBills().find((x) => c && x.key === keyOfCard(c));
   const page = c?.accountId ? accounts.find((x) => x.id === c.accountId) : undefined;
+  const last3 = useMemo(() => (bill ? linesOf(bill.bill, rules).filter((l) => !l.pay && l.cat !== "Fees & tax").slice(-3).reverse() : []), [bill?.bill, rules]);
   if (!c) return null;
+  const used = page?.kind === "card" ? Math.max(0, -(bal[page.id] || 0)) : 0, limit = page?.kind === "card" ? Number(String(c.limit || "").replace(/[^\d.]/g, "")) || 0 : 0;
   const ty = typeOf(c.cardType);
   const secret = isSecretType(c.cardType);
   const exp = expiries(c);
@@ -116,27 +120,35 @@ export default function CardDetail() {
         </View>
 
         {inIndia() && c.cardType === "payment" && keyOfCard(c) ? (
-          <Press testID="card-bill" accessibilityRole="button" onPress={() => router.push(bill ? { pathname: "/bill/[key]", params: { key: bill.key } } : "/bills")}
-            style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: space.l, padding: 14, borderRadius: radius.l, backgroundColor: t.surface }}>
-            <Icon name="receipt" size={22} color={t.accent} weight="duotone" />
-            <View style={{ flex: 1 }}>
-              <T v="caption" c="label2">{!bill ? "Bill" : bill.left ? "Left to pay" : "Last bill"}</T>
-              <T v="headline" num>{!bill ? "Add its first bill" : inr(bill.left || bill.bill.total)}</T>
-            </View>
-            {bill ? <Badge label={dueWords(bill)} tone={dueTone(bill)} /> : null}
-            <Icon name="right" size={16} color={t.label3} />
-          </Press>
+          <Box pad={false} testID="card-bill" style={{ marginTop: space.l }}>
+            <Press accessibilityRole="button" scaleTo={0.99} onPress={() => router.push(bill ? { pathname: "/bill/[key]", params: { key: bill.key } } : "/bills")}
+              style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.l, paddingTop: 14, paddingBottom: bill ? 10 : 14 }}>
+              <View style={{ flex: 1 }}>
+                <T v="caption" c="label2">{!bill ? "Bill" : bill.left ? "Left to pay" : "Last bill"}</T>
+                {bill ? <Paise p={bill.left || bill.bill.total} v="title" /> : <T v="callout">Add its first bill</T>}
+              </View>
+              {bill ? <Badge label={dueWords(bill)} tone={dueTone(bill)} /> : null}
+              <Icon name="right" size={16} color={t.label3} />
+            </Press>
+            {bill?.left && !bill.open ? <Button testID="card-pay" title="Pay" icon="upi" small style={{ marginHorizontal: space.l, marginBottom: last3.length ? 6 : 14 }} onPress={() => router.push({ pathname: "/bill/[key]", params: { key: bill.key, pay: "1" } })} /> : null}
+            {last3.map((l, i) => (
+              <Row key={l.id} last={i === last3.length - 1} icon={l.a < 0 ? "refund" : catIcon("expense", l.cat)} tint={l.a < 0 ? t.green : t.accent} title={l.name} sub={shortDay(l.day)} right={<Paise p={Math.abs(l.a)} sign={l.a < 0} c={l.a < 0 ? "green" : "label"} />} onPress={() => router.push({ pathname: "/bill/[key]", params: { key: bill!.key } })} />
+            ))}
+          </Box>
         ) : null}
 
         {page ? (
           <Press testID="card-page" onPress={() => router.push({ pathname: "/page/[id]", params: { id: page.id } })}
-            style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: space.l, padding: 14, borderRadius: radius.l, backgroundColor: t.surface }}>
-            <Icon name={page.kind === "card" ? "card" : page.kind === "wallet" ? "upi" : "bank"} size={22} color={t.accent} weight="duotone" />
-            <View style={{ flex: 1 }}>
-              <T v="caption" c="label2">{page.kind === "card" ? "Used so far" : "Balance in Kozu"}</T>
-              <Amount currency={page.currency} value={page.kind === "card" ? Math.max(0, -(bal[page.id] || 0)) : bal[page.id] || 0} v="headline" />
+            style={{ gap: 10, marginTop: space.l, padding: 14, paddingHorizontal: space.l, borderRadius: radius.l, backgroundColor: t.surface }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <T v="caption" c="label2">{page.kind === "card" ? "Used so far" : "Balance in Kozu"}</T>
+                <Amount currency={page.currency} value={page.kind === "card" ? used : bal[page.id] || 0} v="headline" />
+              </View>
+              {limit ? <T v="footnote" c={used > limit * 0.8 ? "orange" : "label2"}>{Math.round((used / limit) * 100)}% of the limit</T> : null}
+              <Icon name="right" size={16} color={t.label3} />
             </View>
-            <Icon name="right" size={16} color={t.label3} />
+            {limit ? <Progress value={used / limit} color={used > limit * 0.8 ? t.orange : undefined} height={6} label={`${Math.round((used / limit) * 100)}% of the credit limit used`} /> : null}
           </Press>
         ) : null}
 

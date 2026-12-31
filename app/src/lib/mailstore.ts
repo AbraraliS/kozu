@@ -9,7 +9,7 @@ import { billFrom, openStatement, readOpen, saveBill, tryPasswords } from "./bil
 import { sha256B64 } from "./crypto";
 import { useSettings, type Card, type Settings } from "./hooks";
 import { Imap, MailError, type MailProblem, type Wire } from "./imap";
-import { asSms, FIND_ALERTS, FIND_BILLS, isCardStatement, openMail, readAlert, signedBy, type Mail } from "./mail";
+import { asSms, FIND_ALERTS, FIND_BILLS, isCardStatement, openMail, productOf, readAlert, signedBy, type Mail } from "./mail";
 import { MAX_PDF } from "./pdf";
 import { planSms } from "./sms";
 import { SETTINGS_ID, useVault } from "./vault";
@@ -62,7 +62,7 @@ const DAY = 86400_000, EVERY = 30 * 60_000;
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 const live = (id: string) => vault().status === "open" && !!boxOf(id);
 /** The same mail in two of the owner's accounts has one Message-ID. */
-const nameOf = (m: Mail, fallback: string) => `m:${sha256B64(new TextEncoder().encode(m.headers.find((h) => h[0] === "message-id")?.[1] || fallback)).slice(0, 16)}`;
+const nameOf = (m: Mail, fallback: string, from: "m" | "c") => `${from}:${sha256B64(new TextEncoder().encode(m.headers.find((h) => h[0] === "message-id")?.[1] || fallback)).slice(0, 16)}`;
 export type Found = { bills: number; paid: number; spends: number };
 
 let busy: Promise<Found> | null = null;
@@ -111,7 +111,7 @@ async function readBox(b: MailBox, older: boolean, found: Found, oneByOne: <X>(f
       await c.read(uids.slice(i, i + 25), (m) => got.push({ body: m.body!, at: m.at, uid: m.uid }), 96 * 1024); // the news stands at the top of the mail
       for (const g of got) {
         const m = openMail(g.body), by = signedBy(m.headers), a = by && readAlert(by, m.text);
-        if (a) (a.kind === "paid" ? sms : spends).push(asSms(a, nameOf(m, `${b.id}:${g.uid}`), g.at));
+        if (a) (a.kind === "paid" ? sms : spends).push(asSms(a, nameOf(m, `${b.id}:${g.uid}`, by === "cred" ? "c" : "m"), g.at));
         await breathe();
       }
     }
@@ -135,7 +135,7 @@ async function fileStatement(box: string, uid: number, at: number, raw: Uint8Arr
     const got = await readOpen(pdf);
     if (!got.read || got.read.issuer !== by) return await wait("check"); // a bank's mail speaks for its own cards only
     if (!live(box)) return;
-    const bill = billFrom(got.read), have = (Object.values(vault().data.bill) as unknown as Bill[]).some((x) => x.bank === bill.bank && x.last4 === bill.last4 && x.day === bill.day && x.from === "pdf");
+    const name = got.read.product || productOf(by, m.subject), bill = { ...billFrom(got.read), ...(name ? { product: name } : {}) }, have = (Object.values(vault().data.bill) as unknown as Bill[]).some((x) => x.bank === bill.bank && x.last4 === bill.last4 && x.day === bill.day && x.from === "pdf");
     if (have) return;
     await saveBill(bill, pw || undefined, true);
     found.bills++;
