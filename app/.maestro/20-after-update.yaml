@@ -1,0 +1,20 @@
+# Run by scripts/phone-test.sh after a newer Kozu is installed over an older one that flows 01 to 04 filled:
+# the same password opens it, and the money, the card and the note are all still there.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- assertVisible: { id: "unlock-pw" }
+- runFlow: { file: unlock.yaml }
+- assertVisible: { id: "today" }
+- scrollUntilVisible: { element: { id: "entry-0" }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: "tab-khata" }
+- tapOn: "People"
+- extendedWaitUntil: { visible: { id: "person-Rahul" }, timeout: 8000 }
+- tapOn: { id: "tab-wallet" }
+- extendedWaitUntil: { visible: { id: "card-pan-0" }, timeout: 8000 }
+- tapOn: { id: "card-pan-0" }
+- tapOn: { id: "lift-open" }
+- extendedWaitUntil: { visible: "ABCDE1234F", timeout: 8000 }
+- back
+- tapOn: { id: "tab-notes" }
+- extendedWaitUntil: { visible: { id: "note-Shopping" }, timeout: 8000 }
