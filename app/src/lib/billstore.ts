@@ -52,8 +52,8 @@ export async function readOpen(pdf: PdfFile): Promise<Opened> {
 export const openStatement = (bytes: Uint8Array) => openPdf(bytes);
 
 type Saved = { key: string; bill: Bill; newCard: boolean; undo: () => Promise<void> };
-/** Files a bill under its card. A card that is not in the Wallet yet is added with its last 4 digits. */
-export async function saveBill(next: Omit<Bill, "id">, password?: string): Promise<Saved> {
+/** Files a bill under its card. `quiet`: found by itself (mail), so a card hidden from the bills stays hidden. A card that is not in the Wallet yet is added with its last 4 digits. */
+export async function saveBill(next: Omit<Bill, "id">, password?: string, quiet?: boolean): Promise<Saved> {
   const key = billKey(next), placed: Omit<Bill, "id"> & { id?: string } = placeBill(next, allBills()) ?? next;
   const before = placed.id ? (vault().data.bill[placed.id] as unknown as Bill) : undefined;
   let rec = (await vault().put("bill", placed as any)) as unknown as Bill;
@@ -64,7 +64,7 @@ export async function saveBill(next: Omit<Bill, "id">, password?: string): Promi
   if (!card) { card = (await vault().put("card", { cardType: "payment", variant: "Credit", bank: bankOf(next.bank).name, number: next.last4, usedAt: Date.now() } as any)) as unknown as Card; made = card.id; }
   if (password && card.billPassword !== password) card = (await vault().put("card", { ...card, billPassword: password } as any)) as unknown as Card;
   const hidden = ((vault().data.settings[SETTINGS_ID] as unknown as Settings)?.billHidden || []);
-  if (hidden.includes(key) && !made) await vault().put("settings", { ...vault().data.settings[SETTINGS_ID], billHidden: hidden.filter((k) => k !== key) } as any);
+  if (hidden.includes(key) && !made && !quiet) await vault().put("settings", { ...vault().data.settings[SETTINGS_ID], billHidden: hidden.filter((k) => k !== key) } as any);
   await lookBack(rec.day);
   return { key, bill: rec, newCard: !!made, undo: async () => {
     if (before) await vault().put("bill", before as any); else await vault().remove("bill", rec.id, { forever: true });

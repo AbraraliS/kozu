@@ -19,7 +19,8 @@ import { biometricAvailable, biometricEnabled, disableBiometric, enableBiometric
 import { checkSms, smsPermission } from "../lib/capture";
 import { aiConfig, DEFAULT_LOCK_MIN, saveSettings, useAccounts, useSettings, useTxns } from "../lib/hooks";
 import { browsers, DEFAULT_SERVER, disableSync, enableSync, linkCode, loginCode, removeBrowser, syncConfig, syncNow, SyncCfg, type Browser } from "../lib/sync";
-import { getStore, integrity, keyInfo, twofaKind, useVault } from "../lib/vault";
+import { useMailBoxes, useMailOn } from "../lib/mailstore";
+import { forBackup, getStore, integrity, keyInfo, twofaKind, useVault } from "../lib/vault";
 import { newTotpSecret, totp } from "../lib/crypto";
 import { Barcode } from "../ui/Barcode";
 import { allowScreenshots, useScreenGuard } from "../lib/screenguard";
@@ -625,6 +626,7 @@ function AutoFill() {
   const s = useSettings();
   const accounts = useAccounts();
   const txns = useTxns();
+  const mailOn = useMailOn(), boxes = useMailBoxes();
   const reminderSwitch = (key: "remindClose" | "remindExpiry" | "diaryRemind" | "remindBills") => async (v: boolean) => {
     if (v && !(await notifyAllowed(true))) return toast("Notifications are off for Kozu.", { error: true });
     saveSettings({ [key]: v });
@@ -645,6 +647,7 @@ function AutoFill() {
               if (!v && s.smsAlerts) { saveSettings({ smsAlerts: false }); setSmsAlerts(false); }
               if (v) setTimeout(() => checkSms({ ...s, smsOn: true }, accounts, txns).then((n) => n && toast(`${n} found in messages`)), 100);
             }} />} />
+          {mailOn ? <Row testID="set-mail" icon="envelope" tint={t.blue} title="Bank mail" sub="Card bills from your Gmail, read on this phone" right={boxes.length ? String(boxes.length) : "Off"} rightColor="label3" chevron onPress={() => router.push("/mail")} /> : null}
           {s.smsOn ? (
             <Row icon="bell" tint={t.orange} title="Alert me for new ones" sub="Amount only, hidden on the lock screen" right={
               <Toggle testID="sms-alert-switch" value={!!s.smsAlerts} onValueChange={async (v) => {
@@ -823,7 +826,7 @@ function Data() {
           if (!(await verifyUser("Make a backup"))) return;
           let f: File | undefined;
           try {
-            const rows = await getStore().all();
+            const rows = forBackup(await getStore().all());
             f = new File(Paths.cache, `kosh-backup-${new Date().toISOString().slice(0, 10)}.kosh`);
             f.write(JSON.stringify({ format: "kosh-backup-1", keyinfo: await keyInfo(), rows }));
             await away(() => Sharing.shareAsync(f!.uri, { mimeType: "application/octet-stream", dialogTitle: "Save backup" }));

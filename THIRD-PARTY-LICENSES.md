@@ -70,7 +70,7 @@ Actual Budget (MIT); no code from either is in Kozu.
 
 ## Card bills (app)
 
-- CardDocket (https://github.com/kartikpuri95/carddocket), MIT licence: the statement layouts, password forms, merchant names, UPI ID forms and payment rules in `app/src/lib/cardbill.ts`, `shops.ts`, `bills.ts` and `billsms.ts` are rewritten from it. How letters become lines in `app/src/lib/pdf.ts` follows pdfplumber (https://github.com/jsvine/pdfplumber, MIT, Copyright (c) 2015 Jeremy Singer-Vine). CardDocket's notice:
+- CardDocket (https://github.com/kartikpuri95/carddocket), MIT licence: the statement layouts, password forms, merchant names, UPI ID forms and payment rules in `app/src/lib/cardbill.ts`, `shops.ts`, `bills.ts`, `billsms.ts` and `mail.ts` (searches and alert layouts) are rewritten from it. How letters become lines in `app/src/lib/pdf.ts` follows pdfplumber (https://github.com/jsvine/pdfplumber, MIT, Copyright (c) 2015 Jeremy Singer-Vine). CardDocket's notice:
 
 ```
 MIT License

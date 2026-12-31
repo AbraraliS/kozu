@@ -10,6 +10,8 @@ Android money diary, encrypted wallet, passwords and notes. AGPL-3.0-only for al
 - Money logic is pure and tested: `lib/money.ts`, `lib/parse.ts` (Hinglish/Gujarati diary parser),
   `lib/scan.ts` (cards, IDs, Aadhaar QR, screenshots, bills), `lib/sms.ts`,
   `lib/billsms.ts` and `lib/cardbill.ts` (card bills; the PDF reader is `lib/pdf.ts`, see docs/plans/card-bills.md).
+- Bank mail: `lib/imap.ts` (look only: EXAMINE and PEEK, never a command that changes mail), `lib/mail.ts` (signed mail only), `lib/mailstore.ts`.
+  `modules/kosh-mail` reaches imap.gmail.com and nothing else. `mail` records never sync, back up, bin or reach the AI.
 - Parse offline through `lib/read.ts`. Kozu AI has no active server. Any AI fallback requires review. Save via `applyProposals` with undo. Exclude Balance fix from spending and income.
 - Design: Apple HIG feel on Android (skills `apple-hig`, `animate-expo`, `emil-design-eng`). Few
   words on screen, 44 px targets, light and dark, no animation on high-frequency actions.

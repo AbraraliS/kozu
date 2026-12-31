@@ -14,6 +14,7 @@ import { friendlyError } from "../lib/errors";
 import { useCards, type Card } from "../lib/hooks";
 import { dayText } from "../lib/khata";
 import { today } from "../lib/money";
+import { checkMail, doneWaiting, fetchWaiting } from "../lib/mailstore";
 import { MAX_PDF, type PdfFile } from "../lib/pdf";
 import { doneShared } from "../lib/sharedfile";
 import { away, useVault } from "../lib/vault";
@@ -64,7 +65,8 @@ export function useStatement(done?: (key: string) => void) {
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState<PdfFile | null>(null);
   const [typed, setTyped] = useState<Seen | null>(null);
-  const alive = useRef(true);
+  const alive = useRef(true), from = useRef<{ box: string; uid: number } | null>(null);
+  const saved = (key: string) => { const w = from.current; from.current = null; if (w) doneWaiting(w, true).then(() => checkMail({ only: w.box })).catch(() => {}); done?.(key); };
   useEffect(() => () => { alive.current = false; }, []);
   const file = async (pdf: PdfFile, password: string) => {
     const got = await readOpen(pdf);
@@ -74,18 +76,28 @@ export function useStatement(done?: (key: string) => void) {
     const { key, newCard, undo } = await saveBill(billFrom(got.read), password || undefined);
     haptic.success();
     toast(newCard ? "Bill added, with its card in your Wallet" : "Bill added", { action: { label: "Undo", run: () => { undo().catch(say); } } });
-    done?.(key);
+    saved(key);
+  };
+  const open = async (bytes: Uint8Array) => {
+    const pdf = openStatement(bytes), pw = await tryPasswords(pdf);
+    if (!alive.current) return;
+    if (pw == null) setLocked(pdf); else await file(pdf, pw);
+  };
+  /** A statement waiting in the owner's mail: fetched again, then the same as a file. */
+  const mail = async (w: { box: string; uid: number }) => {
+    if (busy) return;
+    setBusy(true);
+    from.current = w;
+    try { await open(await fetchWaiting(w)); } catch (e) { say(e, "Could not read that mail."); } finally { if (alive.current) setBusy(false); }
   };
   const read = async (uri: string) => {
     if (busy) return;
     setBusy(true);
+    from.current = null;
     const f = new File(uri);
     try {
       if ((f.size || 0) > MAX_PDF) throw new Error("That file is too big to be a card statement.");
-      const pdf = openStatement(await f.bytes());
-      const pw = await tryPasswords(pdf);
-      if (!alive.current) return;
-      if (pw == null) setLocked(pdf); else await file(pdf, pw);
+      await open(await f.bytes());
     } catch (e) { say(e, "Could not read that PDF."); } finally {
       if (alive.current) setBusy(false);
       try { if (f.exists) f.delete(); } catch {} // the copy made for us; the bank's own file stays where it is
@@ -102,10 +114,10 @@ export function useStatement(done?: (key: string) => void) {
   const sheets = (
     <>
       {locked ? <Unlock pdf={locked} onClose={() => setLocked(null)} onOpen={(p) => file(locked, p)} /> : null}
-      {typed ? <TypeBill seen={typed} onClose={() => setTyped(null)} onSaved={(k) => { setTyped(null); done?.(k); }} /> : null}
+      {typed ? <TypeBill seen={typed} onClose={() => setTyped(null)} onSaved={(k) => { setTyped(null); saved(k); }} /> : null}
     </>
   );
-  return { busy, read, pick, type: () => setTyped({}), sheets };
+  return { busy, read, pick, mail, type: () => { from.current = null; setTyped({}); }, sheets };
 }
 
 function Unlock({ pdf, onClose, onOpen }: { pdf: PdfFile; onClose: () => void; onOpen: (password: string) => Promise<unknown> }) {
@@ -298,7 +310,7 @@ export function PaySheet({ s, onClose }: { s: Standing; onClose: () => void }) {
             <T v="callout" lines={1}>{maskVpa(vpa)}</T>
           </Press>
           {!before ? <Notice icon="info">{`New UPI ID. Your UPI app shows a name before you pay: go on only if it is your card or bank.${b.bank === "axis" ? " Kozu could not confirm Axis's form, so try ₹1 first." : ""}`}</Notice> : null}
-          <Button testID="pay-go" title={a != null ? `Pay ${inr(a)}` : "Pay"} icon="upi" loading={busy} disabled={a == null || a < 100 || a > s.left} onPress={() => start(() => away(() => Linking.openURL(link())))} />
+          <Button testID="pay-go" title={a != null ? `Pay ${inr(a)}` : "Pay"} icon="upi" loading={busy} disabled={a == null || a < 100 || a > s.left} onPress={() => start(() => Linking.openURL(link()))} />
           <View style={{ flexDirection: "row", gap: 10 }}>
             <Button testID="pay-show-qr" title="QR code" icon="qr" kind="secondary" small style={{ flex: 1 }} disabled={a == null || a < 100 || a > s.left} onPress={() => setQr(true)} />
             <Button testID="pay-copy" title="Copy ID" icon="copy" kind="secondary" small style={{ flex: 1 }} onPress={() => copySecret("UPI ID", vpa)} />

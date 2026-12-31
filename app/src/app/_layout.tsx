@@ -25,6 +25,7 @@ import { today } from "../lib/money";
 import { useTabs } from "../lib/tabs";
 import { useBills } from "../lib/billstore";
 import { inIndia } from "../lib/currency";
+import { checkMailQuietly } from "../lib/mailstore";
 import { planReminders } from "../lib/notify";
 import { doneShared, takeShared } from "../lib/sharedfile";
 import * as Notifications from "expo-notifications";
@@ -165,6 +166,14 @@ function Open() {
     go();
     const sub = AppState.addEventListener("change", (s) => { if (s === "active") go(); });
     return () => sub.remove();
+  }, []);
+  // Bank mail, when an account is connected: well after the first screen stands, and at most twice an hour.
+  useEffect(() => {
+    let id: ReturnType<typeof setTimeout>;
+    const later = () => { clearTimeout(id); id = setTimeout(() => { checkMailQuietly(); }, 6000); };
+    later();
+    const sub = AppState.addEventListener("change", (s) => { if (s === "active") later(); else clearTimeout(id); });
+    return () => { clearTimeout(id); sub.remove(); };
   }, []);
   const cards = useCards();
   const ipos = useIpos();

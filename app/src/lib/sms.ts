@@ -155,8 +155,8 @@ export function readNotice(title: string, text: string): BankSms | null {
   return more;
 }
 
-/** Which channel told about a payment: the SMS inbox, or one app ("n:<package>:<time>"). */
-const channel = (id: string) => (id.startsWith("n:") ? id.split(":")[1] : "sms");
+/** Which channel told about a payment: the SMS inbox, one app ("n:<package>:<time>"), or the bank's mail ("m:..."). */
+const channel = (id: string) => (id.startsWith("n:") ? id.split(":")[1] : id.startsWith("m:") ? "mail" : "sms");
 const SAME_MS = 10 * 60_000;
 export const payeeKey = (s: Pick<BankSms, "vpa" | "party">) => (s.vpa || s.party || "").toLowerCase().trim();
 /** What the person made of this payee last time (name, category, whose page): the newest entry they kept. */

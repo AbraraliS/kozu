@@ -93,7 +93,18 @@ function sinceBill<X extends { a: number; d: string }>(b: Bill, list: X[], until
   });
 }
 /** The bank can write about one payment more than once: the same amount on the same day counts once. */
-const distinct = (l: Heard[]) => l.filter((x, i) => l.findIndex((y) => y.a === x.a && y.d === x.d) === i);
+function distinct(l: Heard[]) {
+  const once = (x: Heard[]) => x.filter((h, i) => x.findIndex((y) => y.a === h.a && y.d === h.d) === i);
+  // The bank's mail and its SMS about one payment can name neighbouring days: each mail finds its own SMS.
+  const mail = once(l.filter((h) => h.id.startsWith("m:"))), sms = once(l.filter((h) => !h.id.startsWith("m:"))), free = [...sms];
+  const near = (x: Heard, y: Heard) => Math.abs(Date.parse(x.d) - Date.parse(y.d));
+  const alone = mail.filter((m) => {
+    const twin = free.filter((s) => s.a === m.a && near(s, m) <= 2 * 86400_000).sort((x, y) => near(x, m) - near(y, m))[0];
+    if (twin) free.splice(free.indexOf(twin), 1);
+    return !twin;
+  });
+  return [...sms, ...alone];
+}
 const toPaise = (n: number) => Math.round((Number(n) || 0) * 100);
 /** Money moved to the card's own page in Khata after the bill. */
 export const bookedTo = (page: string | undefined, txns: Pick<Txn, "id" | "kind" | "to" | "amount" | "toAmount" | "date">[]): Heard[] =>

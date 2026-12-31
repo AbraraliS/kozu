@@ -2,11 +2,11 @@
 
 Status: built in 1.30.0 (branch `card-bills`, on top of 1.29.0). Source: https://github.com/kartikpuri95/carddocket at
 `f1a731e`, MIT, Copyright (c) 2026 krtk.dev. CardDocket runs on a laptop, reads Gmail every 15 minutes and serves a page to
-the phone. Kozu does the same job on the phone itself, with no server and no mail access.
+the phone. Kozu does the same job on the phone itself, with no server.
 
 | CardDocket | In Kozu | Where |
 | --- | --- | --- |
-| Finds statements in Gmail (OAuth, 15-minute sync) | Changed: bank SMS tell the bill; the PDF is opened or shared into Kozu. No mail access | `lib/billsms.ts`, `lib/sharedfile.ts` |
+| Finds statements in Gmail (OAuth, 15-minute sync) | Kept, for any number of Gmail accounts, off until connected. Bank SMS and a PDF opened or shared into Kozu work without it | `lib/imap.ts`, `lib/mail.ts`, `lib/mailstore.ts`, `lib/billsms.ts`, `lib/sharedfile.ts` |
 | Unlocks PDFs with rules from name, birth date, card | Kept. Uses names, birth dates and digits already in the Wallet, keeps the one that worked with the card | `cardbill.ts` `passwords`, `billstore.ts` |
 | Reads HDFC, ICICI, IDFC FIRST, Axis statements | Kept, rewritten for the phone with Kozu's own PDF reader | `lib/pdf.ts`, `lib/cardbill.ts` |
 | Checks that the lines add up to the total | Kept, shown on the bill | `cardbill.ts` |
@@ -15,7 +15,7 @@ the phone. Kozu does the same job on the phone itself, with no server and no mai
 | Spend by category, all lines, past bills | Kept | `bill/[key].tsx` |
 | Same charge twice, fees marked | Kept | `bills.ts` `twice` |
 | UPI link and QR, card UPI IDs per bank, 1 rupee test | Kept. The payee is never taken from a message or a statement | `bills.ts` `cardVpa`, `features/bills.tsx` |
-| Payment seen in mail marks the bill paid | Changed: seen in bank SMS, and in Khata | `billsms.ts`, `bills.ts` `paidOn` |
+| Payment seen in mail marks the bill paid | Kept, and in bank SMS and Khata too | `mail.ts`, `billsms.ts`, `bills.ts` `paidOn` |
 | Spends since the last bill from alert mails | Already in Kozu: bank SMS go to Khata; the bill page adds them up | `bill/[key].tsx` |
 | Next bill date | Kept | `bills.ts` `nextBill` |
 | Groups of cards by person | Already in Kozu: "Whose" folders | Wallet |
@@ -34,10 +34,26 @@ the phone. Kozu does the same job on the phone itself, with no server and no mai
 
 ## Not proven yet
 
-- No real statement or real bank message was used, only made-up ones. The four layouts follow CardDocket's rules.
+- No real statement, bank message or bank mail was used, only made-up ones, and Gmail itself was not reached: the mail part was
+  tested against a pretend Gmail and a real mail server (Dovecot). The four layouts follow CardDocket's rules.
 - Axis's UPI ID form comes from CardDocket; ICICI's and IDFC FIRST's were read on the banks' own pages.
 
-## Mail, later
+## Mail
 
-Not built. Reading Gmail in the app needs Google's check of the app for a restricted permission; an app password gives the
-whole mailbox. Sharing the PDF once a month needs neither.
+| | App password (built) | Google sign-in, read only |
+| --- | --- | --- |
+| Set up by | each user, about 2 minutes, needs 2-Step Verification | the owner first makes a Google Cloud project |
+| Google's rules | works today; Google says app passwords "aren't recommended" | `gmail.readonly` is a restricted permission: the app must be verified, again every year. Unverified: a warning, and 100 new users for the life of the project. In testing: 100 named users, signed out every 7 days |
+| A stolen key can | read, send and delete all mail, until it is deleted at Google | read all mail, until it is revoked |
+
+Sources, read 1 Jan 2027: support.google.com/mail/answer/185833, support.google.com/cloud/answer/15549945 and 9110914,
+developers.google.com/workspace/gmail/imap/imap-extensions.
+
+Neither can be limited to bank mail, so Kozu limits itself: the phone's part can reach only imap.gmail.com, the mailbox is
+opened read-only, and the searches name the banks' addresses. Reading sits behind `Imap`, so a read-only sign-in can take its
+place later without touching the rest. Outlook.com no longer takes passwords over IMAP; Yahoo, iCloud and Zoho do, but how
+they mark a signed mail is not documented well enough to trust, so they are left out. Their bank mail can be forwarded to
+Gmail: the bank's signature stays on it.
+
+Speed: nothing runs until 6 seconds after Kozu opens, then at most twice an hour. Accounts are read side by side, each mail
+once, alerts only their first 96 KB.
