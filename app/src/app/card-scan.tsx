@@ -68,8 +68,10 @@ export default function CardScan() {
     setBusy("Reading the card");
     try {
       const texts: string[] = [];
+      let unread = false;
       for (const s of list) {
-        const t = await readText(s.crop);
+        // Google's text reader comes to a new phone a little later. Until then the photo still opens the form.
+        const t = await readText(s.crop).catch(() => { unread = true; return ""; });
         // The crop is the card itself; add the whole photo's text only when the crop alone found nothing.
         const enough = !!readPaymentCard(t).fields.number || !!readIdText(t).cardType;
         texts.push(enough ? t : `${t}\n${await readText(s.full).catch(() => "")}`);
@@ -78,6 +80,7 @@ export default function CardScan() {
       haptic.success();
       useCardDraft.getState().set(d);
       router.replace("/card-edit");
+      if (unread) toast("The photo is saved with it, but Kozu could not read it. Type the rest.");
     } catch (e: any) {
       setBusy("");
       toast(friendlyError(e, "Could not read the card"), { error: true });
