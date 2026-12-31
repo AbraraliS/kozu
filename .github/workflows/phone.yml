@@ -85,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [update, first, rest]
+        part: [update, first, rest, loop-new, loop-old]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

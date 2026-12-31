@@ -33,6 +33,21 @@ sleep 45; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >
 adb shell settings put system screen_off_timeout 1800000
 
 
+if [[ "$PART" = loop-* ]]; then
+  v=${PART#loop-}; [ $v = old ] && { git worktree add -q --detach old v1.29.0; F=old/app/.maestro; } || F=app/.maestro
+  adb install $v.apk
+  for try in 1 2 3 4 5 6 7 8; do
+    [ $v = old ] && { adb shell settings put global animator_duration_scale $((try % 2)); adb shell settings put global window_animation_scale $((try % 2)); }
+    maestro test $F/01-setup-and-diary.yaml > flow.log 2>&1 && { echo "INFO old setup done on try $try"; break; }
+  done
+  adb shell settings put global animator_duration_scale 0; adb shell settings put global window_animation_scale 0
+  for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    sed "s/home plants/plants x$n/; s/cat-Home Plants/cat-Plants X$n/" app/.maestro/14-categories.yaml > app/.maestro/loop.yaml
+    sed -i '$a - assertVisible: { id: "khata" }' app/.maestro/loop.yaml
+    if maestro test app/.maestro/loop.yaml > flow.log 2>&1; then echo "INFO old loop $v $n ok"; else echo "INFO old loop $v $n FAILED"; grep FAILED flow.log | head -2; adb shell pidof $APP || { echo "NOT RUNNING"; died | tail -70; adb logcat -b events -d | grep $APP | grep "am_" | tail -12; adb logcat -d | grep -E "$APP" | grep -vE "GmsClient|CXCP" | tail -25 | cut -c1-200; }; fi
+  done
+  died; exit 1
+fi
 if [ "$PART" = update ]; then
   git worktree add -q --detach old "${FROM:-v1.29.0}"
   adb install old.apk || exit 1
