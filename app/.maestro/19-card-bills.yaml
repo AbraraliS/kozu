@@ -1,0 +1,72 @@
+# A credit card and its bill: typed, paid by QR code, found again; and the bank mail sheet, which really asks Google
+# with a made-up address and must say no in plain words.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+# Bills are for rupees: the emulator's region is not India.
+- tapOn: { id: "tab-today" }
+- tapOn: { id: "search" }
+- tapOn: { id: "search-input" }
+- inputText: "currency"
+- hideKeyboard
+- tapOn: { id: "go-currency" }
+- extendedWaitUntil: { visible: { id: "home-currency-search" }, timeout: 8000 }
+- tapOn: { id: "home-currency-search" }
+- inputText: "INR"
+- hideKeyboard
+- tapOn: { id: "home-currency-INR" }
+- tapOn: "Back"
+- tapOn: "Back"
+- tapOn: { id: "tab-wallet" }
+- extendedWaitUntil: { visible: { id: "wallet" }, timeout: 5000 }
+- tapOn: { id: "add-card" }
+- tapOn: { id: "type-payment" }
+- tapOn: { id: "f-bank" }
+- inputText: "IDFC FIRST Bank"
+- hideKeyboard
+- tapOn: "Credit"
+- scrollUntilVisible: { element: { id: "f-number" }, direction: DOWN }
+- tapOn: { id: "f-number" }
+- inputText: "4012888888881881"
+- hideKeyboard
+- tapOn: { id: "card-save" }
+- scrollUntilVisible: { element: { id: "card-bills" }, direction: UP, timeout: 10000 }
+- takeScreenshot: shots/50-wallet
+- tapOn: { id: "card-bills" }
+- extendedWaitUntil: { visible: { id: "bill-type" }, timeout: 8000 }
+- tapOn: { id: "bill-type" }
+- extendedWaitUntil: { visible: { id: "type-total" }, timeout: 5000 }
+- tapOn: { id: "type-total" }
+- inputText: "5000"
+- evalScript: "${output.due = new Date(Date.now() + 6 * 864e5).toISOString().slice(0, 10)}"
+- tapOn: { id: "type-due" }
+- extendedWaitUntil: { visible: { id: "date-picker" }, timeout: 5000 }
+- runFlow:
+    when: { notVisible: { id: "pick-${output.due}" } }
+    commands:
+      - tapOn: "Next month"
+- tapOn: { id: "pick-${output.due}" }
+- tapOn: { id: "type-save" }
+- extendedWaitUntil: { visible: { id: "bill-pay" }, timeout: 10000 }
+- takeScreenshot: shots/51-bill
+- tapOn: { id: "bill-pay" }
+- extendedWaitUntil: { visible: { id: "pay-one" }, timeout: 5000 }
+- tapOn: { id: "pay-one" }
+- tapOn: { id: "pay-show-qr" }
+- extendedWaitUntil: { visible: { id: "qr-done" }, timeout: 5000 }
+- tapOn: { id: "qr-done" }
+- extendedWaitUntil: { visible: ".*4,999.*", timeout: 8000 }
+- takeScreenshot: shots/52-paid-one
+- tapOn: "Back"
+- scrollUntilVisible: { element: { id: "bills-mail" }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: "bills-mail" }
+- tapOn: { id: "mail-add" }
+- extendedWaitUntil: { visible: { id: "mail-email" }, timeout: 5000 }
+- tapOn: { id: "mail-email" }
+- inputText: "nobody@example.com"
+- tapOn: { id: "mail-pass" }
+- inputText: "abcdabcdabcdabcd"
+- tapOn: { id: "mail-go" }
+- extendedWaitUntil: { visible: "Gmail (did not accept|wants an app password).*", timeout: 30000 }
+- takeScreenshot: shots/53-mail

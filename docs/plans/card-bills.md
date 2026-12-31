@@ -32,6 +32,16 @@ the phone. Kozu does the same job on the phone itself, with no server.
 - One bill per card and closing day. A statement replaces what a message said and keeps its payments.
 - An unknown layout never guesses: only labelled numbers are offered, and the owner saves them.
 
+## Second look at CardDocket (1 Jan 2027)
+
+What it had and Kozu lacked, now built: its CRED receipts counted once beside the bank's own message (3 days), the card's
+product name read from the statement mail, a drawing of its own on each card, a category the owner picks for a shop, a finder
+across every card's spends, opening an unfinished UPI payment again, and "your bank confirmed this ID" once the bank reported a
+payment to it. Its statement password check now also runs natively, about ten times faster.
+
+Left out on purpose: its laptop server and web page and its Gmail sign-in through a Google project of the
+user's own.
+
 ## Not proven yet
 
 - No real statement, bank message or bank mail was used, only made-up ones, and Gmail itself was not reached: the mail part was
