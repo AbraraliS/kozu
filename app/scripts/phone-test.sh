@@ -14,7 +14,8 @@ flow() { # name, file
   echo "::endgroup::"
 }
 stop() { [ $bad = 0 ] || { echo "Stopped: $1"; exit 1; }; }
-adb shell settings put secure show_ime_with_hard_keyboard 0
+# The keyboard on the screen, as on a phone: the flows close it with Back, which would leave Kozu if it never showed.
+adb shell settings put secure show_ime_with_hard_keyboard 1
 # A slow test machine makes the emulator's own home screen hang, and its "isn't responding" box covers Kozu. Those boxes
 # are switched off; a crash or hang of Kozu itself is read from the log at the end, and fails the run.
 adb shell settings put global hide_error_dialogs 1
