@@ -9,8 +9,13 @@ import { saveSettings, useSettings, useBalances, useCards, useDiaries, useHoldin
 import { today, isParty, kindOf, type Account, type Txn } from "../lib/money";
 import { resultLine } from "../features/ipo";
 import { inIndia } from "../lib/currency";
+import { bankOf, type Bill } from "../lib/bills";
+import { allSpends } from "../lib/cardspends";
+import { useVault } from "../lib/vault";
+import { Paise } from "../features/bills";
+import { dayText } from "../lib/khata";
 import { almost, readQuery, searchAll, snippet } from "../lib/search";
-import { Icon, KIND_ICON, type IconName } from "../ui/Icon";
+import { catIcon, Icon, KIND_ICON, type IconName } from "../ui/Icon";
 import { Amount, Chip, IconButton, Press, T } from "../ui/kit";
 import { EntryRow } from "../ui/money";
 import { Page } from "../ui/Page";
@@ -26,6 +31,9 @@ const PLACES: { id: string; title: string; also: string; icon: IconName; to: any
   { id: "diary", title: "Diary", also: "day journal mood calendar", icon: "diary", to: "/diary" },
   { id: "invest", title: "Investments", also: "stocks funds gold deposits shares", icon: "chart", to: "/invest" },
   { id: "ipo", title: "IPOs", also: "allotment listing apply", icon: "invest", to: "/ipo" },
+  { id: "bills", title: "Card bills", also: "credit card due statement pay upi", icon: "receipt", to: "/bills" },
+  { id: "spends", title: "Every card spend", also: "credit card statement shops subscriptions", icon: "search", to: "/spends" },
+  { id: "mail", title: "Bank mail", also: "gmail email inbox statement", icon: "sms", to: "/mail" },
   { id: "goals", title: "Goals", also: "save target", icon: "bank", to: "/goals" },
   { id: "reports", title: "Reports", also: "statement pdf tax year export", icon: "chart", to: "/reports" },
   { id: "photos", title: "Photos", also: "pictures bills gallery", icon: "photo", to: "/photos" },
@@ -52,7 +60,9 @@ export default function Search() {
   const dq = useDeferredValue(q); // typing stays instant on big diaries
   const input = useRef<any>(null);
   const diary = useDiaries();
-  const r = useMemo(() => searchAll({ accounts, txns, cards, notes: notes as any, holdings: holdings as any, ipos, diary: diary as any, cardLabel }, dq), [accounts, txns, cards, notes, holdings, ipos, diary, dq]);
+  const bills = useVault((s) => s.data.bill), rules = useSettings().rules;
+  const spends = useMemo(() => (inIndia() ? allSpends(Object.values(bills) as unknown as Bill[], rules) : []), [bills, rules]);
+  const r = useMemo(() => searchAll({ spends, accounts, txns, cards, notes: notes as any, holdings: holdings as any, ipos, diary: diary as any, cardLabel }, dq), [accounts, txns, cards, notes, holdings, ipos, diary, spends, dq]);
 
   const asked = useMemo(() => readQuery(dq, today()), [dq]);
   const saved = useSettings().searches || [];
@@ -63,10 +73,11 @@ export default function Search() {
     if (s.length > 1 && saved[0] !== s) saveSettings({ searches: [s, ...saved.filter((x) => x.toLowerCase() !== s.toLowerCase())].slice(0, 8) }).catch(() => {});
   };
   const go = (to: any) => { keep(); router.push(to); };
-  const places = asked.words.length && !asked.from && asked.min == null && asked.max == null ? PLACES.filter((p) => (p.id !== "ipo" || inIndia()) && almost(`${p.title} ${p.also}`, asked.words)).slice(0, 4) : [];
+  const places = asked.words.length && !asked.from && asked.min == null && asked.max == null ? PLACES.filter((p) => (!["ipo", "bills", "spends", "mail"].includes(p.id) || inIndia()) && almost(`${p.title} ${p.also}`, asked.words)).slice(0, 4) : [];
   const all = [
     { key: "pages", title: "Pages", data: r.pages as any[] },
     { key: "entries", title: "Entries", data: r.entries as any[] },
+    { key: "spends", title: "On your cards", data: r.spends as any[] },
     { key: "cards", title: "Wallet", data: r.cards },
     { key: "notes", title: "Notes", data: r.notes as any[] },
     { key: "holdings", title: "Investments", data: r.holdings as any[] },
@@ -100,6 +111,8 @@ export default function Search() {
       const first = item.locked ? "Locked" : snippet((item.blocks || []).map((b: any) => (b.k === "p" ? b.ocr : b.text)).filter(Boolean).join(" "), asked.words);
       return <Line icon="edit" tint={t.orange} title={item.title || "Untitled"} sub={first} words={asked.words} last={last} onPress={() => go({ pathname: "/note/[id]", params: { id: item.id } })} />;
     }
+    if (key === "spends") return <Line icon={item.a < 0 ? "refund" : catIcon("expense", item.cat)} tint={item.a < 0 ? t.green : t.accent} title={item.name} sub={`${dayText(item.day)} · ${bankOf(item.bank).name} ··${item.last4}`} words={asked.words} last={last} right={<Paise p={Math.abs(item.a)} sign={item.a < 0} c={item.a < 0 ? "green" : "label"} />}
+      onPress={() => go({ pathname: "/bill/[key]", params: { key: `${item.bank}-${item.last4}` } })} />;
     if (key === "diary") return <Line icon="diary" tint={t.accent} title={new Date(`${item.date}T12:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })} sub={snippet(String(item.text || ""), asked.words)} words={asked.words} last={last} onPress={() => go({ pathname: "/diary/[date]", params: { date: item.date } })} />;
     if (key === "ipos") return <Line icon="invest" tint={t.accent} title={item.name} sub={resultLine(item)} words={asked.words} last={last} onPress={() => go({ pathname: "/ipo/[id]", params: { id: item.id } })} />;
     return <Line icon="chart" tint={t.green} title={item.name} sub={item.where || ""} words={asked.words} last={last} onPress={() => go({ pathname: "/holding", params: { id: item.id } })} />;

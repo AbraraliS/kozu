@@ -77,6 +77,7 @@ export default function DiaryMonth() {
             </Press>
             <DatePicker visible={picking} onClose={() => setPicking(false)} mode="month" value={key} onPick={(v) => setYm([Number(v.slice(0, 4)), Number(v.slice(5, 7))])} />
             <IconButton icon="left" label="Month before" size={44} onPress={() => shift(-1)} />
+            <View style={{ width: 8 }} />
             <IconButton icon="right" label="Month after" size={44} onPress={() => shift(1)} />
           </View>
           <View style={{ flexDirection: "row", marginTop: space.s }}>

@@ -127,7 +127,7 @@ export default function Passwords() {
         data={sections ? [] : list}
         keyExtractor={(c) => c.id}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: insets.bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}
+        contentContainerStyle={{ paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: insets.bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}
         ListHeaderComponent={
           <View style={{ gap: space.m, marginBottom: space.m }}>
             <SearchField testID="pw-search" placeholder="Site, username or group" value={q} onChange={setQ} />

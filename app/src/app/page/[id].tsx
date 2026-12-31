@@ -60,6 +60,7 @@ export default function AccountPage() {
     });
     return out.reverse();
   }, [txns, id, a?.opening]);
+  const month = useMemo(() => { const m = today().slice(0, 7), l = rows.filter((r) => r.t.date.slice(0, 7) === m); return { in: l.reduce((n, r) => n + Math.max(0, r.delta), 0), out: l.reduce((n, r) => n - Math.min(0, r.delta), 0) }; }, [rows]);
   if (!a) return null;
   // A page kept in its own currency shows everything in that currency.
   const cur = pageCurrency(a);
@@ -124,6 +125,11 @@ export default function AccountPage() {
               <View testID="person-sums" style={{ flexDirection: "row", gap: 10, marginTop: space.m }}>
                 {([["Given", sums.given, "green"], ["Got", sums.got, "label"]] as const).map(([l, n, c]) => <Card key={l} style={{ flex: 1, padding: 12 }}><T v="caption" c="label2">{l}</T><Amount currency={cur} value={n} v="headline" c={c} short /></Card>)}
                 <Card style={{ flex: 1, padding: 12 }}><T v="caption" c="label2">Last</T><T v="headline" lines={1}>{shortDate(sums.last)}</T></Card>
+              </View>
+            ) : null}
+            {!party && (month.in || month.out) ? (
+              <View testID="page-month" style={{ flexDirection: "row", gap: 10, marginTop: space.m }}>
+                {([["In this month", month.in, "green"], ["Out this month", month.out, "label"]] as const).map(([l, n, c]) => <Card key={l} style={{ flex: 1, padding: 12 }}><T v="caption" c="label2">{l}</T><Amount currency={cur} value={n} v="headline" c={n ? c : "label2"} /></Card>)}
               </View>
             ) : null}
             <View style={{ flexDirection: "row", gap: 8, marginTop: space.l }}>

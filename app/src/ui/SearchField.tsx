@@ -5,8 +5,8 @@ import { Icon } from "./Icon";
 import { Press } from "./kit";
 import { font, useTheme } from "./theme";
 
-export function SearchField({ value, onChange, style, ref, ...p }: { value: string; onChange: (q: string) => void; style?: StyleProp<ViewStyle>; ref?: Ref<TextInput> } & Omit<TextInputProps, "value" | "onChange" | "onChangeText" | "style">) {
-  const t = useTheme(), own = useRef<TextInput>(null), box = (ref as typeof own) || own;
+export function SearchField({ value, onChange, style, ref, ...p }: { value: string; onChange: (q: string) => void; style?: StyleProp<ViewStyle>; ref?: Ref<any> } & Omit<TextInputProps, "value" | "onChange" | "onChangeText" | "style">) {
+  const t = useTheme(), own = useRef<any>(null), box = (ref as typeof own) || own;
   return (
     <View style={[{ flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingLeft: 16, borderRadius: 24, borderCurve: "continuous", backgroundColor: t.fill }, style]}>
       <Icon name="search" size={18} color={t.label2} />

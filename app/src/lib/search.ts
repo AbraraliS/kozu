@@ -15,6 +15,8 @@ export type SearchData = {
   ipos?: { id: string; name: string; note?: string; apps: { name: string; broker?: string }[] }[];
   /** Diary days (plain-text copy of the words and moments). */
   diary?: { id: string; date: string; text?: string }[];
+  /** What went on the cards, from their statements (lib/cardspends); amounts in paise. */
+  spends?: { id: string; day: string; name: string; cat?: string; a: number; bank: string; last4: string }[];
   cardLabel: (c: Record<string, any>) => string;
 };
 
@@ -85,7 +87,7 @@ export function searchAll(d: SearchData, q: string, limit = 60, now = new Date()
 }
 
 function run(d: SearchData, { words: w, min, max, from, to }: Asked, limit: number, hit: typeof matches) {
-  const empty = { pages: [] as Account[], entries: [] as Txn[], cards: [] as Record<string, any>[], notes: [] as SearchData["notes"], holdings: [] as SearchData["holdings"], ipos: [] as NonNullable<SearchData["ipos"]>, diary: [] as NonNullable<SearchData["diary"]>, total: 0, spent: 0, loose: false };
+  const empty = { pages: [] as Account[], entries: [] as Txn[], cards: [] as Record<string, any>[], notes: [] as SearchData["notes"], holdings: [] as SearchData["holdings"], ipos: [] as NonNullable<SearchData["ipos"]>, spends: [] as NonNullable<SearchData["spends"]>, diary: [] as NonNullable<SearchData["diary"]>, total: 0, spent: 0, loose: false };
   const money = min != null || max != null, dated = !!from;
   if (!w.length && !money && !dated) return empty;
   const amount = w.length === 1 && /^\d+(\.\d+)?$/.test(w[0]) ? Number(w[0]) : null;
@@ -107,12 +109,13 @@ function run(d: SearchData, { words: w, min, max, from, to }: Asked, limit: numb
     if (t.kind === "expense") spent += Number(t.amount) || 0;
     if (entries.length < limit) entries.push(t);
   }
+  const spends = (d.spends || []).filter((s) => { const v = Math.abs(s.a) / 100; return !((from && s.day < from) || (to && s.day > to) || (min != null && v < min) || (max != null && v > max)) && ((amount != null && Math.abs(v - amount) < 0.005) || !w.length || hit(`${s.name} ${s.cat || ""} ${s.bank} ${s.last4} card`, w)); }).slice(0, limit);
   const cards = plain ? rank(d.cards.filter((c) => hit([d.cardLabel(c), c.bank, c.title, c.store, c.holder, c.name, c.website, c.username, c.last4, c.owner].filter((x) => typeof x === "string").join(" "), w)), d.cardLabel) : [];
   const notes = plain ? rank(d.notes.filter((n) => !n.archived && hit([n.title, n.folder, ...(n.locked ? [] : (n.blocks || []).flatMap((b) => [b.k === "p" ? b.ocr : b.text]))].filter(Boolean).join(" "), w)), (n) => n.title || "") : [];
   const holdings = plain ? rank(d.holdings.filter((h) => hit([h.name, h.where, h.asset].filter(Boolean).join(" "), w)), (h) => h.name) : [];
   const ipos = plain ? rank((d.ipos || []).filter((i) => hit(["ipo", i.name, i.note, ...i.apps.flatMap((a) => [a.name, a.broker])].filter(Boolean).join(" "), w)), (i) => i.name) : [];
   const diary = money ? [] : (d.diary || []).filter((x) => (!from || (x.date >= from && x.date <= to!)) && (!w.length ? !!x.text : hit(`${x.date} ${x.text || ""}`, w))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
-  return { pages, entries, cards, notes, holdings, ipos, diary, spent, loose: false, total: ipos.length + pages.length + entries.length + cards.length + notes.length + holdings.length + diary.length };
+  return { pages, entries, spends, cards, notes, holdings, ipos, diary, spent, loose: false, total: spends.length + ipos.length + pages.length + entries.length + cards.length + notes.length + holdings.length + diary.length };
 }
 
 /** The part of a long text around the first word found, so the result shows why it is there. */

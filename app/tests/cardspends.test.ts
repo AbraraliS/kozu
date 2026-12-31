@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { allSpends, findSpends, repeating, totalOf, trend } from "../src/lib/cardspends";
 import { leftOn, provedVpa, type Bill } from "../src/lib/bills";
 import { engravingOf, ENGRAVED } from "../src/lib/cards";
+import { searchAll } from "../src/lib/search";
 import { productOf } from "../src/lib/mail";
 
 // Made-up bills only.
@@ -16,6 +17,10 @@ describe("every spend on every card", () => {
   it("the owner's rule decides the category", () => expect(findSpends(allSpends(three, [{ id: "r", contains: "zomato", field: "any", category: "Family" }]), "family")).toHaveLength(4));
   it("points out what comes back every month, and only that", () => { expect(repeating(all)).toEqual([{ name: "Netflix", a: 69900, day: "2026-12-05", cat: "Subscriptions" }]); expect(repeating(allSpends(three.slice(0, 2)))).toEqual([]); });
   it("bills over time, oldest first", () => expect(trend([...three].reverse(), 2).map((x) => x.day)).toEqual(["2026-11-16", "2026-12-16"]));
+});
+it("the main search finds card spends too", () => {
+  const find = (q: string) => searchAll({ accounts: [], txns: [], cards: [], notes: [], holdings: [], spends: allSpends(three), cardLabel: () => "" }, q, 60, "2026-12-20").spends.map((s) => s.day);
+  expect(find("zomato over 100")).toEqual(["2026-12-08", "2026-10-07"]); expect(find("649")).toEqual(["2026-11-05", "2026-10-05"]); expect(find("last month")).toEqual(["2026-11-05"]);
 });
 describe("one payment, many messages", () => {
   const b = (heard: [string, number, string][]) => bill("2026-12-16", [], { total: 100000, heard: heard.map(([id, a, d]) => ({ id, a, d })) });
