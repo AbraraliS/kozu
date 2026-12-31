@@ -108,6 +108,8 @@ tampered file cannot replace the app.
 - One Scan button reads bank cards, Aadhaar (including the secure QR), PAN, driving licence, passport
   (MRZ), voter ID, RC and bank accounts. Cards are shot inside a card-shaped frame and cropped to it, so
   nothing is cut off. Tap a contactless bank card on the phone (NFC) to fill it in.
+- Card bills: open or share your bank's PDF statement (HDFC, ICICI, Axis and IDFC FIRST show every spend), or let bank
+  SMS bring the total and the last day to pay. Pay through your own UPI app, and see what is left. Based on CardDocket (MIT).
 - Loyalty cards, tickets, insurance and warranties with photos and barcodes shown full-screen. Expiry list.
 
 ### Diary

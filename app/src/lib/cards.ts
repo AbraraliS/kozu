@@ -43,6 +43,15 @@ export const STYLES = {
   sky: { c: "#0A73AB", ink: "#FFFFFF" },
 } as const;
 
+/** The finish a card wears: the one picked, else a bank card gets one from its bank's name, so two banks tell apart at a
+ *  glance and one bank always looks the same. */
+const BANK_FINISH = ["graphite", "midnight", "ocean", "emerald", "rose", "violet", "saffron", "forest", "sky"] as const;
+export function finishOf(c: { style?: unknown; cardType?: string; bank?: unknown }, usual: keyof typeof STYLES): keyof typeof STYLES {
+  if (typeof c.style === "string" && c.style in STYLES) return c.style as keyof typeof STYLES;
+  const bank = c.cardType === "payment" ? String(c.bank || "").toLowerCase().replace(/[^a-z]/g, "").replace(/bank$|card$/, "") : "";
+  return bank ? BANK_FINISH[[...bank].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 248) % BANK_FINISH.length] : usual;
+}
+
 const f = (key: string, label: string, extra: Partial<Field> = {}): Field => ({ key, label, ...extra });
 export const fmtDate = (iso?: string) => {
   if (!iso) return "";
@@ -288,6 +297,19 @@ export const groupCard = (num?: string) => {
   const d = String(num || "").replace(/\s/g, "");
   if (/^3[47]\d{13}$/.test(d)) return `${d.slice(0, 4)} ${d.slice(4, 10)} ${d.slice(10)}`;
   return d.replace(/(.{4})/g, "$1 ").trim();
+};
+/** A card or ID number as it is typed: digits, in groups of four. Only what is added at the end is grouped, so a fix in
+ *  the middle never moves the cursor. */
+export const typeNumber = (next: string, was: string) => {
+  const v = next.replace(/[^\d\s]/g, "");
+  return next.length > was.length && next.startsWith(was) ? groupCard(v) : v;
+};
+/** Valid thru as it is typed: "12" becomes "12/", a lone "5" becomes "05/". Taking away stays plain. */
+export const typeExpiry = (next: string, was: string) => {
+  const v = next.replace(/[^\d/]/g, "").replace(/\/+/g, "/").slice(0, 7);
+  if (v.length <= was.length || v.includes("/")) return v;
+  if (/^[2-9]$/.test(v)) return `0${v}/`;
+  return v.length >= 2 ? `${v.slice(0, 2)}/${v.slice(2)}` : v;
 };
 export const maskNumber = (num?: string, keep = 4) => {
   const d = String(num || "").replace(/\s/g, "");

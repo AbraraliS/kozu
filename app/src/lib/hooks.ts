@@ -83,6 +83,10 @@ export type Settings = {
   remindClose?: boolean;
   closeAt?: string;
   remindExpiry?: boolean;
+  /** Card bills: three days before, the day before and on the day. On unless turned off. */
+  remindBills?: boolean;
+  /** Cards whose bills are not shown ("icici-1111"): a closed or replaced card (lib/bills). */
+  billHidden?: string[];
   /** Evening "Write today?" diary reminder, off by default; time as "HH:mm" (default 21:30). */
   diaryRemind?: boolean;
   diaryAt?: string;

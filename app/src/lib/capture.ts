@@ -17,6 +17,8 @@ import { planSms } from "./sms";
 import { linesOf } from "./statement";
 import { SETTINGS_ID, useVault } from "./vault";
 import { saveSettings, type Settings } from "./hooks";
+import { checkBills } from "./billstore";
+import { inIndia } from "./currency";
 
 /** Camera with edge detection and auto-crop. Returns image uris (front, back...) or [] if cancelled. */
 export async function scanDocuments(max = 2): Promise<string[]> {
@@ -99,6 +101,8 @@ async function checkSmsOnce(settings: Settings, accounts: Account[], txns: Txn[]
   const notices = settings.noticeApps?.length ? await listNotices().catch(() => []) : [];
   const smsOk = !!settings.smsOn && (await smsPermission(false));
   if (!smsOk && !notices.length) return 0;
+  // Card bills and payments that reached a card have their own list (lib/billsms).
+  if (smsOk && inIndia()) await checkBills().catch(() => 0);
   // Read the newest settings, not the ones from the last render.
   settings = ((useVault.getState().data.settings as any)?.[SETTINGS_ID] as Settings) || settings;
   if (useVault.getState().status !== "open") return 0;

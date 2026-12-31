@@ -5,13 +5,14 @@ import { router, useLocalSearchParams } from "expo-router";
 import { ownerOf, useWalletFolder } from "../lib/tabs";
 import { isParty } from "../lib/money";
 import { useAccounts } from "../lib/hooks";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { verifyUser } from "../lib/biometric";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { SheetScroll } from "../ui/SheetScroll";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { STYLES, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES, EXTRA_PRESETS, type Extra, isSecretType } from "../lib/cards";
+import { STYLES, finishOf, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES, EXTRA_PRESETS, type Extra, isSecretType, typeExpiry, typeNumber } from "../lib/cards";
+import { friendlyError } from "../lib/errors";
 import { makePassword } from "../lib/crypto";
 import { groupKey, groupLabel, groupOf, strength, withHistory } from "../lib/bin";
 import { useCards } from "../lib/hooks";
@@ -82,7 +83,15 @@ function CardEdit() {
   }, [qr]);
 
   const set = (k: string, v: any) => setC((x) => ({ ...x, [k]: v }));
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false); // a second tap before the button greys must not save the card twice
   const save = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    try { await write(); } catch (e) { toast(friendlyError(e, "Could not save the card."), { error: true }); } finally { saving.current = false; setBusy(false); }
+  };
+  const write = async () => {
     const photos = [...oldPhotos.map((p) => p.id)];
     for (const b64 of newPhotos) photos.push(await savePhoto(b64, true)); // card photos never sync
     let accountId: string | undefined = count ? c.accountId : undefined;
@@ -130,7 +139,7 @@ function CardEdit() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }} style={{ marginTop: space.l, marginBottom: space.l, display: isSecretType(c.cardType) ? "none" : "flex" }}>
           {Object.entries(STYLES).map(([k, s]) => (
             <Press key={k} onPress={() => { haptic.tap(); set("style", k); }} accessibilityLabel={`Finish ${k}`}
-              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: s.c, borderWidth: 3, borderColor: (c.style || ty.style) === k ? t.accent : t.sep }} />
+              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: s.c, borderWidth: 3, borderColor: finishOf(c, ty.style) === k ? t.accent : t.sep }} />
           ))}
         </ScrollView>
         {ty.fields.map((f) => (
@@ -151,8 +160,8 @@ function CardEdit() {
                 label={f.label + (found.has(f.key) ? "  ·  scanned" : "")}
                 placeholder={f.placeholder || (f.date ? "YYYY-MM-DD" : "")}
                 value={String((c as any)[f.key] || "")}
-                onChangeText={(v) => set(f.key, f.upper ? v.toUpperCase() : f.mask ? v.replace(/[^\d\s]/g, "") : v)}
-                keyboardType={f.mask || (f.numeric && /number|pin|cvv|mobile|helpline|vid|day/i.test(f.key)) ? "number-pad" : f.numeric ? "decimal-pad" : "default"}
+                onChangeText={(v) => set(f.key, f.upper ? v.toUpperCase() : f.mask ? typeNumber(v, String((c as any)[f.key] || "")) : f.key === "expiry" && c.cardType === "payment" ? typeExpiry(v, String((c as any)[f.key] || "")) : v)}
+                keyboardType={f.mask || (f.key === "expiry" && c.cardType === "payment") || (f.numeric && /number|pin|cvv|mobile|helpline|vid|day/i.test(f.key)) ? "number-pad" : f.numeric ? "decimal-pad" : "default"}
                 autoCapitalize={f.upper ? "characters" : f.key === "holder" || f.key === "bank" ? "words" : "none"}
                 secureTextEntry={f.secret}
                 multiline={f.multiline}
@@ -233,7 +242,7 @@ function CardEdit() {
       {/* Save sits at the bottom, by the thumb, like every other sheet; it rides above the keyboard. */}
       <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
         <View style={{ paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: insets.bottom + space.s, backgroundColor: t.bg }}>
-          <Button testID="card-save" title={existing ? "Save" : "Add to wallet"} onPress={save} />
+          <Button testID="card-save" title={existing ? "Save" : "Add to wallet"} onPress={save} loading={busy} />
         </View>
       </KeyboardStickyView>
       {viewing !== null ? (

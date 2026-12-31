@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { safeNotificationRoute, safeSystemPath } from "../src/lib/deeplink";
 
 describe("safeSystemPath", () => {
+  it("opens the card bills, never one card's or with values", () => {
+    expect(safeSystemPath("kosh://bills?add=1", false)).toBe("/bills");
+    expect(safeSystemPath("kosh://bill/icici-1111", false)).toBeNull();
+    expect(safeSystemPath("kosh://expo-sharing", true)).toBe("/");
+    expect(safeSystemPath("kosh://expo-sharing", false)).toBeNull();
+  });
   it("opens the inbox and the home page", () => {
     expect(safeSystemPath("kosh://inbox", false)).toBe("/inbox");
     expect(safeSystemPath("kosh:///inbox/", false)).toBe("/inbox");

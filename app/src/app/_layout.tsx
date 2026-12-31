@@ -23,7 +23,10 @@ import { startAutoSync } from "../lib/autosync";
 import { dues } from "../lib/khata";
 import { today } from "../lib/money";
 import { useTabs } from "../lib/tabs";
+import { useBills } from "../lib/billstore";
+import { inIndia } from "../lib/currency";
 import { planReminders } from "../lib/notify";
+import { doneShared, takeShared } from "../lib/sharedfile";
 import * as Notifications from "expo-notifications";
 import { setStore, useVault, awayAllowed } from "../lib/vault";
 import { DEFAULT_LOCK_MIN, saveSettings, useBalances, useCards, useHoldings, useIpos, useNotes, useSettings } from "../lib/hooks";
@@ -151,17 +154,30 @@ function Open() {
     const sub = AppState.addEventListener("change", (s) => { if (s === "active") go(); });
     return () => sub.remove();
   }, []);
+  // A statement PDF shared from the mail app: waits until Kozu is unlocked, then opens with the card bills.
+  useEffect(() => {
+    const go = () => setTimeout(async () => {
+      if (useVault.getState().status !== "open") return;
+      const got = await takeShared();
+      if (got === "pdf") { if (inIndia()) router.push("/bills"); else doneShared(); }
+      else if (got) toast("Kozu reads card statements as PDF files.", { error: true });
+    }, 120);
+    go();
+    const sub = AppState.addEventListener("change", (s) => { if (s === "active") go(); });
+    return () => sub.remove();
+  }, []);
   const cards = useCards();
   const ipos = useIpos();
   const notes = useNotes();
   const holdings = useHoldings();
   const { accounts, bal } = useBalances();
+  const bills = useBills();
   const owed = useMemo(() => dues(accounts, bal, today()), [accounts, bal]);
   useEffect(() => {
     // Once the changes settle: a burst of saves plans the reminders one time, not once each.
-    const id = setTimeout(() => planReminders(settings, cards, ipos, notes, owed, holdings).catch(() => {}), 1200);
+    const id = setTimeout(() => planReminders(settings, cards, ipos, notes, owed, holdings, bills).catch(() => {}), 1200);
     return () => clearTimeout(id);
-  }, [settings, cards, ipos, notes, owed, holdings]);
+  }, [settings, cards, ipos, notes, owed, holdings, bills]);
   useEffect(() => {
     // Tapping a reminder opens the right screen.
     const sub = Notifications.addNotificationResponseReceivedListener((r) => {

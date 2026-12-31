@@ -2,8 +2,8 @@
 // of screens is accepted, and no query values are passed on, so another app cannot pre-fill a form, open a
 // secret's edit screen or hand a screen made-up parameters. Pure, so it is tested (tests/deeplink.test.ts).
 
-/** Screens another app may open with a kosh:// link: the home page and the bank-message inbox. */
-const SYSTEM = new Set(["", "inbox"]);
+/** Screens another app may open with a kosh:// link: the home page, the bank-message inbox and the card bills. */
+const SYSTEM = new Set(["", "inbox", "bills"]);
 /** Screens Kozu's own notifications open: the above, plus a wallet item's an IPO's, a note's or a khata page (reminders). */
 const CARD = /^(card|ipo|note|page)\/[A-Za-z0-9_-]{1,64}$/;
 

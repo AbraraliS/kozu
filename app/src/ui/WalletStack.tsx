@@ -35,7 +35,7 @@ type Shared = Record<"sel" | "prev" | "swap" | "lift" | "drag" | "side" | "live"
 type Acts = { press(pos: number): void; long(pos: number): void; move(pos: number, dy: number): void; dismiss(velocity: number): void; turned(to: number): void; turn(dir: 1 | -1): void };
 
 /** onMove: hold a card, drag it up or down, let go (ids of the card and the one whose place it takes). */
-export function WalletStack({ cards, width, onMove }: { cards: Card[]; width: number; onMove?: (fromId: string, toId: string) => void }) {
+export function WalletStack({ cards, width, onMove, tags }: { cards: Card[]; width: number; onMove?: (fromId: string, toId: string) => void; /** A line under a card's name in place of its usual one: what is due on it. */ tags?: Record<string, string> }) {
   const ctx = useContext(ScrollCtx);
   const reduced = useReducedMotion();
   const ch = width / CARD_RATIO;
@@ -79,8 +79,7 @@ export function WalletStack({ cards, width, onMove }: { cards: Card[]; width: nu
 
   const open = (c: Card) => {
     router.push({ pathname: "/card/[id]", params: { id: c.id } });
-    // Noted once the card's page is up: it moves the card to the front, which would hold up the opening.
-    setTimeout(() => { try { const v = useVault.getState(); if (v.status === "open") v.put("card", { ...c, usedAt: Date.now() } as any); } catch {} }, 600);
+    // The card's page notes that it was used, once it is up.
   };
   const putBack = (velocity = 0) => {
     haptic.tap();
@@ -145,7 +144,7 @@ export function WalletStack({ cards, width, onMove }: { cards: Card[]; width: nu
   return (
     <View onLayout={(e) => { stackY.current = e.nativeEvent.layout.y; }} style={{ height: up ? Math.max(restH, ch * 2 + 120 + n * 10) : restH }}>
       {order.map((c, pos) => (
-        <StackCard key={c.id} c={c} pos={pos} n={n} width={width} ch={ch} peek={peek} s={sv} mark={marks[pos]} acts={acts} reduced={reduced} picked={picked === pos} canMove={!!onMove && n > 1} />
+        <StackCard key={c.id} c={c} pos={pos} n={n} width={width} ch={ch} peek={peek} s={sv} mark={marks[pos]} tag={tags?.[c.id]} acts={acts} reduced={reduced} picked={picked === pos} canMove={!!onMove && n > 1} />
       ))}
       {lifted ? (
         <Animated.View entering={FadeIn.delay(140).duration(160)} exiting={FadeOut.duration(90)} style={[{ position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", gap: 10, zIndex: 200 }, actions]}>
@@ -158,8 +157,8 @@ export function WalletStack({ cards, width, onMove }: { cards: Card[]; width: nu
   );
 }
 
-const StackCard = memo(function StackCard({ c, pos, n, width, ch, peek, s, mark, acts, reduced, picked, canMove }: {
-  c: Card; pos: number; n: number; width: number; ch: number; peek: number; s: Shared; mark?: string; acts: Acts; reduced: boolean; picked: boolean; canMove: boolean;
+const StackCard = memo(function StackCard({ c, pos, n, width, ch, peek, s, mark, tag, acts, reduced, picked, canMove }: {
+  c: Card; pos: number; n: number; width: number; ch: number; peek: number; s: Shared; mark?: string; tag?: string; acts: Acts; reduced: boolean; picked: boolean; canMove: boolean;
 }) {
   const { sel, prev, swap, lift, drag, side, live, from, to: over, top, deal } = s;
   const my = useSharedValue(0);
@@ -283,7 +282,7 @@ const StackCard = memo(function StackCard({ c, pos, n, width, ch, peek, s, mark,
       <Animated.View style={[{ position: "absolute", top: 0, left: 0, width, height: ch }, layer, style]}>
         <Press testID={`card-${typeOf(c.cardType).id}-${n - 1 - pos}`} scaleTo={0.97} onPress={() => acts.press(pos)} onLongPress={canMove ? undefined : () => acts.long(pos)} accessibilityActions={picked ? [{ name: "increment", label: "Next card" }, { name: "decrement", label: "Previous card" }] : undefined}
           onAccessibilityAction={(e) => acts.turn(e.nativeEvent.actionName === "increment" ? 1 : -1)} accessibilityLabel={c.title || typeOf(c.cardType).label}>
-          <WalletCard c={c} width={width} mark={mark} still layer={n <= 12} />
+          <WalletCard c={c} width={width} mark={mark} tag={tag} still layer={n <= 12} />
         </Press>
       </Animated.View>
     </GestureDetector>

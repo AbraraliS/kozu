@@ -3,7 +3,7 @@
     "name": "Kozu",
     "slug": "kosh",
     "scheme": "kosh",
-    "version": "1.29.0",
+    "version": "1.30.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -43,7 +43,17 @@
       "expo-router",
       "expo-sqlite",
       "expo-image",
-      "expo-sharing",
+      [
+        "expo-sharing",
+        {
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "application/pdf"
+            ]
+          }
+        }
+      ],
       [
         "expo-secure-store",
         {

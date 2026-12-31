@@ -20,8 +20,8 @@ class SmsAlertReceiver : BroadcastReceiver() {
     if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ALERTS, false)) return
     val parts = try { Telephony.Sms.Intents.getMessagesFromIntent(intent) } catch (_: Exception) { null } ?: return
     val body = parts.joinToString("") { it.messageBody ?: "" }
-    val money = summary(body) ?: return
-    post(context, money)
+    val money = summary(body)
+    if (money != null) post(context, money) else if (isBill(body)) post(context, "New card bill", "Tap to see what is due", "bills")
   }
 
   companion object {
@@ -48,6 +48,11 @@ class SmsAlertReceiver : BroadcastReceiver() {
       return "₹$shown " + if (o <= i) "debited" else "credited"
     }
 
+    /** "Your statement is ready, total due Rs X by ...": worth a notice, with no amount in it (lib/billsms reads it later). */
+    private val BILL = Regex("""(?i)\bcredit card\b(?=[\s\S]{0,250}\btotal\b)[\s\S]{0,300}\b(?:due|payable)\b""")
+    private val NOT_BILL = Regex("""(?i)\b(offer|win|cashback|eligible|pre-?approved|convert|emi|overdue|failed|declined|reminder)\b""")
+    fun isBill(body: String) = !OTP.containsMatchIn(body) && BILL.containsMatchIn(body) && !NOT_BILL.containsMatchIn(body)
+
     private fun indian(n: Long): String {
       val s = n.toString()
       if (s.length <= 3) return s
@@ -56,7 +61,7 @@ class SmsAlertReceiver : BroadcastReceiver() {
       return "$rest,$last3"
     }
 
-    private fun post(context: Context, title: String) {
+    private fun post(context: Context, title: String, text: String = "Tap to add it to Kozu", screen: String = "inbox") {
       val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       if (nm.getNotificationChannel(CHANNEL) == null) {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Bank messages", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -64,16 +69,16 @@ class SmsAlertReceiver : BroadcastReceiver() {
           lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         })
       }
-      val open = Intent(Intent.ACTION_VIEW, Uri.parse("kosh://inbox")).setPackage(context.packageName)
+      val open = Intent(Intent.ACTION_VIEW, Uri.parse("kosh://$screen")).setPackage(context.packageName)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-      val pi = PendingIntent.getActivity(context, 7101, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+      val pi = PendingIntent.getActivity(context, if (screen == "inbox") 7101 else 7102, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
       val res = context.resources
       val icon = res.getIdentifier("notification_icon", "drawable", context.packageName).takeIf { it != 0 } ?: context.applicationInfo.icon
       val public = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(icon).setContentTitle("New bank message").build()
       val n = NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(icon)
         .setContentTitle(title)
-        .setContentText("Tap to add it to Kozu")
+        .setContentText(text)
         .setContentIntent(pi)
         .setAutoCancel(true)
         .setTimeoutAfter(120_000L)
