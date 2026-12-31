@@ -10,7 +10,7 @@ appId: dev.criza.kosh
 - tapOn: { id: "person-Rahul" }
 - assertVisible: "Rahul owes you"
 - assertVisible: ".?2,000" # the currency follows the phone's region
-- tapOn: { id: "settle" }
+- tapOn: { id: "settle", retryTapIfNoChange: true }
 - assertVisible: "Nothing left after this."
 - tapOn: { id: "settle-go" }
 - extendedWaitUntil: { visible: "All settled", timeout: 5000 }

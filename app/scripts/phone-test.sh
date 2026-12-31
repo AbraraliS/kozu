@@ -12,9 +12,15 @@ flow() { # name, file
   if maestro test "$2" > flow.log 2>&1; then echo "PASS $1"; else
     bad=1; echo "FAIL $1"; grep -vE '^\s*$' flow.log | tail -45
     echo "--- on the screen:"; maestro hierarchy 2>/dev/null | grep -oE '"(text|accessibilityText|resource-id)" : "[^"]+"' | sort -u | head -70
+    adb shell pidof $APP >/dev/null || { echo "--- Kozu is not running:"; died | tail -60; adb logcat -b events -d | grep -E "am_(proc_died|kill|crash|anr|finish_activity|destroy_activity).*$APP" | tail -8; }
     adb logcat -d -t 400 | grep -E "ReactNativeJS|AndroidRuntime|FATAL|$APP.*(Exception|Error)" | tail -25
   fi
   echo "::endgroup::"
+}
+# Kozu crashed (in Java or in native code), hung, or was ended by Android.
+died() {
+  adb logcat -b crash -d | grep -E "Process: $APP|>>> $APP" -B4 -A28 | cut -c1-220
+  adb logcat -d | grep -E "ANR in $APP|lowmemorykiller.*$APP" | cut -c1-220
 }
 stop() { [ $bad = 0 ] || { echo "Stopped: $1"; exit 1; }; }
 # The keyboard on the screen, as on a phone: the flows close it with Back, which would leave Kozu if it never showed.
@@ -52,7 +58,7 @@ else
     flow "new $n" "$f"
   done
 fi
-crash=$(adb logcat -d | grep -E "ANR in $APP|Process: $APP" -B1 -A9 | head -60)
+crash=$(died | head -80)
 [ -n "$crash" ] && { bad=1; echo "FAIL Kozu crashed or hung:"; echo "$crash"; }
 [ $bad = 0 ] && echo "ALL PHONE TESTS PASSED ($PART)"
 exit $bad

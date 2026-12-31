@@ -30,6 +30,7 @@ appId: dev.criza.kosh
 - pressKey: Enter
 - inputText: "Tickets"
 - takeScreenshot: shots/42-list
+- hideKeyboard # its own Back button would be tapped otherwise
 - tapOn: "Back"
 - extendedWaitUntil: { visible: { id: "note-Trip" }, timeout: 8000 }
 - tapOn: "Bags"

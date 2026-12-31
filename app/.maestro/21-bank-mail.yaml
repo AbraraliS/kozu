@@ -12,7 +12,7 @@ appId: dev.criza.kosh
 - tapOn: { id: "bills-mail" }
 - extendedWaitUntil: { visible: { id: "mail-know" }, timeout: 8000 }
 - tapOn: { id: "mail-add" }
-- extendedWaitUntil: { visible: ".*PIN.*", timeout: 10000 }
+- extendedWaitUntil: { visible: "Connect a mail account", timeout: 10000 }
 - inputText: "1234"
 - pressKey: Enter
 - extendedWaitUntil: { visible: { id: "mail-email" }, timeout: 10000 }

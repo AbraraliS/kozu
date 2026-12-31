@@ -21,7 +21,7 @@ appId: dev.criza.kosh
 - inputText: "Long day, good class"
 - hideKeyboard
 - tapOn: "Back"
-- extendedWaitUntil: { visible: { id: "diary-date" }, timeout: 5000 }
+- scrollUntilVisible: { element: { id: "diary-date" }, direction: UP, timeout: 15000 } # a busy day is longer than the screen
 - takeScreenshot: shots/30-diary-day
 - swipe: { direction: RIGHT, duration: 300 }
 - assertVisible: "Yesterday"
