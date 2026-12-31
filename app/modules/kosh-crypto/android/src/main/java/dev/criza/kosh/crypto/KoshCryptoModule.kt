@@ -37,6 +37,9 @@ class KoshCryptoModule : Module() {
       true
     }
 
+    // Checking a password on a PDF locked with AES-256 (PdfHash.java). lib/crypto.ts compares it with its own first.
+    Function("pdfHash") { password: ByteArray, salt: ByteArray, user: ByteArray -> PdfHash.revision6(password, salt, user) }
+
     AsyncFunction("argon2id") { passwordB64: String, saltB64: String, m: Int, t: Int, p: Int, len: Int ->
       val pw = Base64.decode(passwordB64, Base64.NO_WRAP)
       val salt = Base64.decode(saltB64, Base64.NO_WRAP)

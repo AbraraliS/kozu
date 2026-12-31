@@ -407,8 +407,20 @@ const rc4Steps = (key: Uint8Array, data: Uint8Array, order: number[]) => order.r
 const UP = Array.from({ length: 20 }, (_, i) => i), DOWN = [...UP].reverse();
 const plainCbc = (key: Uint8Array, iv: Uint8Array) => cbc(key, iv, { disablePadding: true });
 
+type PdfHashFn = (pw: Uint8Array, salt: Uint8Array, user: Uint8Array) => Uint8Array;
+let nativePdfHash: PdfHashFn | null = null, latePdfHash: (() => PdfHashFn | null) | null = null;
+/** Looked for at the first such PDF, not when Kozu starts. */
+export const offerNativePdfHash = (find: () => PdfHashFn | null) => { latePdfHash = find; };
+/** The phone's own ciphers do this many times faster. Used only after it gives the same answer as the one below. */
+export function setNativePdfHash(fn: PdfHashFn | null) {
+  nativePdfHash = null;
+  if (!fn) return;
+  const a = new Uint8Array(8).fill(65), b = new Uint8Array(48).fill(7);
+  try { if (same(new Uint8Array(fn(a, a, b)), pdfHash(6, a, a, b))) nativePdfHash = fn; } catch {}
+}
 /** Revision 6 hash (revision 5 is a single SHA-256). */
-function pdfHash(r: number, pw: Uint8Array, salt: Uint8Array, user: Uint8Array) {
+function pdfHash(r: number, pw: Uint8Array, salt: Uint8Array, user: Uint8Array): Uint8Array {
+  if (r >= 6 && nativePdfHash) return new Uint8Array(nativePdfHash(pw, salt, user));
   let k = sha256(cat(pw, salt, user));
   if (r < 6) return k;
   for (let i = 0, last = 0; i < 64 || last > i - 32; i++) {
@@ -424,6 +436,7 @@ function pdfHash(r: number, pw: Uint8Array, salt: Uint8Array, user: Uint8Array) 
 
 /** The file key when this password (the reader's or the owner's) opens the PDF, else null. "" is a PDF without one. */
 export function pdfKey(l: PdfLock, password: string): Uint8Array | null {
+  if (l.r >= 6 && latePdfHash) { const f = latePdfHash; latePdfHash = null; setNativePdfHash(f()); }
   if (l.v >= 5) {
     const pw = enc.encode(password.normalize("NFKC")).subarray(0, 127), none = new Uint8Array(0), iv = new Uint8Array(16);
     const u = l.u.subarray(0, 48);

@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from "expo-modules-core";
 
 type Native = {
   argon2id(passwordB64: string, saltB64: string, m: number, t: number, p: number, len: number): Promise<string>;
+  pdfHash?(password: Uint8Array, salt: Uint8Array, user: Uint8Array): Uint8Array;
   deviceRisk?(): string[];
   showKeyboard?(): boolean;
 };

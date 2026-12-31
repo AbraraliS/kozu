@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { glance, passwords, readDay, readSheet, visible } from "../src/lib/cardbill";
+import { setNativePdfHash } from "../src/lib/crypto";
 import { openPdf, type Glyph } from "../src/lib/pdf";
 import { isFee, shopCategory, shopName } from "../src/lib/shops";
 
@@ -120,4 +121,17 @@ describe("shop names", () => {
   it("tidies the bank's text", () => expect(["UPI-EXAMPLE CAFE 123456789012", "shop@upi EXAMPLE SHOP", "Third Wave Coffee", "RAZ*EXAMPLE STORE IN", "", "EMI EXAMPLE RETAILPUNE + 12"].map(shopName)).toEqual(["Example Cafe", "Example Shop", "Third Wave Coffee", "Example Store", "No description", "Example Retail"]));
   it("names Kozu's categories, or none", () => expect(["ZOMATOMumbai", "InstamartGurugram", "SGST 9% ON FEE", "INDIAN OIL 12", "5% Swiggy Cash Back", "EXAMPLE PERSON"].map(shopCategory)).toEqual(["Food", "Groceries", "Fees & tax", "Fuel", "Refund", undefined]));
   it("knows a fee from a coffee", () => { expect(isFee("IGST ON FEE")).toBe(true); expect(isFee("EXAMPLE COFFEE")).toBe(false); });
+});
+
+describe("the phone's faster password check", () => {
+  const pdf = () => openPdf(new Uint8Array(readFileSync(new URL("./fixtures/pdf/hdfc.pdf", import.meta.url))));
+  it("is used only when it agrees with Kozu's own", () => {
+    let n = 0;
+    setNativePdfHash(() => { n++; return new Uint8Array(32); });
+    expect(pdf().unlock("TEST2222")).toBe(true);
+    expect(n).toBe(1); // asked once, answered wrong, never asked again
+    setNativePdfHash(() => { throw new Error("no"); });
+    expect(pdf().unlock("TEST2222")).toBe(true);
+    setNativePdfHash(null);
+  });
 });

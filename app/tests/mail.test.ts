@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Imap, internalDate, latin, type Wire } from "../src/lib/imap";
-import { appPassword, asSms, isCardStatement, mailDay, openMail, plainOf, readAlert, signedBy } from "../src/lib/mail";
+import { appPassword, asSms, base64, isCardStatement, mailDay, openMail, plainOf, readAlert, signedBy } from "../src/lib/mail";
 import { leftOn } from "../src/lib/bills";
 import { readBankSms } from "../src/lib/sms";
 import { readCardSms } from "../src/lib/billsms";
@@ -108,6 +108,18 @@ describe("alerts", () => {
     expect(isCardStatement("Your HDFC Bank - Example Credit Card Statement")).toBe(true); expect(isCardStatement("Savings account statement")).toBe(false);
     expect(appPassword("abcd efgh ijkl mnop")).toBe("abcdefghijklmnop"); for (const x of ["", "MyRealPassword1!", "abcdefgh"]) expect(appPassword(x)).toBeNull();
     expect(plainOf("<style>a</style>Paid &#8377;5&nbsp;at <b>A&amp;B")).toBe("Paid ₹5 at A&B");
+  });
+});
+
+describe("a mail's parts", () => {
+  it("any length of base64, broken over lines or cut off", () => {
+    for (let n = 0; n < 40; n++) { const b = Buffer.from(Array.from({ length: n }, (_, i) => (i * 37 + n) & 255)), t = b.toString("base64").replace(/.{10}/g, "$&\r\n"); expect(Buffer.from(base64(enc(t))).equals(b)).toBe(true); }
+    expect(Buffer.from(base64(enc("QUJDRE"))).toString()).toBe("ABCD");
+  });
+  it("odd mails: no body, no end mark, a mark inside text, words in two pieces", () => {
+    expect(openMail(enc("Subject: a")).subject).toBe("a");
+    const m = openMail(enc('Subject: =?UTF-8?B?4oK5?= =?UTF-8?Q?5_ok?=\nContent-Type: multipart/mixed; boundary="x+y"\n\n--x+y\n\none --x+y two\n--x+yz\n--x+y\nContent-Type: application/pdf\nContent-Transfer-Encoding: base64\n\nQUJD\nREVG'));
+    expect(m.subject).toBe("₹5 ok"); expect(m.text).toBe("one --x+y two --x+yz"); expect(m.pdfs.map((p) => Buffer.from(p).toString())).toEqual(["ABCDEF"]);
   });
 });
 

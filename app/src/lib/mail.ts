@@ -4,7 +4,6 @@
 // The alert layouts and searches follow CardDocket (MIT, Copyright (c) 2026 krtk.dev; see THIRD-PARTY-LICENSES.md).
 import { BANKS, type BankId } from "./bills";
 import { paise } from "./cardbill";
-import { fromB64 } from "./crypto";
 import { latin } from "./imap";
 
 // ---------- A mail's parts ----------
@@ -12,10 +11,21 @@ export type Mail = { headers: [string, string][]; subject: string; text: string;
 const utf8 = (b: Uint8Array) => { try { return new TextDecoder("utf-8").decode(b); } catch { return latin(b); } };
 const decode = (b: Uint8Array, charset?: string) => (/^(iso-8859|latin|windows-125|us-ascii)/i.test(charset || "") ? latin(b) : utf8(b));
 const fromLatin = (s: string) => { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
-/** A cut-off piece loses only its last letters. */
-const base64 = (s: string) => { const c = s.replace(/[^A-Za-z0-9+/]/g, ""), n = c.length - (c.length % 4 === 1 ? 1 : 0); return fromB64(c.slice(0, n) + "=".repeat((4 - (n % 4)) % 4)); };
+const SIX = (() => { const t = new Uint8Array(256).fill(255), a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; for (let i = 0; i < 64; i++) t[a.charCodeAt(i)] = i; return t; })();
+/** Straight from the mail's bytes: an attachment never becomes a long string on the way. A cut-off piece loses only its end. */
+export function base64(b: Uint8Array, from = 0, to = b.length) {
+  const out = new Uint8Array(Math.ceil(((to - from) * 3) / 4));
+  let n = 0, hold = 0, bits = 0;
+  for (let i = from; i < to; i++) {
+    const v = SIX[b[i]];
+    if (v === 255) continue;
+    hold = ((hold << 6) | v) & 0xffff;
+    if ((bits += 6) >= 8) { bits -= 8; out[n++] = (hold >> bits) & 255; }
+  }
+  return out.subarray(0, n);
+}
 const quoted = (s: string) => fromLatin(s.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))));
-const word = (s: string) => s.replace(/(=\?[^?]+\?[bq]\?[^?]*\?=)\s+(?==\?)/gi, "$1").replace(/=\?([^?]+)\?([bq])\?([^?]*)\?=/gi, (_, c, how, t) => decode(/b/i.test(how) ? base64(t) : quoted(t.replace(/_/g, " ")), c));
+const word = (s: string) => s.replace(/(=\?[^?]+\?[bq]\?[^?]*\?=)\s+(?==\?)/gi, "$1").replace(/=\?([^?]+)\?([bq])\?([^?]*)\?=/gi, (_, c, how, t) => decode(/b/i.test(how) ? base64(fromLatin(t)) : quoted(t.replace(/_/g, " ")), c));
 
 function headersOf(s: string): [string, string][] {
   return s.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).flatMap((l) => { const i = l.indexOf(":"); return i > 0 ? [[l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()] as [string, string]] : []; });
@@ -25,27 +35,39 @@ const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apo
 export const plainOf = (html: string) => html.replace(/<(style|script)\b[\s\S]*?(<\/\1>|$)/gi, " ").replace(/<!--[\s\S]*?(-->|$)/g, " ").replace(/<[^>]*(>|$)/g, " ")
   .replace(/&(#?\w{1,8});/g, (m, e) => ENT[String(e).toLowerCase()] ?? (/^#\d+$/.test(e) ? String.fromCodePoint(Math.min(0x10ffff, Number(e.slice(1)))) : m)).replace(/[\s\u00a0\u200b-\u200d\ufeff]+/g, " ").trim();
 
-/** Only words and PDFs are looked at; pictures and everything else are passed over unread. */
+/** Only words and PDFs are looked at; pictures and everything else are passed over unread. Works on the bytes, so a big
+ *  attachment costs one pass. */
 export function openMail(raw: Uint8Array): Mail {
-  const s = latin(raw), rich: string[] = [], plain: string[] = [], pdfs: Uint8Array[] = [];
+  const rich: string[] = [], plain: string[] = [], pdfs: Uint8Array[] = [];
   let count = 0;
-  const split = (t: string) => { const m = /\r?\n\r?\n/.exec(t); return m ? [t.slice(0, m.index), t.slice(m.index + m[0].length)] : [t, ""]; };
-  const walk = (t: string, depth: number): [string, string][] => {
-    const [h, body] = split(t), headers = headersOf(h), get = (k: string) => headers.find((x) => x[0] === k)?.[1] || "";
+  const lineEnd = (at: number, to: number) => { const i = raw.indexOf(10, at); return i < 0 || i >= to ? to : i + 1; };
+  const walk = (from: number, to: number, depth: number): [string, string][] => {
+    let body = from;
+    while (body < to) { const e = lineEnd(body, to), empty = e - body <= 2 && (raw[body] === 10 || (raw[body] === 13 && raw[body + 1] === 10)); body = e; if (empty) break; }
+    const headers = headersOf(latin(raw.subarray(from, body))), get = (k: string) => headers.find((x) => x[0] === k)?.[1] || "";
     if (depth > 8 || ++count > 60) return headers;
     const type = get("content-type") || "text/plain", kind = type.split(";")[0].trim().toLowerCase(), edge = param(type, "boundary");
     if (kind.startsWith("multipart/") && edge) {
-      const parts = ("\n" + body).split(new RegExp(`\\r?\\n--${edge.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:--)?[ \\t]*(?=\\r?\\n|$)`));
-      for (const p of parts.slice(1)) if (p.trim()) walk(p.replace(/^\r?\n/, ""), depth + 1);
+      const mark = fromLatin("--" + edge);
+      for (let at = body, start = -1; at <= to; ) {
+        const e = at < to ? lineEnd(at, to) : to;
+        const hit = at === to || (raw[at] === 45 && raw[at + 1] === 45 && at + mark.length <= to && mark.every((x, i) => raw[at + i] === x) && /^(--)?[ \t]*\r?\n?$/.test(latin(raw.subarray(at + mark.length, e))));
+        if (hit) {
+          if (start >= 0) walk(start, at < to && raw[at - 1] === 10 ? at - (raw[at - 2] === 13 ? 2 : 1) : at, depth + 1);
+          if (at === to || (raw[at + mark.length] === 45 && raw[at + mark.length + 1] === 45)) break;
+          start = e;
+        }
+        at = Math.max(e, at + 1);
+      }
       return headers;
     }
     const disp = get("content-disposition"), name = word(param(disp, "filename") || param(type, "name")), how = get("content-transfer-encoding").toLowerCase();
-    const bytes = () => (how.includes("base64") ? base64(body) : how.includes("quoted") ? quoted(body) : fromLatin(body));
+    const bytes = () => (how.includes("base64") ? base64(raw, body, to) : how.includes("quoted") ? quoted(latin(raw.subarray(body, to))) : raw.slice(body, to));
     if (kind === "application/pdf" || /\.pdf$/i.test(name)) pdfs.push(bytes());
     else if ((kind === "text/plain" || kind === "text/html") && !/^attachment/i.test(disp)) (kind === "text/html" ? rich : plain).push(decode(bytes(), param(type, "charset")));
     return headers;
   };
-  const headers = walk(s, 0);
+  const headers = walk(0, raw.length, 0);
   return { headers, subject: word(headers.find((h) => h[0] === "subject")?.[1] || ""), text: (plainOf(rich.join(" ")) + " " + plain.join(" ").replace(/\s+/g, " ")).trim(), pdfs };
 }
 
@@ -113,6 +135,15 @@ const SENDER: Partial<Record<BankId, string>> = { hdfc: "AX-HDFCBK-S", icici: "A
 export function asSms(al: Alert, id: string, at: number) {
   const [y, m, d] = al.day.split("-"), day = `${d}-${m}-${y}`, amt = `Rs ${Math.floor(al.a / 100)}.${String(al.a % 100).padStart(2, "0")}`, card = `${BANKS[al.bank].name} Credit Card XX${al.last4}`;
   return { _id: id, address: SENDER[al.bank] || "", date: at, body: al.kind === "spend" ? `${amt} spent using ${card} on ${day} at ${(al.who || "").replace(/[^\p{L}\p{N}@&'*./ -]/gu, " ").trim()}.` : `Payment of ${amt} has been received on your ${card} on ${day}.` };
+}
+/** The card's own name, when the subject says it: "Flipkart Axis", "Regalia". */
+const NAMES: [BankId, RegExp, string][] = [
+  ["axis", /flipkart/i, "Flipkart"], ["axis", /samsung/i, "Samsung"], ["axis", /airtel/i, "Airtel"], ["axis", /my ?zone/i, "My Zone"], ["axis", /magnus/i, "Magnus"], ["axis", /\batlas\b/i, "Atlas"], ["axis", /\bace\b/i, "Ace"], ["axis", /\bneo\b/i, "Neo"], ["axis", /\bselect\b/i, "Select"],
+  ["icici", /amazon/i, "Amazon Pay"], ["icici", /coral/i, "Coral"], ["icici", /rubyx/i, "Rubyx"], ["icici", /sapphiro/i, "Sapphiro"], ["icici", /emeralde/i, "Emeralde"], ["icici", /hpcl/i, "HPCL"], ["icici", /make ?my ?trip/i, "MakeMyTrip"],
+];
+export function productOf(bank: BankId, subject: string) {
+  const m = bank === "hdfc" ? /HDFC Bank\s*[-–]\s*(\S.{1,24}?)\s+(?:HDFC Bank\s+)?Credit Card Statement/i.exec(subject) : bank === "idfc" ? /FIRST (Wealth|Select|Classic|Millennia|Power\+?|SWYP|WOW!?|Mayura|Ashva)\b/i.exec(subject) : null;
+  return m?.[1] || NAMES.find(([b, re]) => b === bank && re.test(subject))?.[2];
 }
 export const isCardStatement = (subject: string) => /credit card/i.test(subject) && /statement|ending xx/i.test(subject);
 /** An app password is 16 letters, shown in fours. Anything else is not sent anywhere. */
