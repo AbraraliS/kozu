@@ -3,6 +3,7 @@ appId: dev.criza.kosh
 ---
 - runFlow: start.yaml
 - runFlow: { file: unlock.yaml }
+- scrollUntilVisible: { element: { id: "composer" }, direction: DOWN, centerElement: true, timeout: 20000 } # what is due today can push it down
 - tapOn: { id: "composer" }
 - inputText: "Rahul ko 500 udhar diye"
 - tapOn: { id: "composer-send" }

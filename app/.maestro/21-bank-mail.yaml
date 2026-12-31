@@ -1,0 +1,25 @@
+# Connecting a mail account: asks for the phone's screen lock (scripts/phone-test.sh sets PIN 1234 just before this),
+# then really asks Google with a made-up address, and must say no in plain words. Runs after 19, which sets rupees.
+appId: dev.criza.kosh
+---
+- runFlow: start.yaml
+- runFlow: { file: unlock.yaml }
+- tapOn: { id: "tab-wallet" }
+- scrollUntilVisible: { element: { id: "card-bills" }, direction: UP, timeout: 10000 }
+- tapOn: { id: "card-bills" }
+- extendedWaitUntil: { visible: { id: "bill-type" }, timeout: 8000 }
+- scrollUntilVisible: { element: { id: "bills-mail" }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: "bills-mail" }
+- extendedWaitUntil: { visible: { id: "mail-know" }, timeout: 8000 }
+- tapOn: { id: "mail-add" }
+- extendedWaitUntil: { visible: ".*PIN.*", timeout: 10000 }
+- inputText: "1234"
+- pressKey: Enter
+- extendedWaitUntil: { visible: { id: "mail-email" }, timeout: 10000 }
+- tapOn: { id: "mail-email" }
+- inputText: "nobody@example.com"
+- tapOn: { id: "mail-pass" }
+- inputText: "abcdabcdabcdabcd"
+- tapOn: { id: "mail-go" }
+- extendedWaitUntil: { visible: "Gmail (did not accept|wants an app password).*", timeout: 30000 }
+- takeScreenshot: shots/53-mail

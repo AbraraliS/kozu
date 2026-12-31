@@ -80,7 +80,12 @@ jobs:
           retention-days: 3
 
   phone:
+    name: phone (${{ matrix.part }})
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [update, first, rest]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -103,6 +108,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           MAESTRO_CLI_NO_ANALYTICS: "1"
+          PART: ${{ matrix.part }}
         with:
           api-level: 34
           target: google_apis

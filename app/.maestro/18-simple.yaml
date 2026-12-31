@@ -8,7 +8,9 @@ appId: dev.criza.kosh
 - assertVisible: "Count cash"
 - takeScreenshot: shots/40-hold
 - back
+- waitForAnimationToEnd
 - tapOn: { id: "title-press" }
+- extendedWaitUntil: { visible: { id: "picker-title" }, timeout: 5000 }
 - tapOn: { id: "picker-title" }
 - tapOn: { id: "picker-title" }
 - takeScreenshot: shots/41-years

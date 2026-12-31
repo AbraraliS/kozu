@@ -5,6 +5,7 @@ appId: dev.criza.kosh
 - runFlow: start.yaml
 - runFlow: { file: unlock.yaml }
 - tapOn: { id: "tab-today" }
+- scrollUntilVisible: { element: { id: "composer" }, direction: DOWN, centerElement: true, timeout: 20000 } # what is due today can push it down
 - tapOn: { id: "composer" }
 - eraseText: 60
 - inputText: "chai 20 cash"
@@ -18,8 +19,9 @@ appId: dev.criza.kosh
 - runFlow: start.yaml
 - runFlow: { file: unlock.yaml }
 - tapOn: { id: "tab-today" }
-- extendedWaitUntil: { visible: "chai 20 cash", timeout: 8000 }
+- scrollUntilVisible: { element: "chai 20 cash", direction: DOWN, timeout: 20000 }
 # Clear it: while there is writing the + steps aside (by design).
+- scrollUntilVisible: { element: { id: "composer" }, direction: DOWN, centerElement: true, timeout: 20000 } # what is due today can push it down
 - tapOn: { id: "composer" }
 - eraseText: 20
 - hideKeyboard

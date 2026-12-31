@@ -1,5 +1,4 @@
-# A credit card and its bill: typed, paid by QR code, found again; and the bank mail sheet, which really asks Google
-# with a made-up address and must say no in plain words.
+# A credit card and its bill: typed, paid by QR code, and what is left after it.
 appId: dev.criza.kosh
 ---
 - runFlow: start.yaml
@@ -58,15 +57,3 @@ appId: dev.criza.kosh
 - tapOn: { id: "qr-done" }
 - extendedWaitUntil: { visible: ".*4,999.*", timeout: 8000 }
 - takeScreenshot: shots/52-paid-one
-- tapOn: "Back"
-- scrollUntilVisible: { element: { id: "bills-mail" }, direction: DOWN, timeout: 10000 }
-- tapOn: { id: "bills-mail" }
-- tapOn: { id: "mail-add" }
-- extendedWaitUntil: { visible: { id: "mail-email" }, timeout: 5000 }
-- tapOn: { id: "mail-email" }
-- inputText: "nobody@example.com"
-- tapOn: { id: "mail-pass" }
-- inputText: "abcdabcdabcdabcd"
-- tapOn: { id: "mail-go" }
-- extendedWaitUntil: { visible: "Gmail (did not accept|wants an app password).*", timeout: 30000 }
-- takeScreenshot: shots/53-mail

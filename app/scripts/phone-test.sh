@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Run by .github/workflows/phone.yml on an emulator, from the root of the repository, with old.apk and new.apk beside it.
+# PART=update: the old version is filled with data and updated. PART=first or rest: every flow, in two halves, each on its
+# own emulator (the second half starts with the four flows that fill the vault).
 set -u
+PART="${PART:-update}"
 APP=dev.criza.kosh
 export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
 bad=0
@@ -23,23 +26,28 @@ adb logcat -G 16M
 sleep 45; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
 adb shell settings put system screen_off_timeout 1800000
 
-git worktree add -q --detach old "${FROM:-v1.29.0}"
-adb install old.apk || exit 1
-# 1.29.0 sometimes shows an empty welcome page after setup (fixed in 1.30.0), so its setup may take a few tries.
-for try in 1 2 3; do maestro test old/app/.maestro/01-setup-and-diary.yaml > flow.log 2>&1 && break; echo "old setup, try $try did not finish"; done
-for f in 02-khata-and-count 03-wallet 04-notes; do flow "old $f" "old/app/.maestro/$f.yaml"; stop "the old version could not be filled with data"; done
-adb shell dumpsys package $APP | grep -E "versionName|versionCode" | head -2
-adb install -r new.apk || { echo "FAIL the update does not install"; exit 1; }
-adb shell dumpsys package $APP | grep -E "versionName|versionCode" | head -2
-flow "after the update everything is there" app/.maestro/20-after-update.yaml; stop "the update lost something"
 
-for f in app/.maestro/[0-9]*.yaml; do
-  # Everything after the first flow needs the vault that flow makes.
-  case "$f" in *02-*) stop "a new vault could not be set up";; esac
-  case "$f" in *20-after-update*) continue;; esac
-  flow "new $(basename "$f" .yaml)" "$f"
-done
+if [ "$PART" = update ]; then
+  git worktree add -q --detach old "${FROM:-v1.29.0}"
+  adb install old.apk || exit 1
+  # 1.29.0 sometimes shows an empty welcome page after setup (fixed in 1.30.0), so its setup may take a few tries.
+  for try in 1 2 3 4 5; do maestro test old/app/.maestro/01-setup-and-diary.yaml > flow.log 2>&1 && break; echo "old setup, try $try did not finish"; done
+  for f in 02-khata-and-count 03-wallet 04-notes; do flow "old $f" "old/app/.maestro/$f.yaml"; stop "the old version could not be filled with data"; done
+  adb shell dumpsys package $APP | grep -E "versionName|versionCode" | head -2
+  adb install -r new.apk || { echo "FAIL the update does not install"; exit 1; }
+  adb shell dumpsys package $APP | grep -E "versionName|versionCode" | head -2
+  flow "after the update everything is there" app/.maestro/20-after-update.yaml
+else
+  adb install new.apk || exit 1
+  for f in app/.maestro/[0-9]*.yaml; do
+    n=$(basename "$f" .yaml)
+    case "$n" in 02-*) stop "a new vault could not be set up";; esac # everything after 01 needs the vault it makes
+    case "$PART-$n" in *-20-after-update|first-1[1-9]-*|first-2*|rest-0[5-9]-*|rest-10-*) continue;; esac
+    case "$n" in 21-*) adb shell locksettings set-pin 1234;; esac
+    flow "new $n" "$f"
+  done
+fi
 crash=$(adb logcat -d | grep -E "ANR in $APP|Process: $APP" -B1 -A9 | head -60)
 [ -n "$crash" ] && { bad=1; echo "FAIL Kozu crashed or hung:"; echo "$crash"; }
-[ $bad = 0 ] && echo "ALL PHONE TESTS PASSED"
+[ $bad = 0 ] && echo "ALL PHONE TESTS PASSED ($PART)"
 exit $bad
