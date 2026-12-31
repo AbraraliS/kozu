@@ -30,8 +30,13 @@ adb shell settings put system screen_off_timeout 1800000
 if [ "$PART" = update ]; then
   git worktree add -q --detach old "${FROM:-v1.29.0}"
   adb install old.apk || exit 1
-  # 1.29.0 sometimes shows an empty welcome page after setup (fixed in 1.30.0), so its setup may take a few tries.
-  for try in 1 2 3 4 5; do maestro test old/app/.maestro/01-setup-and-diary.yaml > flow.log 2>&1 && break; echo "old setup, try $try did not finish"; done
+  # 1.29.0 often shows an empty welcome page after setup on a slow emulator (fixed in 1.30.0), so its setup may take a few
+  # tries, with the phone's animations on and off in turn.
+  for try in 1 2 3 4 5 6 7 8; do
+    adb shell settings put global animator_duration_scale $((try % 2)); adb shell settings put global window_animation_scale $((try % 2))
+    maestro test old/app/.maestro/01-setup-and-diary.yaml > flow.log 2>&1 && { echo "old setup done on try $try"; break; }
+  done
+  adb shell settings put global animator_duration_scale 0; adb shell settings put global window_animation_scale 0
   for f in 02-khata-and-count 03-wallet 04-notes; do flow "old $f" "old/app/.maestro/$f.yaml"; stop "the old version could not be filled with data"; done
   adb shell dumpsys package $APP | grep -E "versionName|versionCode" | head -2
   adb install -r new.apk || { echo "FAIL the update does not install"; exit 1; }
