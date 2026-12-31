@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { bookInKhata, CardChip, billName, DidItGo, dueTone, PaySheet, useInr, useStatement } from "../../features/bills";
+import { bookInKhata, CardChip, billName, DidItGo, dueTone, Paise, PaySheet, useInr, useStatement } from "../../features/bills";
 import { reconcile, type StatementRow } from "../../lib/actual";
 import { dueWords, isPayment, nextBill, spentBy, twice, type Bill } from "../../lib/bills";
 import { useBills, useCardPage } from "../../lib/billstore";
@@ -86,7 +86,7 @@ export default function BillPage() {
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
             <View style={{ flex: 1 }}>
               <T v="footnote" c="label2">{!current ? "Total of this bill" : s.left ? "Left to pay" : b.total < 0 ? "The bank owes you" : "Paid in full"}</T>
-              <Amount testID="bill-left" value={Math.abs(current && s.left ? s.left : b.total) / 100} v="hero" roll />
+              <Paise testID="bill-left" p={Math.abs(current && s.left ? s.left : b.total)} v="hero" />
             </View>
             <CardChip card={s.card as any} w={56} />
           </View>
@@ -107,7 +107,7 @@ export default function BillPage() {
             <Card style={{ gap: 14 }}>
               {groups.slice(0, 6).map((g) => (
                 <View key={g.name} style={{ gap: 6 }}>
-                  <View style={{ flexDirection: "row", justifyContent: "space-between" }}><T v="sub">{g.name}</T><Amount value={g.a / 100} v="sub" /></View>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between" }}><T v="sub">{g.name}</T><Paise p={g.a} v="sub" /></View>
                   <Progress value={spent ? g.a / spent : 0} height={6} label={`${g.name}: ${Math.round((g.a / spent) * 100)}%`} />
                 </View>
               ))}
@@ -124,7 +124,7 @@ export default function BillPage() {
             <Card pad={false}>
               {rows.map((l, i) => (
                 <Row key={l.i} last={i === rows.length - 1} icon={l.pay ? "check" : l.a < 0 ? "refund" : catIcon("expense", l.cat)} tint={l.a < 0 ? t.green : t.accent}
-                  title={l.name} sub={`${shortDay(l.day)}${l.again ? " · twice" : l.cat ? ` · ${l.cat}` : ""}`} right={<Amount value={-l.a / 100} sign={l.a < 0} c={l.a < 0 ? "green" : "label"} />} />
+                  title={l.name} sub={`${shortDay(l.day)}${l.again ? " · twice" : l.cat ? ` · ${l.cat}` : ""}`} right={<Paise p={Math.abs(l.a)} sign={l.a < 0} c={l.a < 0 ? "green" : "label"} />} />
               ))}
             </Card>
             {shown.length > rows.length ? <Button title={`Show all ${shown.length}`} kind="plain" small onPress={() => setAll(true)} /> : null}
@@ -144,7 +144,7 @@ export default function BillPage() {
             <Card pad={false}>
               {[...(b.pays || []).map((p) => ({ id: p.id, d: p.at.slice(0, 10), a: p.a, what: p.s === "failed" ? "Did not go through" : p.s === "started" ? "Not confirmed yet" : p.how === "upi" ? "Paid by UPI" : "Marked paid", ok: p.s === "paid" })),
                 ...(b.heard || []).map((h) => ({ id: h.id, d: h.d, a: h.a, what: "The bank says it came in", ok: true }))].sort((x, y) => (x.d < y.d ? 1 : -1)).map((p, i, l) => (
-                <Row key={p.id} last={i === l.length - 1} title={p.what} sub={dayText(p.d)} right={<Amount value={p.a / 100} c={p.ok ? "label" : "label3"} />} onPress={page && p.ok ? () => bookInKhata(page.id, billName(b), p.a) : undefined} />
+                <Row key={p.id} last={i === l.length - 1} title={p.what} sub={dayText(p.d)} right={<Paise p={p.a} c={p.ok ? "label" : "label3"} />} onPress={page && p.ok ? () => bookInKhata(page.id, billName(b), p.a) : undefined} />
               ))}
             </Card>
           </Fold>

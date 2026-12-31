@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStore } from "../src/lib/store";
 import { getStore, setStore, useVault } from "../src/lib/vault";
 import { enableSync } from "../src/lib/sync";
-import { typeExpiry, typeNumber } from "../src/lib/cards";
+import { finishOf, typeExpiry, typeNumber } from "../src/lib/cards";
 
 // Made-up messages, names and cards only.
 let inbox: { _id: string; address: string; body: string; date: number }[] = [];
@@ -95,6 +95,15 @@ it("the phone lets the bills' messages through and says so without an amount", (
   const says = (b: string) => bill.test(b) && !not.test(b);
   for (const b of ["ICICI Bank Credit Card XX1111 Statement is sent to you. Total of Rs 600.00 or minimum of Rs 100.00 is due by 05-JAN-27.", "HDFC Bank Credit Card XX2222 Statement: Total due: Rs.12,345.00 Min.due: Rs.620.00 Due date: 05-01-2027.", "E-statement of SBI Credit Card ending XX44 has been mailed. Total Amt Due Rs 4720; Min Amt Due Rs 236; Payable by 06/01/2027."]) { expect(money.test(b), b).toBe(true); expect(says(b), b).toBe(true); }
   for (const b of ["Convert your Credit Card total due of Rs 500 to EMI", "Rs 500 spent on Credit Card XX1111 at SHOP", "Reminder: Credit Card total due Rs 500"]) expect(says(b), b).toBe(false);
+});
+
+it("a bank card gets its bank's finish until one is picked", () => {
+  const of = (bank: string, x = {}) => finishOf({ cardType: "payment", bank, ...x }, "graphite");
+  expect(of("HDFC Bank")).toBe(of("hdfc"));
+  expect(new Set(["HDFC", "ICICI", "SBI", "Axis", "IDFC FIRST", "Kotak"].map((b) => of(b))).size).toBe(6);
+  expect(of("HDFC", { style: "ivory" })).toBe("ivory");
+  expect(of("")).toBe("graphite");
+  expect(finishOf({ cardType: "aadhaar", bank: "HDFC" }, "ivory")).toBe("ivory");
 });
 
 describe("typing a card", () => {

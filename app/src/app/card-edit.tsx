@@ -11,7 +11,7 @@ import { ScrollView, useWindowDimensions, View } from "react-native";
 import { SheetScroll } from "../ui/SheetScroll";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { STYLES, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES, EXTRA_PRESETS, type Extra, isSecretType, typeExpiry, typeNumber } from "../lib/cards";
+import { STYLES, finishOf, typeOf, luhnOk, network, verhoeffOk, CARD_TYPES, EXTRA_PRESETS, type Extra, isSecretType, typeExpiry, typeNumber } from "../lib/cards";
 import { friendlyError } from "../lib/errors";
 import { makePassword } from "../lib/crypto";
 import { groupKey, groupLabel, groupOf, strength, withHistory } from "../lib/bin";
@@ -139,7 +139,7 @@ function CardEdit() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }} style={{ marginTop: space.l, marginBottom: space.l, display: isSecretType(c.cardType) ? "none" : "flex" }}>
           {Object.entries(STYLES).map(([k, s]) => (
             <Press key={k} onPress={() => { haptic.tap(); set("style", k); }} accessibilityLabel={`Finish ${k}`}
-              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: s.c, borderWidth: 3, borderColor: (c.style || ty.style) === k ? t.accent : t.sep }} />
+              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: s.c, borderWidth: 3, borderColor: finishOf(c, ty.style) === k ? t.accent : t.sep }} />
           ))}
         </ScrollView>
         {ty.fields.map((f) => (

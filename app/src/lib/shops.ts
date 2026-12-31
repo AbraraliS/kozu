@@ -129,7 +129,7 @@ const WORDS: [RegExp, string][] = [
   [/\b(finance charge|late fee|surcharge|fee|interest)\b/i, "Fees & tax"],
 ];
 const FEE = /\b(late (?:payment )?fee|finance charge|interest|annual fee|joining fee|membership fee|over ?limit|(?:processing|markup|mark up|surcharge|convenience|conversion) fee|fee|surcharge|[ics]gst|gst|dcc)\b/i;
-const CITY = "(?:pune|mumbai|bangalore|bengaluru|gurgaon|gurugram)";
+const CITY = "(?:pune|mumbai|bangalore|bengaluru|gurgaon|gurugram)", FAR = "(?:ahmedabad|(?:new )?delhi|chennai|hyderabad|kolkata|noida|surat|jaipur)";
 const brand = (text: string) => BRANDS.find(([re]) => re.test(text));
 
 /** A charge by the bank itself: a fee, interest or tax on them. */
@@ -143,9 +143,9 @@ export function shopName(raw: string): string {
   if (b) return b[1];
   t = t.replace(/\s*(?:\+ \d+|Convert|(?:USD|SGD|EUR) [\d.,]+)$/, "").replace(/^EMI (?=\S)/, "");
   t = t.match(/^\S+@\w+ (.*[A-Za-z]{3}.*)$/)?.[1] ?? t; // shop@bank SHOP NAME
-  t = t.replace(new RegExp(`(?:[ ,]+|(?<=[a-z]))${CITY}$`, "i"), "");
+  t = t.replace(new RegExp(`(?:(?:[ ,]+|(?<=[a-z]))${CITY}|(?<=[a-z]{3})[ ,]+${FAR})$`, "i"), "");
   t = t.replace(/^(?:UPI|POS|ECOM|PAYU|RAZORPAY|RAZ|RSP|PTM|PYU|CCA|CAS|IND)\s?[-*/]\s*/i, "");
   t = t.replace(/[-/ ]*\(?(?:ref|txn|utr)?[#: ]*\d{6,}\)?/gi, " ").replace(/\s+/g, " ").replace(/^[ \-/*,.]+|[ \-/*,.]+$/g, "").replace(/\s+(?:IN|IND|INDIA)$/i, "");
-  if (t.toUpperCase() === t) t = t.split(" ").map((w) => (w.length <= 3 && !["THE", "AND", "PVT", "LTD"].includes(w) ? w : w[0] + w.slice(1).toLowerCase())).join(" ");
+  if (t.toUpperCase() === t) t = t.split(" ").map((w) => (w.length <= 3 && !/^(THE|AND|PVT|LTD|OIL|GAS|CAR|TEA|NEW|BIG|AIR|INN|ICE|BAR|FOR|OF|ON|IN|BY|MY)$/.test(w) ? w : w[0] + w.slice(1).toLowerCase())).join(" ");
   return t || raw.trim() || "No description";
 }

@@ -3,7 +3,7 @@
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { Linking, ScrollView, TextInput, View } from "react-native";
 import { BANKS, bankOf, cardVpa, checkPay, dueWords, isCredit, keyOfCard, last4Of, maskVpa, typedPaise, upiLink, VPA, type BankId, type Bill, type Standing } from "../lib/bills";
 import { billFrom, finishPay, knownMobile, openStatement, paidElsewhere, readOpen, saveBill, saveVpa, startPay, tryPasswords, useCardPage, type Opened } from "../lib/billstore";
@@ -20,15 +20,20 @@ import { away, useVault } from "../lib/vault";
 import { Barcode } from "../ui/Barcode";
 import { DateField } from "../ui/DateField";
 import { Badge, Notice, type Tone } from "../ui/glassy";
-import { Amount, Button, Chip, Field, Press, Row, T, haptic, rupees, usePrivacy } from "../ui/kit";
+import { Button, Chip, Field, Press, Row, T, haptic, rupees, usePrivacy } from "../ui/kit";
 import { Overlay } from "../ui/Overlay";
 import { toast } from "../ui/toast";
 import { cardStyle } from "../ui/WalletCard";
 import { font, useTheme } from "../ui/theme";
 
-export const inr = (paise: number) => rupees(paise / 100);
+export const inr = (paise: number) => rupees(paise / 100).replace(/\.\d$/, "$&0"); // ₹16,379.50, as on the bill
 /** The same, or dots while amounts are hidden. */
 export const useInr = () => { const hide = usePrivacy((s) => s.hide); return (paise: number) => (hide ? hiddenMoney("INR") : inr(paise)); };
+/** An amount in paise, in dots while amounts are hidden. */
+export function Paise({ p, sign, testID, ...rest }: { p: number; sign?: boolean; testID?: string } & Pick<ComponentProps<typeof T>, "v" | "c">) {
+  const show = useInr();
+  return <T testID={testID} v="callout" num {...rest}>{(sign && p > 0 ? "+" : "") + show(p)}</T>;
+}
 export const billName = (b: Pick<Bill, "bank" | "last4">) => `${bankOf(b.bank).name} ··${b.last4}`;
 export const dueTone = (s: Pick<Standing, "left" | "days">): Tone => (!s.left ? "green" : s.days == null ? "neutral" : s.days < 0 ? "red" : s.days <= 3 ? "orange" : "neutral");
 const say = (e: unknown, fallback?: string) => toast(friendlyError(e, fallback), { error: true });
@@ -46,7 +51,7 @@ export function BillRow({ s, last }: { s: Standing; last?: boolean }) {
   return (
     <Row testID={`bill-${s.key}`} last={last} lead={<CardChip card={s.card as any} />} title={billName(s)}
       sub={s.left && s.bill.due ? `Pay by ${dayText(s.bill.due)}` : `Bill of ${dayText(s.bill.day)}`}
-      right={<Amount value={(s.left || s.bill.total) / 100} c={s.left ? "label" : "label3"} />}
+      right={<Paise p={s.left || s.bill.total} c={s.left ? "label" : "label3"} />}
       rightSub={<Badge label={dueWords(s)} tone={dueTone(s)} />}
       onPress={() => router.push({ pathname: "/bill/[key]", params: { key: s.key } })} />
   );
@@ -128,7 +133,7 @@ function Unlock({ pdf, onClose, onOpen }: { pdf: PdfFile; onClose: () => void; o
   );
 }
 
-const plain = (p?: number) => (p == null ? "" : String(p / 100));
+const plain = (p?: number) => (p == null ? "" : p % 100 ? (p / 100).toFixed(2) : String(p / 100));
 /** A bill written by hand, or a statement whose layout Kozu does not know, with what its labels said filled in. */
 export function TypeBill({ seen, onClose, onSaved }: { seen: Seen; onClose: () => void; onSaved: (key: string) => void }) {
   const cards = useCards().filter((c) => isCredit(c) && keyOfCard(c));
@@ -276,7 +281,7 @@ export function PaySheet({ s, onClose }: { s: Standing; onClose: () => void }) {
       <T v="headline">Pay {billName(b)}</T>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <T style={{ fontFamily: font.semibold, fontSize: 28, color: t.label2 }}>₹</T>
-        <TextInput testID="pay-amount" accessibilityLabel="Amount" keyboardType="decimal-pad" value={amt} onChangeText={setAmt} placeholder={String(s.left / 100)} placeholderTextColor={t.label}
+        <TextInput testID="pay-amount" accessibilityLabel="Amount" keyboardType="decimal-pad" value={amt} onChangeText={setAmt} placeholder={plain(s.left)} placeholderTextColor={t.label}
           style={{ flex: 1, fontFamily: font.bold, fontSize: 36, color: t.label, padding: 0, fontVariant: ["tabular-nums"] }} />
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

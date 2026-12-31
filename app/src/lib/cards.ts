@@ -43,6 +43,15 @@ export const STYLES = {
   sky: { c: "#0A73AB", ink: "#FFFFFF" },
 } as const;
 
+/** The finish a card wears: the one picked, else a bank card gets one from its bank's name, so two banks tell apart at a
+ *  glance and one bank always looks the same. */
+const BANK_FINISH = ["graphite", "midnight", "ocean", "emerald", "rose", "violet", "saffron", "forest", "sky"] as const;
+export function finishOf(c: { style?: unknown; cardType?: string; bank?: unknown }, usual: keyof typeof STYLES): keyof typeof STYLES {
+  if (typeof c.style === "string" && c.style in STYLES) return c.style as keyof typeof STYLES;
+  const bank = c.cardType === "payment" ? String(c.bank || "").toLowerCase().replace(/[^a-z]/g, "").replace(/bank$|card$/, "") : "";
+  return bank ? BANK_FINISH[[...bank].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 248) % BANK_FINISH.length] : usual;
+}
+
 const f = (key: string, label: string, extra: Partial<Field> = {}): Field => ({ key, label, ...extra });
 export const fmtDate = (iso?: string) => {
   if (!iso) return "";

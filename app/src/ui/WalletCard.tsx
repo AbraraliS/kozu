@@ -9,7 +9,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
-import { STYLES, network, typeOf, groupCard, maskNumber } from "../lib/cards";
+import { STYLES, finishOf, network, typeOf, groupCard, maskNumber } from "../lib/cards";
 import type { Card } from "../lib/hooks";
 import { CARD_ICON, Icon } from "./Icon";
 import { T, haptic } from "./kit";
@@ -19,7 +19,7 @@ export const CARD_RATIO = 1.586;
 
 export function cardStyle(c: Partial<Card>) {
   const ty = typeOf(c.cardType);
-  return STYLES[(c.style as keyof typeof STYLES) || ty.style] || STYLES.graphite;
+  return STYLES[finishOf(c, ty.style)] || STYLES.graphite;
 }
 
 function displayNumber(c: Partial<Card>, reveal: boolean) {

@@ -13,8 +13,8 @@ import { CARD_ICON, Icon } from "../../ui/Icon";
 import { inIndia } from "../../lib/currency";
 import { useBills } from "../../lib/billstore";
 import { dueWords } from "../../lib/bills";
-import { useInr } from "../bills";
-import { Amount, Card, Chip, Empty, IconButton, Press, Row, Section, T, usePrivacy } from "../../ui/kit";
+import { Paise, useInr } from "../bills";
+import { Card, Chip, Empty, IconButton, Press, Row, Section, T, usePrivacy } from "../../ui/kit";
 import { Tiles } from "../../ui/glassy";
 import { Fab, Screen } from "../../ui/Screen";
 import { CARD_RATIO } from "../../ui/WalletCard";
@@ -72,7 +72,7 @@ export default function Wallet() {
         <Card pad={false} style={{ marginBottom: space.l }}>
           <Row testID="card-bills" last icon="receipt" tint={owed.some((b) => b.days != null && b.days < 0) ? t.red : owed.some((b) => b.days != null && b.days <= 3) ? t.orange : t.accent} title="Card bills" chevron onPress={() => router.push("/bills")}
             sub={!bills.length ? "Total, due date and every spend" : !owed.length ? "Nothing left to pay" : `${owed[0].card?.bank || "First"}: ${dueWords(owed[0]).toLowerCase()}`}
-            right={owed.length ? <Amount value={owed.reduce((n, b) => n + b.left, 0) / 100} /> : undefined} />
+            right={owed.length ? <Paise p={owed.reduce((n, b) => n + b.left, 0)} /> : undefined} />
         </Card>
       ) : null}
       {cards.length ? (

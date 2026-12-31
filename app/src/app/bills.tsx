@@ -4,12 +4,12 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BillRow, inr, useStatement } from "../features/bills";
+import { BillRow, Paise, useStatement } from "../features/bills";
 import { useBills } from "../lib/billstore";
 import { useSettings } from "../lib/hooks";
 import { useSharedFile } from "../lib/sharedfile";
 import { Fold, Notice } from "../ui/glassy";
-import { Amount, Button, Card, T } from "../ui/kit";
+import { Button, Card, T } from "../ui/kit";
 import { Page } from "../ui/Page";
 import { NavHeader } from "../ui/Screen";
 import { space } from "../ui/theme";
@@ -31,7 +31,7 @@ export default function Bills() {
         {list.length ? (
           <View style={{ paddingHorizontal: 4 }}>
             <T v="footnote" c="label2">{due.length ? "Left to pay" : "Nothing left to pay"}</T>
-            <Amount testID="bills-total" value={total / 100} v="hero" roll />
+            <Paise testID="bills-total" p={total} v="hero" />
             <T v="footnote" c={late ? "red" : "label2"}>{late ? `${late} overdue` : due.length ? `${due.length} ${due.length === 1 ? "card" : "cards"}` : "Every bill is paid"}</T>
           </View>
         ) : null}
