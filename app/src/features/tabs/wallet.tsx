@@ -10,7 +10,11 @@ import { reorder, sortByOrder } from "../../lib/order";
 import { toast } from "../../ui/toast";
 import { ownerOf, useWalletFolder } from "../../lib/tabs";
 import { CARD_ICON, Icon } from "../../ui/Icon";
-import { Card, Chip, Empty, IconButton, Press, Row, Section, T } from "../../ui/kit";
+import { inIndia } from "../../lib/currency";
+import { useBills } from "../../lib/billstore";
+import { dueWords } from "../../lib/bills";
+import { useInr } from "../bills";
+import { Amount, Card, Chip, Empty, IconButton, Press, Row, Section, T, usePrivacy } from "../../ui/kit";
 import { Tiles } from "../../ui/glassy";
 import { Fab, Screen } from "../../ui/Screen";
 import { CARD_RATIO } from "../../ui/WalletCard";
@@ -45,6 +49,10 @@ export default function Wallet() {
   const ch = cw / CARD_RATIO;
   const peek = Math.round(ch * 0.27);
   const soon = useMemo(() => items.flatMap((c) => expiries(c).filter((e) => e.days <= 60).map((e) => ({ c, e }))).sort((a, b) => a.e.days - b.e.days), [items]);
+  // What each card still owes, on the card itself and in one line above the stack.
+  const inr = useInr(), hide = usePrivacy((s) => s.hide), bills = useBills(), india = inIndia();
+  const owed = useMemo(() => (india ? bills.filter((b) => b.left) : []), [bills, india]);
+  const tags = useMemo(() => Object.fromEntries(owed.filter((b) => b.card).map((b) => [b.card!.id, hide ? dueWords(b) : `${inr(b.left)} · ${dueWords(b)}`])), [owed, hide]);
   return (
     <Screen topButtons={2} testID="wallet" title={folder ? `${folder}'s cards` : "Wallet"} {...pull}>
       {folder ? (
@@ -60,12 +68,19 @@ export default function Wallet() {
           { testID: "scan-qr", icon: "qr", label: "Scan QR", onPress: () => router.push({ pathname: "/qr", params: { mode: "view" } }) },
         ]} />
       )}
+      {!folder && india && (bills.length || items.some((c) => c.cardType === "payment")) ? (
+        <Card pad={false} style={{ marginBottom: space.l }}>
+          <Row testID="card-bills" last icon="receipt" tint={owed.some((b) => b.days != null && b.days < 0) ? t.red : owed.some((b) => b.days != null && b.days <= 3) ? t.orange : t.accent} title="Card bills" chevron onPress={() => router.push("/bills")}
+            sub={!bills.length ? "Total, due date and every spend" : !owed.length ? "Nothing left to pay" : `${owed[0].card?.bank || "First"}: ${dueWords(owed[0]).toLowerCase()}`}
+            right={owed.length ? <Amount value={owed.reduce((n, b) => n + b.left, 0) / 100} /> : undefined} />
+        </Card>
+      ) : null}
       {cards.length ? (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l, gap: 8, marginBottom: space.l }}>
             {GROUPS.filter(([k]) => k !== "secret").map(([k, l]) => <Chip key={k} label={l} active={group === k} onPress={() => setGroup(k)} />)}
           </ScrollView>
-          <WalletStack cards={shown} width={cw} onMove={moveCard} />
+          <WalletStack cards={shown} width={cw} onMove={moveCard} tags={tags} />
           {!folder ? <Folders list={folders} onOpen={openFolder} /> : null}
           {soon.length ? (
             <Section title="Coming up">

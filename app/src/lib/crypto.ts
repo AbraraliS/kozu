@@ -17,13 +17,13 @@
 //
 // Audited pure-JS primitives from @noble (MIT): AES-GCM, Argon2id, HKDF, PBKDF2, SHA-256.
 
-import { gcm } from "@noble/ciphers/aes.js";
+import { cbc, gcm } from "@noble/ciphers/aes.js";
 import { argon2idAsync } from "@noble/hashes/argon2.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { pbkdf2Async } from "@noble/hashes/pbkdf2.js";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { hmac } from "@noble/hashes/hmac.js";
-import { sha1 } from "@noble/hashes/legacy.js";
+import { md5, sha1 } from "@noble/hashes/legacy.js";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -384,4 +384,86 @@ export function makePassword(length = 18, opts: { digits?: boolean; symbols?: bo
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out.join("");
+}
+
+// ---------- Opening a PDF the bank locked ----------
+// Not Kozu's own encryption: this only opens a statement with the password its owner gives, as any PDF reader does
+// (ISO 32000, standard security handler, revisions 2 to 6). MD5 and RC4 are what the format uses; nothing Kozu stores
+// is ever protected with them.
+export type PdfLock = { r: number; v: number; o: Uint8Array; u: Uint8Array; oe?: Uint8Array; ue?: Uint8Array; p: number; bytes: number; id: Uint8Array; meta: boolean };
+export type PdfCipher = "rc4" | "aes128" | "aes256" | "none";
+const PDF_PAD = Uint8Array.from("28bf4e5e4e758a4164004e56fffa01082e2e00b6d0683e802f0ca9fe6453697a".match(/../g)!.map((h) => parseInt(h, 16)));
+const cat = (...a: Uint8Array[]) => { const out = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { out.set(x, i); i += x.length; } return out; };
+const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+function rc4(key: Uint8Array, data: Uint8Array) {
+  const s = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) s[i] = i;
+  for (let i = 0, j = 0; i < 256; i++) { j = (j + s[i] + key[i % key.length]) & 255; const x = s[i]; s[i] = s[j]; s[j] = x; }
+  const out = new Uint8Array(data.length);
+  for (let n = 0, i = 0, j = 0; n < data.length; n++) { i = (i + 1) & 255; j = (j + s[i]) & 255; const x = s[i]; s[i] = s[j]; s[j] = x; out[n] = data[n] ^ s[(s[i] + s[j]) & 255]; }
+  return out;
+}
+const rc4Steps = (key: Uint8Array, data: Uint8Array, order: number[]) => order.reduce((d, n) => rc4(key.map((b) => b ^ n), d), data);
+const UP = Array.from({ length: 20 }, (_, i) => i), DOWN = [...UP].reverse();
+const plainCbc = (key: Uint8Array, iv: Uint8Array) => cbc(key, iv, { disablePadding: true });
+
+/** Revision 6 hash (revision 5 is a single SHA-256). */
+function pdfHash(r: number, pw: Uint8Array, salt: Uint8Array, user: Uint8Array) {
+  let k = sha256(cat(pw, salt, user));
+  if (r < 6) return k;
+  for (let i = 0, last = 0; i < 64 || last > i - 32; i++) {
+    const one = cat(pw, k, user), many = new Uint8Array(one.length * 64);
+    for (let n = 0; n < 64; n++) many.set(one, n * one.length);
+    const e = plainCbc(k.subarray(0, 16), k.subarray(16, 32)).encrypt(many);
+    const mod = e.subarray(0, 16).reduce((s, b) => s + b, 0) % 3;
+    k = (mod === 0 ? sha256 : mod === 1 ? sha384 : sha512)(e);
+    last = e[e.length - 1];
+  }
+  return k.slice(0, 32);
+}
+
+/** The file key when this password (the reader's or the owner's) opens the PDF, else null. "" is a PDF without one. */
+export function pdfKey(l: PdfLock, password: string): Uint8Array | null {
+  if (l.v >= 5) {
+    const pw = enc.encode(password.normalize("NFKC")).subarray(0, 127), none = new Uint8Array(0), iv = new Uint8Array(16);
+    const u = l.u.subarray(0, 48);
+    for (const [rec, wrapped, user] of [[u, l.ue, none], [l.o.subarray(0, 48), l.oe, u]] as const) {
+      if (rec.length < 48 || !wrapped || wrapped.length < 32) continue;
+      if (same(pdfHash(l.r, pw, rec.subarray(32, 40), user), rec.subarray(0, 32))) return plainCbc(pdfHash(l.r, pw, rec.subarray(40, 48), user), iv).decrypt(wrapped.subarray(0, 32));
+    }
+    return null;
+  }
+  const n = l.r === 2 ? 5 : l.bytes;
+  const padded = (pw: Uint8Array) => cat(pw.subarray(0, 32), PDF_PAD).subarray(0, 32);
+  const perms = new Uint8Array([l.p & 255, (l.p >> 8) & 255, (l.p >> 16) & 255, (l.p >> 24) & 255]);
+  const asUser = (pw: Uint8Array) => {
+    let k = md5(cat(padded(pw), l.o.subarray(0, 32), perms, l.id, l.r >= 4 && !l.meta ? new Uint8Array([255, 255, 255, 255]) : new Uint8Array(0)));
+    if (l.r >= 3) for (let i = 0; i < 50; i++) k = md5(k.subarray(0, n));
+    k = k.slice(0, n);
+    const check = l.r === 2 ? rc4(k, PDF_PAD) : rc4Steps(k, md5(cat(PDF_PAD, l.id)), UP);
+    return same(check.subarray(0, l.r === 2 ? 32 : 16), l.u.subarray(0, l.r === 2 ? 32 : 16)) ? k : null;
+  };
+  const pw = Uint8Array.from(password, (c) => c.charCodeAt(0) & 255);
+  const hit = asUser(pw);
+  if (hit) return hit;
+  let k = md5(padded(pw));
+  if (l.r >= 3) for (let i = 0; i < 50; i++) k = md5(k);
+  k = k.slice(0, n);
+  return asUser(l.r === 2 ? rc4(k, l.o.subarray(0, 32)) : rc4Steps(k, l.o.subarray(0, 32), DOWN));
+}
+
+/** One string or stream of the PDF, opened with the file key. */
+export function pdfOpen(key: Uint8Array, how: PdfCipher, num: number, gen: number, data: Uint8Array): Uint8Array {
+  if (how === "none") return data;
+  let k = key;
+  if (how !== "aes256") {
+    const salt = how === "aes128" ? [0x73, 0x41, 0x6c, 0x54] : [];
+    k = md5(cat(key, new Uint8Array([num & 255, (num >> 8) & 255, (num >> 16) & 255, gen & 255, (gen >> 8) & 255, ...salt]))).slice(0, Math.min(key.length + 5, 16));
+  }
+  if (how === "rc4") return rc4(k, data);
+  const size = (data.length - 16) & ~15;
+  if (size <= 0) return new Uint8Array(0);
+  const out = plainCbc(k, data.subarray(0, 16)).decrypt(data.slice(16, 16 + size));
+  const pad = out[out.length - 1];
+  return pad >= 1 && pad <= 16 ? out.subarray(0, out.length - pad) : out;
 }

@@ -1,5 +1,7 @@
 // Today: the money diary. What you hold and whose it is, today's page of entries, the places that
 // changed, and a box to write or speak the day in your own words.
+import { useBills } from "../../lib/billstore";
+import { BillRow } from "../bills";
 import { inIndia } from "../../lib/currency";
 import { usePullRefresh } from "../../lib/refresh";
 import { router } from "expo-router";
@@ -151,6 +153,7 @@ export default function TodayScreen() {
       ) : null}
 
       {/* Repeating entries that are due (rent, EMI, SIP...) */}
+      {day === today() ? <BillsDue /> : null}
       {day === today() ? <DueList accounts={accounts} /> : null}
 
       {/* IPO: closing, allotment and listing days */}
@@ -340,6 +343,18 @@ function Composer({ day }: { day: string }) {
       ) : null}
       {busy ? <Animated.View entering={FadeIn.duration(120)} style={{ position: "absolute", inset: 0, borderRadius: radius.l, backgroundColor: t.solid + "E6", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10 }}><Logo size={30} loading shadow={false} /><T v="sub" c="label2">Reading</T></Animated.View> : null}
     </Animated.View>
+  );
+}
+
+/** Card bills to pay within a week, or late. Nothing here on any other day. */
+function BillsDue() {
+  const list = useBills(), india = inIndia();
+  const near = useMemo(() => (india ? list.filter((s) => s.left && s.days != null && s.days <= 7) : []), [list, india]);
+  if (!near.length) return null;
+  return (
+    <Section title="Card bills" action={near.length > 3 ? "See all" : undefined} onAction={() => router.push("/bills")}>
+      <Card pad={false}>{near.slice(0, 3).map((s, i) => <BillRow key={s.key} s={s} last={i === Math.min(near.length, 3) - 1} />)}</Card>
+    </Section>
   );
 }
 

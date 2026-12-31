@@ -289,6 +289,19 @@ export const groupCard = (num?: string) => {
   if (/^3[47]\d{13}$/.test(d)) return `${d.slice(0, 4)} ${d.slice(4, 10)} ${d.slice(10)}`;
   return d.replace(/(.{4})/g, "$1 ").trim();
 };
+/** A card or ID number as it is typed: digits, in groups of four. Only what is added at the end is grouped, so a fix in
+ *  the middle never moves the cursor. */
+export const typeNumber = (next: string, was: string) => {
+  const v = next.replace(/[^\d\s]/g, "");
+  return next.length > was.length && next.startsWith(was) ? groupCard(v) : v;
+};
+/** Valid thru as it is typed: "12" becomes "12/", a lone "5" becomes "05/". Taking away stays plain. */
+export const typeExpiry = (next: string, was: string) => {
+  const v = next.replace(/[^\d/]/g, "").replace(/\/+/g, "/").slice(0, 7);
+  if (v.length <= was.length || v.includes("/")) return v;
+  if (/^[2-9]$/.test(v)) return `0${v}/`;
+  return v.length >= 2 ? `${v.slice(0, 2)}/${v.slice(2)}` : v;
+};
 export const maskNumber = (num?: string, keep = 4) => {
   const d = String(num || "").replace(/\s/g, "");
   if (d.length <= keep) return d;

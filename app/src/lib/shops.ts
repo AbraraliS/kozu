@@ -1,0 +1,151 @@
+// What a bank prints on a statement -> the shop's name and Kozu's own category. The first match wins. A name nobody
+// can place gets no category, never a guess; the person's own rules (lib/rules) and last choice still come after this.
+// The shop table and the tidying are from CardDocket (MIT, Copyright (c) 2026 krtk.dev; see THIRD-PARTY-LICENSES.md),
+// with its groups turned into Kozu's categories. Pure, tested.
+
+const BRANDS: [RegExp, string, string][] = [
+  [/swiggy.*(cash ?back|\bcb\b)/i, "Swiggy cashback", "Refund"],
+  [/fuel surcharge.*rev/i, "Fuel surcharge refund", "Refund"],
+  [/cash ?back/i, "Cashback", "Refund"],
+  [/interest.*amortization|emi interest|offus emi,\s*int/i, "EMI interest", "Fees & tax"],
+  [/offus emi,\s*procng/i, "EMI processing fee", "Fees & tax"],
+  [/principal amount amortization|emi principal|offus emi,\s*prin/i, "EMI instalment", "EMI"],
+  [/aggregator\W+emi|offus\W+credit/i, "Moved to EMI", "EMI"],
+  [/fcy markup|forex/i, "Forex charges", "Fees & tax"],
+  [/^dcc fee/i, "Foreign merchant fee", "Fees & tax"],
+  [/annual fee|membership fee|joining fee/i, "Membership fee", "Fees & tax"],
+  [/^[cis]gst\b|^gst\b/i, "GST on charges", "Fees & tax"],
+  [/instamart|swiggy grocery/i, "Swiggy Instamart", "Groceries"],
+  [/amazon.*(?:grocery|fresh)/i, "Amazon Grocery", "Groceries"],
+  [/zepto/i, "Zepto", "Groceries"],
+  [/blinkit/i, "Blinkit", "Groceries"],
+  [/bigbasket/i, "BigBasket", "Groceries"],
+  [/licious/i, "Licious", "Groceries"],
+  [/country delight/i, "Country Delight", "Groceries"],
+  [/dmart|avenue supermarts/i, "DMart", "Groceries"],
+  [/jio ?mart/i, "JioMart", "Groceries"],
+  [/reliance fresh/i, "Reliance Fresh", "Groceries"],
+  [/dineout/i, "Swiggy Dineout", "Food"],
+  [/swiggy|bundl tech/i, "Swiggy", "Food"],
+  [/zomato/i, "Zomato", "Food"],
+  [/mc ?donald|hardcastle/i, "McDonald's", "Food"],
+  [/domino/i, "Domino's", "Food"],
+  [/\bkfc\b/i, "KFC", "Food"],
+  [/pizza hut/i, "Pizza Hut", "Food"],
+  [/burger king/i, "Burger King", "Food"],
+  [/subway/i, "Subway", "Food"],
+  [/baskin/i, "Baskin Robbins", "Food"],
+  [/starbucks/i, "Starbucks", "Food"],
+  [/cafe coffee day/i, "Cafe Coffee Day", "Food"],
+  [/third wave/i, "Third Wave Coffee", "Food"],
+  [/blue tokai/i, "Blue Tokai Coffee", "Food"],
+  [/tim hortons/i, "Tim Hortons", "Food"],
+  [/amazon web services|\baws\b/i, "AWS", "Subscriptions"],
+  [/google cloud/i, "Google Cloud", "Subscriptions"],
+  [/openai/i, "OpenAI", "Subscriptions"],
+  [/anthropic|claude/i, "Anthropic", "Subscriptions"],
+  [/github/i, "GitHub", "Subscriptions"],
+  [/godaddy/i, "GoDaddy", "Subscriptions"],
+  [/microsoft/i, "Microsoft", "Subscriptions"],
+  [/adobe/i, "Adobe", "Subscriptions"],
+  [/netflix/i, "Netflix", "Subscriptions"],
+  [/spotify/i, "Spotify", "Subscriptions"],
+  [/hotstar/i, "JioHotstar", "Subscriptions"],
+  [/sonyliv/i, "SonyLIV", "Subscriptions"],
+  [/google ?(?:play|india digital)/i, "Google Play", "Subscriptions"],
+  [/apple\.com|itunes/i, "Apple", "Subscriptions"],
+  [/bookmyshow|bigtree/i, "BookMyShow", "Other"],
+  [/district/i, "District", "Other"],
+  [/pvr|inox/i, "PVR INOX", "Other"],
+  [/amazon/i, "Amazon", "Shopping"],
+  [/flipkart/i, "Flipkart", "Shopping"],
+  [/myntra/i, "Myntra", "Shopping"],
+  [/ajio/i, "AJIO", "Shopping"],
+  [/meesho/i, "Meesho", "Shopping"],
+  [/nykaa/i, "Nykaa", "Shopping"],
+  [/tata ?cliq/i, "Tata CLiQ", "Shopping"],
+  [/croma/i, "Croma", "Shopping"],
+  [/reliance digital/i, "Reliance Digital", "Shopping"],
+  [/vijay sales/i, "Vijay Sales", "Shopping"],
+  [/westside/i, "Westside", "Shopping"],
+  [/zudio/i, "Zudio", "Shopping"],
+  [/life ?style internat/i, "Lifestyle", "Shopping"],
+  [/shoppers stop/i, "Shoppers Stop", "Shopping"],
+  [/pantaloons/i, "Pantaloons", "Shopping"],
+  [/\bikea\b/i, "IKEA", "Shopping"],
+  [/decathlon/i, "Decathlon", "Shopping"],
+  [/\btitan\b/i, "Titan", "Shopping"],
+  [/tanishq/i, "Tanishq", "Shopping"],
+  [/lenskart/i, "Lenskart", "Shopping"],
+  [/\bbata\b/i, "Bata", "Shopping"],
+  [/adidas/i, "Adidas", "Shopping"],
+  [/\bnike\b/i, "Nike", "Shopping"],
+  [/make ?my ?trip/i, "MakeMyTrip", "Travel"],
+  [/goibibo/i, "Goibibo", "Travel"],
+  [/cleartrip/i, "Cleartrip", "Travel"],
+  [/yatra/i, "Yatra", "Travel"],
+  [/irctc/i, "IRCTC", "Travel"],
+  [/air india/i, "Air India", "Travel"],
+  [/indigo/i, "IndiGo", "Travel"],
+  [/akasa/i, "Akasa Air", "Travel"],
+  [/redbus/i, "redBus", "Travel"],
+  [/airbnb/i, "Airbnb", "Travel"],
+  [/booking\.com/i, "Booking.com", "Travel"],
+  [/\boyo\b/i, "OYO", "Travel"],
+  [/marriott/i, "Marriott", "Travel"],
+  [/\btaj\b/i, "Taj Hotels", "Travel"],
+  [/\buber\b/i, "Uber", "Travel"],
+  [/olacabs|\bola\b/i, "Ola", "Travel"],
+  [/rapido/i, "Rapido", "Travel"],
+  [/fastag/i, "FASTag", "Travel"],
+  [/reliance bp|jio-?bp/i, "Jio-bp", "Fuel"],
+  [/tata ?play/i, "Tata Play", "Bills"],
+  [/airtel/i, "Airtel", "Bills"],
+  [/\bjio\b/i, "Jio", "Bills"],
+  [/vodafone|\bvi\b/i, "Vi", "Bills"],
+  [/bsnl/i, "BSNL", "Bills"],
+  [/act fibernet/i, "ACT Fibernet", "Bills"],
+  [/tata ?1mg/i, "Tata 1mg", "Health"],
+  [/apollo pharm/i, "Apollo Pharmacy", "Health"],
+  [/pharmeasy/i, "PharmEasy", "Health"],
+  [/netmeds/i, "Netmeds", "Health"],
+  [/practo/i, "Practo", "Health"],
+  [/cult\.?fit/i, "Cultfit", "Health"],
+  [/urban ?company/i, "Urban Company", "Family"],
+  [/pepperfry/i, "Pepperfry", "Family"],
+];
+const WORDS: [RegExp, string][] = [
+  [/\b(coffee|cafe|café|roasters?)\b/i, "Food"],
+  [/\b(petrol|petroleum|fuel|indian ?oil|iocl|bpcl|hpcl|shell)\b/i, "Fuel"],
+  [/\b(toll|parking|charging|metro|cabs?|motors|automobiles)\b/i, "Travel"],
+  [/\b(hosting|domains?|software|cloud|saas)\b/i, "Subscriptions"],
+  [/\b(super ?market|hypermarket|kirana|provision|grocer\w*|fruits?|vegetables?|dairy)\b/i, "Groceries"],
+  [/\b(restaurants?|foods?|kitchen|tea|sweets?|mithai|brew\w*|beverages\w*|bakery|dhaba|biryani|pizza)\b/i, "Food"],
+  [/\b(hotels?|resorts?|airlines?|airways|travels?|tours?)\b/i, "Travel"],
+  [/\b(medical|pharmacy|hospital|clinic|chemist|diagnostics?|dental)\b/i, "Health"],
+  [/\b(entertainment\w*|cinemas?|movies?)\b/i, "Subscriptions"],
+  [/\b(retail|clothing|fashion|footwear|jewellers?|electronics)\b/i, "Shopping"],
+  [/\b(insurance|electricity|broadband|recharges?|prepaid|postpaid|gas)\b/i, "Bills"],
+  [/\b(finance charge|late fee|surcharge|fee|interest)\b/i, "Fees & tax"],
+];
+const FEE = /\b(late (?:payment )?fee|finance charge|interest|annual fee|joining fee|membership fee|over ?limit|(?:processing|markup|mark up|surcharge|convenience|conversion) fee|fee|surcharge|[ics]gst|gst|dcc)\b/i;
+const CITY = "(?:pune|mumbai|bangalore|bengaluru|gurgaon|gurugram)";
+const brand = (text: string) => BRANDS.find(([re]) => re.test(text));
+
+/** A charge by the bank itself: a fee, interest or tax on them. */
+export const isFee = (text: string) => FEE.test(text);
+/** Kozu's category, or undefined when the text does not say (a person's name, a bare UPI ID). */
+export const shopCategory = (text: string): string | undefined => brand(text)?.[2] ?? WORDS.find(([re]) => re.test(text))?.[1];
+/** A name a person would recognise. For showing only: the bank's own text stays on the bill. */
+export function shopName(raw: string): string {
+  let t = raw.replace(/\(cid:\d+\)/g, " ").replace(/\s+/g, " ").trim();
+  const b = brand(t);
+  if (b) return b[1];
+  t = t.replace(/\s*(?:\+ \d+|Convert|(?:USD|SGD|EUR) [\d.,]+)$/, "").replace(/^EMI (?=\S)/, "");
+  t = t.match(/^\S+@\w+ (.*[A-Za-z]{3}.*)$/)?.[1] ?? t; // shop@bank SHOP NAME
+  t = t.replace(new RegExp(`(?:[ ,]+|(?<=[a-z]))${CITY}$`, "i"), "");
+  t = t.replace(/^(?:UPI|POS|ECOM|PAYU|RAZORPAY|RAZ|RSP|PTM|PYU|CCA|CAS|IND)\s?[-*/]\s*/i, "");
+  t = t.replace(/[-/ ]*\(?(?:ref|txn|utr)?[#: ]*\d{6,}\)?/gi, " ").replace(/\s+/g, " ").replace(/^[ \-/*,.]+|[ \-/*,.]+$/g, "").replace(/\s+(?:IN|IND|INDIA)$/i, "");
+  if (t.toUpperCase() === t) t = t.split(" ").map((w) => (w.length <= 3 && !["THE", "AND", "PVT", "LTD"].includes(w) ? w : w[0] + w.slice(1).toLowerCase())).join(" ");
+  return t || raw.trim() || "No description";
+}

@@ -78,10 +78,10 @@ function Body({ c, width, layer, children }: { c: Partial<Card>; width: number; 
   );
 }
 
-type FaceProps = { c: Partial<Card>; width: number; reveal?: boolean; testID?: string; /** Last digits beside the name, when another card in the stack looks the same. */ mark?: string; /** In the stack: nothing inside it moves, and its shadow is the phone's own, which is free. */ still?: boolean; /** Kept as a picture (about 3 MB each, so only in a short stack). */ layer?: boolean };
+type FaceProps = { c: Partial<Card>; width: number; reveal?: boolean; testID?: string; /** Last digits beside the name, when another card in the stack looks the same. */ mark?: string; /** What is due on it, in place of the line under the name. */ tag?: string; /** In the stack: nothing inside it moves, and its shadow is the phone's own, which is free. */ still?: boolean; /** Kept as a picture (about 3 MB each, so only in a short stack). */ layer?: boolean };
 
 /** Drawn again only when its own card changes: the stack re-renders on every tap. */
-export const WalletCard = memo(function WalletCard({ c, width, reveal = false, testID, mark, still, layer }: FaceProps) {
+export const WalletCard = memo(function WalletCard({ c, width, reveal = false, testID, mark, tag, still, layer }: FaceProps) {
   const ty = typeOf(c.cardType);
   const face = ty.face(c as any);
   const { ink } = cardStyle(c);
@@ -95,7 +95,7 @@ export const WalletCard = memo(function WalletCard({ c, width, reveal = false, t
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
             <View style={{ flex: 1 }}>
               <T lines={1} style={{ color: ink, fontFamily: font.semibold, fontSize: width * 0.055, letterSpacing: -0.3 }}>{face.title}{mark ? <T style={{ color: dim, fontFamily: font.medium, fontSize: width * 0.044, fontVariant: ["tabular-nums"] }}>{`  •• ${mark}`}</T> : null}</T>
-              {face.tag ? <T lines={1} style={{ color: dim, fontFamily: font.medium, fontSize: width * 0.036, marginTop: 2 }}>{face.tag}</T> : null}
+              {tag || face.tag ? <T lines={1} style={{ color: tag ? ink : dim, fontFamily: tag ? font.semibold : font.medium, fontSize: width * 0.036, marginTop: 2 }}>{tag || face.tag}</T> : null}
             </View>
             {net ? <Network name={net} w={width} ink={ink} /> : <Icon name={CARD_ICON[ty.id] || "folder"} size={width * 0.075} color={dim} />}
           </View>

@@ -9,6 +9,7 @@ import { dueReminders, type Due } from "./khata";
 import { maturityReminders, type Holding } from "./invest";
 import { ipoReminders, type Ipo } from "./ipo";
 import { today } from "./money";
+import { billReminders, type Standing } from "./bills";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
@@ -23,12 +24,13 @@ export async function notifyAllowed(ask = false) {
 }
 
 /** Re-plan every reminder. Cheap; skipped when nothing relevant changed. */
-export async function planReminders(settings: Settings, cards: Card[], ipos: Ipo[] = [], notes: Note[] = [], owed: Due[] = [], holdings: Holding[] = []) {
+export async function planReminders(settings: Settings, cards: Card[], ipos: Ipo[] = [], notes: Note[] = [], owed: Due[] = [], holdings: Holding[] = [], bills: Standing[] = []) {
   const dueDays = dueReminders(owed, today()).slice(0, 60);
   const noteDays = notes.filter((n) => n.remindAt && !n.archived && !n.tpl).sort((a, b) => a.remindAt! - b.remindAt!).slice(0, 100);
   const ipoDays = ipoReminders(ipos, today());
   const matureDays = maturityReminders(holdings, today());
-  const key = JSON.stringify([matureDays, dueDays, noteDays.map((n) => [n.id, n.remindAt, n.locked ? "" : n.title]), settings.diaryRemind, settings.diaryAt, settings.remindClose, settings.closeAt, settings.remindExpiry, cards.map((c) => [c.id, ...expiries(c).map((e) => e.value)]), ipoDays]);
+  const billDays = settings.remindBills === false ? [] : billReminders(bills, today()).slice(0, 40);
+  const key = JSON.stringify([billDays, matureDays, dueDays, noteDays.map((n) => [n.id, n.remindAt, n.locked ? "" : n.title]), settings.diaryRemind, settings.diaryAt, settings.remindClose, settings.closeAt, settings.remindExpiry, cards.map((c) => [c.id, ...expiries(c).map((e) => e.value)]), ipoDays]);
   if (key === lastKey) return;
   if (!(await notifyAllowed())) return;
   lastKey = key;
@@ -68,6 +70,15 @@ export async function planReminders(settings: Settings, cards: Card[], ipos: Ipo
     if (at.getTime() <= Date.now()) continue;
     await Notifications.scheduleNotificationAsync({
       content: { title: r.title, body: r.body, data: { url: "/invest" } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: "reminders" },
+    });
+  }
+
+  for (const r of billDays) {
+    const at = new Date(`${r.date}T10:00:00`);
+    if (at.getTime() <= Date.now()) continue;
+    await Notifications.scheduleNotificationAsync({
+      content: { title: r.title, body: r.body, data: { url: "/bills" } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: "reminders" },
     });
   }

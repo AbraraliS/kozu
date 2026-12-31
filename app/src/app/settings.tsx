@@ -6,6 +6,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { away } from "../lib/vault";
 import { File, Paths } from "expo-file-system";
 import { router, useLocalSearchParams } from "expo-router";
+import { inIndia } from "../lib/currency";
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
 import { AppState, Linking, ScrollView, View } from "react-native";
@@ -624,7 +625,7 @@ function AutoFill() {
   const s = useSettings();
   const accounts = useAccounts();
   const txns = useTxns();
-  const reminderSwitch = (key: "remindClose" | "remindExpiry" | "diaryRemind") => async (v: boolean) => {
+  const reminderSwitch = (key: "remindClose" | "remindExpiry" | "diaryRemind" | "remindBills") => async (v: boolean) => {
     if (v && !(await notifyAllowed(true))) return toast("Notifications are off for Kozu.", { error: true });
     saveSettings({ [key]: v });
   };
@@ -675,6 +676,7 @@ function AutoFill() {
                 {["20:30", "21:30", "22:30"].map((h) => <Chip key={h} label={`${Number(h.slice(0, 2)) - 12}:${h.slice(3)} pm`} active={(s.diaryAt || "21:30") === h} onPress={() => saveSettings({ diaryAt: h })} />)}
               </View>} />
           ) : null}
+          {inIndia() ? <Row icon="receipt" tint={t.accent} title="Card bills" sub="3 days before, 1 day before and on the day" right={<Toggle testID="bills-remind" value={s.remindBills !== false} onValueChange={reminderSwitch("remindBills")} />} /> : null}
           <Row icon="calendar" tint={t.red} title="Cards and IDs expiring" sub="30 and 7 days before" last right={<Toggle value={s.remindExpiry !== false} onValueChange={reminderSwitch("remindExpiry")} />} />
         </Card>
         <Field label="Your name (on reminders you send)" value={s.name || ""} onChangeText={(v) => saveSettings({ name: v })} style={{ marginTop: space.m }} />

@@ -19,7 +19,7 @@ const photoCache = lru(24_000_000);
 
 import { filesIn } from "./notes";
 import { BINNABLE, binExpired, type BinItem } from "./bin";
-export const TYPES = ["account", "txn", "card", "note", "diary", "count", "pending", "settings", "recurring", "chat", "holding", "ipo", "notever", "bin"] as const;
+export const TYPES = ["account", "txn", "card", "note", "diary", "count", "pending", "settings", "recurring", "chat", "holding", "ipo", "notever", "bill", "bin"] as const;
 export type RecType = (typeof TYPES)[number];
 export type Rec = { id: string; type: RecType; createdAt: number; updatedAt: number; [k: string]: any };
 type Data = Record<RecType, Record<string, Rec>>;
@@ -100,16 +100,16 @@ async function failedTry() {
 }
 
 // ---------- What never goes online ----------
-// The sync server holds only the money side (pages, entries, notes, settings). Wallet cards, IDs, passwords,
+// The sync server holds only the money side (pages, entries, notes, settings). Wallet cards and their bills, IDs, passwords,
 // net banking, keys, their old values in the bin and their photos stay on this phone; the encrypted backup file
 // is the one place that holds everything. Such rows are written "clean", so sync never sends them.
-export const staysOnPhone = (type: string, rec?: any) => type === "card" || type === "notever" || (type === "pending" && rec?.source === "sms") ||
-  (type === "bin" && (rec?.of === "card" || (rec?.of === "pending" && rec.rec?.source === "sms")));
+export const staysOnPhone = (type: string, rec?: any) => type === "card" || type === "bill" || type === "notever" || (type === "pending" && rec?.source === "sms") ||
+  (type === "bin" && (rec?.of === "card" || rec?.of === "bill" || (rec?.of === "pending" && rec.rec?.source === "sms")));
 /** Ids of every row that must not be on the server (sent so the server deletes any copy an older version made). */
 export function phoneOnlyIds(data: Data = useVault.getState().data) {
   const ids: string[] = [];
   for (const c of Object.values(data.card) as any[]) ids.push(c.id, ...((c.photos as string[]) || []));
-  ids.push(...Object.keys(data.notever));
+  ids.push(...Object.keys(data.notever), ...Object.keys(data.bill));
   for (const p of Object.values(data.pending)) if (staysOnPhone("pending", p)) ids.push(p.id);
   for (const b of Object.values(data.bin) as any[]) if (staysOnPhone("bin", b)) ids.push(b.id, ...((b.rec?.photos as string[]) || []));
   return ids.filter(Boolean);

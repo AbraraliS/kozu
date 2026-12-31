@@ -7,14 +7,18 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Linking, Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { expiries, fmtDate, isSecretType, typeOf, type Extra } from "../../lib/cards";
+import { expiries, fmtDate, groupCard, isSecretType, typeOf, type Extra } from "../../lib/cards";
+import { dueWords, keyOfCard } from "../../lib/bills";
+import { useBills } from "../../lib/billstore";
+import { inIndia } from "../../lib/currency";
+import { dueTone, useInr } from "../../features/bills";
 import { totp } from "../../lib/crypto";
 import { groupKey, groupOf, type PwOld } from "../../lib/bin";
 import type { Card } from "../../lib/hooks";
 import { loadPhoto, useVault, deletePhoto } from "../../lib/vault";
 import { Icon } from "../../ui/Icon";
 import { Barcode, isSquare } from "../../ui/Barcode";
-import { Avatar, Notice } from "../../ui/glassy";
+import { Avatar, Badge, Notice } from "../../ui/glassy";
 import { Amount, Button, Card as Box, IconButton, Press, T, haptic } from "../../ui/kit";
 import { toast } from "../../ui/toast";
 import { useBalances } from "../../lib/hooks";
@@ -25,6 +29,7 @@ import { radius, space, useTheme } from "../../ui/theme";
 import { FlipCard, WalletCard } from "../../ui/WalletCard";
 
 const copy = copySecret;
+const SETTLE = 450; // ms: a little longer than the page takes to slide in
 
 export default function CardDetail() {
   const t = useTheme();
@@ -40,6 +45,7 @@ export default function CardDetail() {
     if (!key || key === "other") return [];
     return (Object.values(cardMap) as Card[]).filter((x) => x.id !== c.id && (groupOf(x) || groupKey(x as any)) === key).slice(0, 8);
   }, [c, cardMap]);
+  const inr = useInr();
   const { accounts, bal } = useBalances();
   const [reveal, setReveal] = useState(false);
   const [back, setBack] = useState(false);
@@ -48,12 +54,24 @@ export default function CardDetail() {
   const [big, setBig] = useState<"code" | string | null>(null);
   const [del, setDel] = useState(false);
 
+  // Work that would hold up the opening waits until the page stands: noting that the card was used (it moves to the
+  // front of the stack) and unlocking its photos. One note per visit, on the card as it is by then.
   useEffect(() => {
-    if (c) useVault.getState().put("card", { ...c, usedAt: Date.now() });
+    const timer = setTimeout(() => {
+      const v = useVault.getState(), now = v.status === "open" ? v.data.card[id] : undefined;
+      if (now) v.put("card", { ...now, usedAt: Date.now() } as any).catch(() => {});
+    }, SETTLE);
+    return () => clearTimeout(timer);
   }, [id]);
   useEffect(() => {
-    (async () => setPhotos(((await Promise.all((c?.photos || []).map(loadPhoto))) as string[]).filter(Boolean)))();
+    let live = true;
+    const timer = setTimeout(async () => {
+      const list = ((await Promise.all((c?.photos || []).map(loadPhoto)).catch(() => [])) as string[]).filter(Boolean);
+      if (live) setPhotos(list);
+    }, SETTLE);
+    return () => { live = false; clearTimeout(timer); };
   }, [c?.photos?.join()]);
+  const bill = useBills().find((x) => c && x.key === keyOfCard(c));
   const page = c?.accountId ? accounts.find((x) => x.id === c.accountId) : undefined;
   if (!c) return null;
   const ty = typeOf(c.cardType);
@@ -97,6 +115,19 @@ export default function CardDetail() {
           {photos.length ? <Action icon="photo" label="Photos" onPress={() => setBig(photos[0])} /> : null}
         </View>
 
+        {inIndia() && c.cardType === "payment" && keyOfCard(c) ? (
+          <Press testID="card-bill" accessibilityRole="button" onPress={() => router.push(bill ? { pathname: "/bill/[key]", params: { key: bill.key } } : "/bills")}
+            style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: space.l, padding: 14, borderRadius: radius.l, backgroundColor: t.surface }}>
+            <Icon name="receipt" size={22} color={t.accent} weight="duotone" />
+            <View style={{ flex: 1 }}>
+              <T v="caption" c="label2">{!bill ? "Bill" : bill.left ? "Left to pay" : "Last bill"}</T>
+              <T v="headline" num>{!bill ? "Add its first bill" : inr(bill.left || bill.bill.total)}</T>
+            </View>
+            {bill ? <Badge label={dueWords(bill)} tone={dueTone(bill)} /> : null}
+            <Icon name="right" size={16} color={t.label3} />
+          </Press>
+        ) : null}
+
         {page ? (
           <Press testID="card-page" onPress={() => router.push({ pathname: "/page/[id]", params: { id: page.id } })}
             style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: space.l, padding: 14, borderRadius: radius.l, backgroundColor: t.surface }}>
@@ -120,14 +151,16 @@ export default function CardDetail() {
         <Box pad={false} style={{ marginTop: space.l }}>
           {filled.map((f, i) => {
             const v = String(c[f.key]);
-            const hidden = f.secret && !shown[f.key];
+            // The number under a masked card stays masked too, with its last 4 digits to tell cards apart.
+            const masked = !!f.mask && !secret && !reveal && !shown[f.key] && v.replace(/\D/g, "").length > 4;
+            const hidden = (f.secret && !shown[f.key]) || masked;
             return (
               <View key={f.key} style={{ flexDirection: "row", alignItems: "center", paddingLeft: space.l, paddingRight: 8, minHeight: 64, borderBottomWidth: i === filled.length - 1 ? 0 : 0.5, borderColor: t.sep }}>
                 <View style={{ flex: 1, paddingVertical: 10 }}>
                   <T v="caption" c="label2">{f.label}</T>
-                  <T v="callout" selectable={!hidden} style={{ marginTop: 2 }}>{hidden ? "••••••" : f.date ? fmtDate(v) : v}</T>
+                  <T v="callout" selectable={!hidden} style={{ marginTop: 2 }}>{masked ? `•••• ${v.replace(/\D/g, "").slice(-4)}` : hidden ? "••••••" : f.date ? fmtDate(v) : f.mask && c.cardType === "payment" ? groupCard(v) : v}</T>
                 </View>
-                {f.secret ? <IconButton icon={hidden ? "eye" : "eyeOff"} label={`${hidden ? "Show" : "Hide"} ${f.label}`} bg="transparent" tint={t.label2} onPress={async () => { if (shown[f.key] || (await verifyUser(`Show ${f.label.toLowerCase()}`))) setShown((s) => ({ ...s, [f.key]: !s[f.key] })); }} /> : null}
+                {f.secret || (f.mask && !secret && !reveal) ? <IconButton icon={hidden ? "eye" : "eyeOff"} label={`${hidden ? "Show" : "Hide"} ${f.label}`} bg="transparent" tint={t.label2} onPress={async () => { if (shown[f.key] || (await verifyUser(`Show ${f.label.toLowerCase()}`))) setShown((s) => ({ ...s, [f.key]: !s[f.key] })); }} /> : null}
                 <IconButton icon="copy" label={`Copy ${f.label}`} bg="transparent" tint={t.label2} onPress={() => copy(f.label, v.replace(f.mask ? /\s/g : /^$/, ""), !!(f.secret || f.mask))} />
               </View>
             );

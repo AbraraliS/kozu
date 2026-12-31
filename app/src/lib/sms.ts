@@ -176,6 +176,10 @@ export function learned(payee: string, direction: "in" | "out", txns: any[], acc
 type InboxSms = { _id: string; address: string; body: string; date: number; /** Title of an app notification. */ title?: string };
 const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
+/** Money sent to a credit card: by its UPI ID, or through an app that pays card bills. */
+const CARD_BILL = /\b(?:cc\.91|ccpay\.)\d|\.cc@idfc|\bcred\b|credit ?card|\bcard ?(?:bill|payment)\b|\bbbps\b|billdesk/i;
+const BILL_MS = 3 * 86400_000;
+
 /** Turns inbox messages into review items (pure, so it is tested): skips seen ones, keeps one item per bank
  * reference, and joins the two messages of a move between your own banks into one transfer. */
 export function planSms(list: InboxSms[], since: number, data: { pending: Record<string, any>; txn: Record<string, any> }, smsDone: string[], accounts: Account[], rules?: Rule[]) {
@@ -255,29 +259,47 @@ export function planSms(list: InboxSms[], since: number, data: { pending: Record
     if (ipo) { const c = change(touched, ipo); c.also = [id]; seen.add(id); if (s.ref) refs.add(s.ref); continue; }
     // One written by hand for the same amount, page and day: suggested, but marked.
     const maybe = saved.find((t) => !t.smsId && !t.ipo && !t.also?.length && t.amount === s.amount && near(t, 1) && (!acc || mineSide(t) === acc.id) && dirOf(t.kind, t.from) === s.direction && !add.some((x) => x.maybe === t.id));
+    // A bill payment tells twice: the bank account it left and the card it reached. It is one move between two pages, not
+    // spending and not income. The bank page is only filled in when the other message plainly paid a card.
+    const acts = m.title == null && acc?.kind === "card" && s.direction === "in" && /\bpayment\b/i.test(m.body) && !/\b(refund|cashback|reversal|reversed)\b/i.test(m.body);
+    const open = [...add, ...joined.filter((x) => x.proposal), ...(Object.values(data.pending) as any[]).filter((p) => p.source === "sms" && !joined.some((j) => j.id === p.id))];
+    const half = (x: any) => x.proposal && Number(x.proposal.amount) === s.amount && Math.abs(x.at - m.date) <= BILL_MS;
+    const other = acts ? open.find((x) => half(x) && x.proposal.kind === "expense" && x.proposal.from && x.proposal.from !== acc!.id && CARD_BILL.test(`${x.proposal.payee || ""} ${x.proposal.note || ""}`))
+      : s.direction === "out" && acc && acc.kind !== "card" && CARD_BILL.test(`${s.vpa || ""} ${s.party || ""}`) ? open.find((x) => half(x) && x.cardBill && !x.proposal.from) : undefined;
+    if (other) {
+      const x = add.includes(other) || joined.includes(other) ? other : change(joined, other);
+      const { category: _c, ...rest } = x.proposal;
+      x.proposal = { ...rest, kind: "transfer", from: acts ? x.proposal.from : acc!.id, to: acts ? acc!.id : x.proposal.to, note: "Card bill", also: [...(x.also || []), id] };
+      x.also = x.proposal.also;
+      x.cardBill = true;
+      if (s.ref) refs.add(s.ref);
+      seen.add(id);
+      continue;
+    }
     const party = accounts.find((a) => isParty(a) && s.party && [a.name, ...(a.aliases || "").split(",")].some((n) => n.trim().toLowerCase() === s.party!.toLowerCase()));
     const note = s.party ? titleCase(s.party) : s.method === "atm" ? "ATM" : "";
     const summary = [s.direction === "out" ? "Debited" : "Credited", `INR ${s.amount}`, s.method === "other" ? "" : s.method?.toUpperCase()].filter(Boolean).join(" ");
     let proposal: Proposal;
     if (s.method === "atm") proposal = { kind: "transfer", amount: s.amount, from: acc?.id, to: accounts.find((a) => a.kind === "cash")?.id, note: "ATM withdrawal", date, time, confidence: "high", text: summary };
+    else if (acts) proposal = { kind: "transfer", amount: s.amount, to: acc!.id, note: "Card bill", date, time, confidence: "low", text: summary };
     else if (party) proposal = s.direction === "out"
       ? { kind: "transfer", amount: s.amount, from: acc?.id, to: party.id, note, date, time, confidence: "high", text: summary }
       : { kind: "transfer", amount: s.amount, from: party.id, to: acc?.id, note, date, time, confidence: "high", text: summary };
     else proposal = s.direction === "out"
       ? { kind: "expense", amount: s.amount, from: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: summary }
       : { kind: "income", amount: s.amount, to: acc?.id, category: s.category || "Other", note, date, time, confidence: "high", text: summary };
-    const payee = payeeKey(s), last = s.method === "atm" ? undefined : learned(payee, s.direction, saved, accounts);
+    const payee = payeeKey(s), last = s.method === "atm" || acts ? undefined : learned(payee, s.direction, saved, accounts);
     if (last && !party) {
       const base = { ...proposal, note: last.note || note };
       if (last.page) proposal = { ...base, kind: "transfer", category: undefined, from: s.direction === "out" ? acc?.id : last.page, to: s.direction === "out" ? last.page : acc?.id };
       else if (last.kind !== "transfer") proposal = { ...base, category: last.category || proposal.category };
     }
     // The person's own rules (Settings › Money › Rules) sort it before review; the sender id can be matched too.
-    if (rules?.length && !proposal.action) proposal = applyRules(rules, proposal as any, { accounts, sender: m.address }).entry as Proposal;
+    if (rules?.length && !proposal.action && !acts) proposal = applyRules(rules, proposal as any, { accounts, sender: m.address }).entry as Proposal;
     Object.assign(proposal, { smsId: String(m._id), ...(s.ref ? { ref: s.ref } : {}), ...(payee ? { payee } : {}) });
     if (s.ref) refs.add(s.ref);
     seen.add(String(m._id));
-    add.push({ source: "sms", proposal, raw: summary, smsId: String(m._id), at: m.date, ref: s.ref, ...(maybe ? { maybe: maybe.id } : {}) });
+    add.push({ source: "sms", proposal, raw: summary, smsId: String(m._id), at: m.date, ref: s.ref, ...(acts ? { cardBill: true } : {}), ...(maybe ? { maybe: maybe.id } : {}) });
   }
   return { add, joined, touched, newest };
 }
