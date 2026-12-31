@@ -124,3 +124,9 @@ export function NavHeader({ title, right, onBack }: { title: string; right?: Rea
     </View>
   );
 }
+
+/** The top of a pushed page: back, the title beside it, buttons at the end. The same on every page. */
+export function TopBar(p: { title: string; right?: ReactNode; onBack?: () => void }) {
+  const insets = useSafeAreaInsets();
+  return <View style={{ paddingTop: insets.top + 8, paddingHorizontal: space.l, paddingBottom: 4 }}><NavHeader {...p} /></View>;
+}

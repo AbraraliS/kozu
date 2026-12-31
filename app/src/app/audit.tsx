@@ -8,10 +8,11 @@ import { auditLog } from "../lib/audit";
 import { useAccounts } from "../lib/hooks";
 import { useVault } from "../lib/vault";
 import { Icon } from "../ui/Icon";
-import { Empty, IconButton, Press, T, rupees, usePrivacy } from "../ui/kit";
+import { Empty, Press, T, rupees, usePrivacy } from "../ui/kit";
 import { hiddenMoney } from "../lib/currency";
 import { txnLook } from "../ui/money";
 import { Page } from "../ui/Page";
+import { TopBar } from "../ui/Screen";
 import { space, useTheme } from "../ui/theme";
 
 export default function Audit() {
@@ -26,11 +27,7 @@ export default function Audit() {
   const m = (n: number) => (hide ? hiddenMoney(undefined, "••") : rupees(n));
   return (
     <Page>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
-        <IconButton icon="back" label="Back" onPress={() => router.back()} />
-        <T v="headline" center style={{ flex: 1 }}>Changes</T>
-        <View style={{ width: 40 }} />
-      </View>
+      <TopBar title="Changes" />
       <FlatList
         data={log}
         keyExtractor={(e, i) => `${e.id}-${e.what}-${i}`}

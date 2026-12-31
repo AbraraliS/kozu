@@ -12,7 +12,7 @@ import { today } from "../../lib/money";
 import { shortDay } from "../../ui/DateField";
 import { Avatar } from "../../ui/glassy";
 import { Amount, Card, Chip, Empty, IconButton, Row, Section, T } from "../../ui/kit";
-import { Fab } from "../../ui/Screen";
+import { Fab, TopBar } from "../../ui/Screen";
 import { Page } from "../../ui/Page";
 import { space, useTheme } from "../../ui/theme";
 
@@ -47,11 +47,7 @@ export default function Ipos() {
   const STEP = { close: "Closes today. Approve every mandate", check: "Check the allotment", sell: "Listed. Sold it?", collect: "" };
   return (
     <Page>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
-        <IconButton icon="back" label="Back" onPress={() => router.back()} />
-        <T v="headline" center style={{ flex: 1 }}>IPOs</T>
-        {all.length ? <IconButton testID="ipo-share" icon="share" label="Share as a spreadsheet" onPress={() => shareIpoCsv(list)} /> : <View style={{ width: 40 }} />}
-      </View>
+      <TopBar title="IPOs" right={all.length ? <IconButton testID="ipo-share" icon="share" label="Share as a spreadsheet" onPress={() => shareIpoCsv(list)} /> : undefined} />
       <ScrollView testID="ipos" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}>
         {!all.length ? (
           <Card>

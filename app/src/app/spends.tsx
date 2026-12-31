@@ -13,6 +13,7 @@ import { catIcon, Icon } from "../ui/Icon";
 import { Card, Row, T } from "../ui/kit";
 import { Page } from "../ui/Page";
 import { NavHeader } from "../ui/Screen";
+import { SearchField } from "../ui/SearchField";
 import { font, radius, space, useTheme } from "../ui/theme";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -31,10 +32,7 @@ export default function Spends() {
     <Page>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: space.l, gap: space.m, paddingBottom: space.s }}>
         <NavHeader title="Every card spend" />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: t.fill }}>
-          <Icon name="search" size={18} color={t.label3} />
-          <TextInput testID="spends-find" value={q} onChangeText={setQ} placeholder="Shop, category, card or amount" placeholderTextColor={t.label3} autoCorrect={false} returnKeyType="search" style={{ flex: 1, color: t.label, fontFamily: font.regular, fontSize: 16, padding: 0 }} />
-        </View>
+        <SearchField testID="spends-find" placeholder="Shop, category, card or amount" value={q} onChange={setQ} />
       </View>
       <SectionList testID="spends" sections={sections} keyExtractor={(s) => s.id} keyboardShouldPersistTaps="handled" stickySectionHeadersEnabled={false} initialNumToRender={14} maxToRenderPerBatch={14} windowSize={7} showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: insets.bottom + 40 }}

@@ -1,15 +1,16 @@
 // The month looked over by Kozu itself: no AI, nothing leaves the phone. Ask can explain it when you want.
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { checkup } from "../lib/checkup";
 import { aiConfig, useBalances, useRecurring, useSettings } from "../lib/hooks";
 import { dayText } from "../lib/khata";
 import { inHome, monthKey, today, type Txn } from "../lib/money";
 import { useVault } from "../lib/vault";
-import { Amount, Button, Card, IconButton, Row, rupees, Section, T, usePrivacy } from "../ui/kit";
+import { Amount, Button, Card, Row, rupees, Section, T, usePrivacy } from "../ui/kit";
 import { Page } from "../ui/Page";
+import { TopBar } from "../ui/Screen";
 import { space, useTheme } from "../ui/theme";
 import { toast } from "../ui/toast";
 
@@ -32,11 +33,7 @@ export default function Checkup() {
   const title = `${NAMES[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
   return (
     <Page>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
-        <IconButton icon="back" label="Back" size={44} onPress={() => router.back()} />
-        <T v="headline" center style={{ flex: 1 }}>{title}</T>
-        <View style={{ width: 44 }} />
-      </View>
+      <TopBar title={title} />
       <ScrollView testID="checkup" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 40 }}>
         <Card>
           <T v="footnote" c="label2">{c.running ? "Spent so far" : "Spent"}</T>

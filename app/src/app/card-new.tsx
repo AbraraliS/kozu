@@ -56,6 +56,9 @@ export async function cardFromUris(uris: string[], known?: { texts: string[] }):
   return { cardType: id.cardType || "other", fields: id.fields, photos, found: id.found, barcode: barcode && !["aadhaar", "pan"].includes(id.cardType || "") ? barcode : undefined };
 }
 
+/** What people add most comes first; passwords and keys have a page of their own, so they come last. */
+const ORDER = [...CARD_TYPES.filter((x) => x.group !== "secret"), ...CARD_TYPES.filter((x) => x.group === "secret")];
+
 export default function CardNew() {
   const t = useTheme();
   const [busy, setBusy] = useState(false);
@@ -121,7 +124,7 @@ export default function CardNew() {
       {tapping ? <Animated.View entering={FadeIn}><T v="caption" c="label3" center style={{ marginTop: 8 }}>Only the number, expiry and network are read. The PIN and CVV are not on the chip.</T></Animated.View> : null}
       <T v="title3" style={{ marginTop: space.xxl, marginBottom: space.m, marginLeft: 4 }}>Or choose</T>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-        {CARD_TYPES.map((ty) => (
+        {ORDER.map((ty) => (
           <Press key={ty.id} testID={`type-${ty.id}`} onPress={() => { useCardDraft.getState().set({ cardType: ty.id, fields: {}, photos: [], found: [] }); router.replace("/card-edit"); }}
             style={{ width: "31.4%", aspectRatio: 1.15, borderRadius: radius.l, backgroundColor: t.surface, alignItems: "center", justifyContent: "center", gap: 8 }}>
             <Icon name={CARD_ICON[ty.id] || "folder"} size={26} color={t.accent} />

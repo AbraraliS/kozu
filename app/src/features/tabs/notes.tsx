@@ -20,6 +20,7 @@ import { DiaryFeed } from "../DiaryFeed";
 import { useNotesView } from "../../lib/tabs";
 import { openMenu } from "../../ui/menu";
 import { Screen } from "../../ui/Screen";
+import { SearchField } from "../../ui/SearchField";
 import { DarkCtx, font, radius, space, useTheme } from "../../ui/theme";
 import { toast } from "../../ui/toast";
 
@@ -110,11 +111,7 @@ export default function Notes() {
             </View>
           ) : (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, height: 48, borderRadius: radius.m, backgroundColor: t.fill, paddingHorizontal: 12 }}>
-                <Icon name="search" size={18} color={t.label2} />
-                <TextInput testID="notes-search" value={q} onChangeText={setQ} placeholder="Search notes" placeholderTextColor={t.label3} style={{ flex: 1, color: t.label, fontFamily: font.regular, fontSize: 17, padding: 0 }} />
-                {q ? <Press accessibilityLabel="Clear" onPress={() => setQ("")} hitSlop={14}><Icon name="close" size={16} color={t.label3} /></Press> : null}
-              </View>
+              <SearchField testID="notes-search" placeholder="Search notes" value={q} onChange={setQ} style={{ flex: 1 }} />
               <IconButton testID="notes-more" icon="more" label="Sort, view and import" size={48} onPress={more} />
             </View>
           )}

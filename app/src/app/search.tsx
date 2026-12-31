@@ -2,7 +2,7 @@
 // cards and passwords (names only), notes and investments, and the app's own screens. Tap a result to open it.
 import { router } from "expo-router";
 import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from "react";
-import { ScrollView, SectionList, Text, TextInput, View } from "react-native";
+import { ScrollView, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { typeOf, isSecretType } from "../lib/cards";
 import { saveSettings, useSettings, useBalances, useCards, useDiaries, useHoldings, useIpos, useNotes } from "../lib/hooks";
@@ -14,6 +14,7 @@ import { Icon, KIND_ICON, type IconName } from "../ui/Icon";
 import { Amount, Chip, IconButton, Press, T } from "../ui/kit";
 import { EntryRow } from "../ui/money";
 import { Page } from "../ui/Page";
+import { SearchField } from "../ui/SearchField";
 import { font, radius, space, useTheme } from "../ui/theme";
 
 const cardLabel = (c: Record<string, any>) => [c.owner ? `${c.owner}'s` : "", c.bank || c.title || c.store || c.website, typeOf(c.cardType).label].filter(Boolean).join(" · ");
@@ -108,12 +109,7 @@ export default function Search() {
     <Page>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 8 }}>
         <IconButton icon="back" label="Back" onPress={() => router.back()} />
-        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, height: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: t.fill }}>
-          <Icon name="search" size={18} color={t.label3} />
-          <TextInput ref={input} testID="search-input" autoFocus value={q} onChangeText={setQ} placeholder="Search everything" placeholderTextColor={t.label3}
-            returnKeyType="search" autoCorrect={false} style={{ flex: 1, color: t.label, fontFamily: font.regular, fontSize: 16, padding: 0 }} />
-          {q ? <Press accessibilityLabel="Clear" hitSlop={10} onPress={() => { setQ(""); input.current?.focus(); }}><Icon name="close" size={16} color={t.label3} /></Press> : null}
-        </View>
+        <SearchField ref={input} testID="search-input" autoFocus placeholder="Search everything" value={q} onChange={setQ} style={{ flex: 1 }} />
       </View>
       {typed && all.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: space.l, paddingVertical: 4 }}>

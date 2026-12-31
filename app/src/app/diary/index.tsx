@@ -2,7 +2,7 @@
 // or by a person or place named that day. Tap a day to open its page.
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { FlatList, TextInput, View, useWindowDimensions } from "react-native";
+import { FlatList, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MOODS, searchDiary, writtenDays } from "../../lib/diary";
 import { useAccounts, useDiaries } from "../../lib/hooks";
@@ -11,6 +11,7 @@ import { DatePicker } from "../../ui/DatePicker";
 import { Icon, type IconName } from "../../ui/Icon";
 import { Chip, IconButton, Press, T, haptic } from "../../ui/kit";
 import { Page } from "../../ui/Page";
+import { SearchField } from "../../ui/SearchField";
 import { font, radius, space, useTheme } from "../../ui/theme";
 
 const WEEK = ["M", "T", "W", "T", "F", "S", "S"];
@@ -62,12 +63,7 @@ export default function DiaryMonth() {
           <T v="label" style={{ color: t.accentInk }}>Write today</T>
         </Press>
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: space.m, height: 44, borderRadius: radius.m, backgroundColor: t.surface, paddingHorizontal: 12 }}>
-        <Icon name="search" size={18} color={t.label3} />
-        <TextInput testID="diary-search" value={q} onChangeText={setQ} placeholder="Search every day" placeholderTextColor={t.label3}
-          style={{ flex: 1, color: t.label, fontFamily: font.regular, fontSize: 16 }} />
-        {q ? <IconButton icon="close" label="Clear" size={30} onPress={() => setQ("")} /> : null}
-      </View>
+      <SearchField testID="diary-search" placeholder="Search every day" value={q} onChange={setQ} style={{ marginTop: space.m }} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: space.s }}>
         {MOODS.map((label, i) => <Chip key={label} label={label} icon={`mood${i + 1}` as IconName} active={mood === i + 1} onPress={() => setMood(mood === i + 1 ? undefined : i + 1)} />)}
         {people.map((a) => <Chip key={a.id} label={a.name} icon="person" active={tag === a.id} onPress={() => setTag(tag === a.id ? undefined : a.id)} />)}

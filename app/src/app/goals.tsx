@@ -1,5 +1,4 @@
 // Savings goals: a target, by a day if you like, filled from a page's balance or by what you put aside.
-import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,6 +16,7 @@ import { Progress } from "../ui/glassy";
 import { Button, Card, Chip, Empty, Field, IconButton, T, haptic, rupees, usePrivacy } from "../ui/kit";
 import { openMenu } from "../ui/menu";
 import { Page } from "../ui/Page";
+import { TopBar } from "../ui/Screen";
 import { space, useTheme } from "../ui/theme";
 import { toast } from "../ui/toast";
 
@@ -59,11 +59,7 @@ export default function Goals() {
   };
   return (
     <Page>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
-        <IconButton icon="back" label="Back" size={44} onPress={() => router.back()} />
-        <T v="headline" center style={{ flex: 1 }}>Goals</T>
-        <IconButton testID="goal-add" icon="add" label="New goal" size={44} onPress={() => setEdit({ name: "", text: "" })} />
-      </View>
+      <TopBar title="Goals" right={<IconButton testID="goal-add" icon="add" label="New goal" size={44} onPress={() => setEdit({ name: "", text: "" })} />} />
       <ScrollView testID="goals" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, gap: space.m, paddingBottom: insets.bottom + 40 }}>
         {edit ? (
           <Card testID="goal-form">

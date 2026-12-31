@@ -21,6 +21,7 @@ import { Amount, Bubble, Button, Card, Empty, IconButton, Press, Row, T, haptic 
 import { openMenu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { Page } from "../../ui/Page";
+import { TopBar } from "../../ui/Screen";
 import { space, useTheme } from "../../ui/theme";
 
 export default function IpoPage() {
@@ -35,11 +36,7 @@ export default function IpoPage() {
   const [picking, setPicking] = useState<"closeOn" | "allotOn" | "listOn" | null>(null);
 
   const bar = (title: string, right?: React.ReactNode) => (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
-      <IconButton icon="back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/ipo"))} />
-      <T v="headline" center lines={1} style={{ flex: 1 }}>{title}</T>
-      {right || <View style={{ width: 40 }} />}
-    </View>
+    <TopBar title={title} right={right} onBack={() => (router.canGoBack() ? router.back() : router.replace("/ipo"))} />
   );
   if (!ipo) return <Page>{bar("IPO")}<Empty icon="invest" title="This IPO is not here" sub="Look in the recycle bin." /></Page>;
 

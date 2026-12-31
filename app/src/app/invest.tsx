@@ -12,14 +12,14 @@ import { today } from "../lib/money";
 import { useVault } from "../lib/vault";
 import { Icon } from "../ui/Icon";
 import { Fold, Notice } from "../ui/glassy";
-import { Amount, Button, Card, Empty, IconButton, Press, Row, Segmented, T, haptic, rupees, usePrivacy } from "../ui/kit";
+import { Amount, Button, Card, Empty, Press, Row, Segmented, T, haptic, rupees, usePrivacy } from "../ui/kit";
 import { hiddenMoney } from "../lib/currency";
 import { Logo } from "../ui/Logo";
 import { shortDay } from "../ui/DateField";
 import { toast } from "../ui/toast";
 import { Page } from "../ui/Page";
 import { font, radius, space, useTheme } from "../ui/theme";
-import { Fab } from "../ui/Screen";
+import { Fab, TopBar } from "../ui/Screen";
 
 export default function Invest() {
   const t = useTheme();
@@ -58,11 +58,7 @@ export default function Invest() {
 
   return (
     <Page>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
-        <IconButton icon="back" label="Back" onPress={() => router.back()} />
-        <T v="headline" center style={{ flex: 1 }}>Investments</T>
-        <View style={{ width: 40 }} />
-      </View>
+      <TopBar title="Investments" />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}>
         {!list.length ? (
           <Card>

@@ -8,6 +8,7 @@ import { isParty, kindOf, today, type Account } from "../../lib/money";
 import { KIND_ICON } from "../../ui/Icon";
 import { Avatar } from "../../ui/glassy";
 import { Amount, Card, Chip, Empty, Field, Row, T, haptic } from "../../ui/kit";
+import { SearchField } from "../../ui/SearchField";
 import { font, space } from "../../ui/theme";
 
 type Show = "all" | "in" | "out" | "due" | "done";
@@ -27,7 +28,7 @@ export function People({ accounts, bal }: { accounts: Account[]; bal: Record<str
   const chips: [Show, string][] = [["all", "All"], ["in", "Owe me"], ["out", "I owe"], ...(due.size ? [["due", `Due ${due.size}`] as [Show, string]] : []), ["done", "Settled"]];
   return (
     <View style={{ marginTop: space.m }}>
-      {people.length > 8 ? <Field testID="people-search" placeholder="Search people" value={q} onChangeText={setQ} /> : null}
+      {people.length > 8 ? <SearchField testID="people-search" placeholder="Search people" value={q} onChange={setQ} /> : null}
       {people.length > 2 ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: space.m }}>{chips.map(([k, l]) => <Chip key={k} testID={`people-${k}`} label={l} active={show === k} onPress={() => { haptic.tap(); setShow(k); }} />)}</View> : null}
       {list.length ? (
         <Card pad={false}>

@@ -17,6 +17,7 @@ import { Button, Card, Chip, IconButton, Press, Segmented, T, haptic, rupees, us
 import { formatMoney, hiddenMoney } from "../lib/currency";
 import { toast } from "../ui/toast";
 import { Page } from "../ui/Page";
+import { TopBar } from "../ui/Screen";
 import { font, space, useTheme } from "../ui/theme";
 
 type Tab = "pl" | "bs" | "tb";
@@ -50,11 +51,7 @@ export default function Reports() {
 
   return (
     <Page>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
-        <IconButton icon="back" label="Back" onPress={() => router.back()} />
-        <T v="headline" center style={{ flex: 1 }}>Reports</T>
-        <IconButton testID="report-share" icon="share" label="Share PDF" onPress={share} />
-      </View>
+      <TopBar title="Reports" right={<IconButton testID="report-share" icon="share" label="Share PDF" onPress={share} />} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingBottom: insets.bottom + 40, gap: space.m }}>
         <Segmented<Tab> value={tab} options={[["pl", "Profit & loss"], ["bs", "Balance sheet"], ["tb", "Trial balance"]]} onChange={(v) => { haptic.tap(); setTab(v); }} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

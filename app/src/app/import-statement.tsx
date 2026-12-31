@@ -20,9 +20,10 @@ import { applyRulesAll } from "../lib/rules";
 import { away } from "../lib/vault";
 import { formatMoney } from "../lib/currency";
 import { dayText } from "../lib/khata";
-import { Button, Card, Chip, IconButton, Press, T, haptic } from "../ui/kit";
+import { Button, Card, Chip, Press, T, haptic } from "../ui/kit";
 import { toast } from "../ui/toast";
 import { Page } from "../ui/Page";
+import { TopBar } from "../ui/Screen";
 import { space, useTheme } from "../ui/theme";
 
 export default function ImportStatement() {
@@ -115,11 +116,7 @@ export default function ImportStatement() {
 
   return (
     <Page>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
-        <IconButton icon="back" label="Back" onPress={() => router.back()} />
-        <T v="headline" center style={{ flex: 1 }}>Match a statement</T>
-        <View style={{ width: 40 }} />
-      </View>
+      <TopBar title="Match a statement" />
       <ScrollView contentContainerStyle={{ padding: space.l, gap: space.l, paddingBottom: insets.bottom + 40 }}>
         <Card style={{ gap: space.m }}>
           <T v="caption" c="label2">Statement of</T>

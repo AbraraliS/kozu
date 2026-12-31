@@ -38,7 +38,7 @@ export default function Photos() {
             </Pressable>
           )} />
       ) : (
-        <Empty title="No photos yet" sub="Photos from wallet items show here." />
+        <Empty icon="photo" title="No photos yet" sub="Photos from wallet items show here." />
       )}
       {open !== null ? <PhotoViewer photos={ids} start={open} title="Wallet photo" onClose={() => setOpen(null)} /> : null}
     </Page>

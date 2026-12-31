@@ -126,11 +126,11 @@ export default function AccountPage() {
                 <Card style={{ flex: 1, padding: 12 }}><T v="caption" c="label2">Last</T><T v="headline" lines={1}>{shortDate(sums.last)}</T></Card>
               </View>
             ) : null}
-            <View style={{ flexDirection: "row", gap: 10, marginTop: space.l }}>
-              {party && v > 0 ? <Button testID="remind" title="Remind" icon="send" kind="secondary" style={{ flex: 1 }}
+            <View style={{ flexDirection: "row", gap: 8, marginTop: space.l }}>
+              {party && v > 0 ? <Button testID="remind" title="Remind" icon="send" kind="secondary" small={party} style={{ flex: 1 }}
                 onPress={() => away(() => Share.share({ message: reminderText(a.name, v, settings.name, cur) })).catch(() => {})} /> : null}
-              {party && v !== 0 ? <Button testID="settle" title="Settle" icon="checkCircle" kind="secondary" style={{ flex: 1 }} onPress={() => { haptic.tap(); setSettling(true); }} /> : null}
-              <Button title="Add" icon="add" kind="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: "/entry", params: { kind: party ? "transfer" : "expense" } })} />
+              {party && v !== 0 ? <Button testID="settle" title="Settle" icon="checkCircle" kind="secondary" small={party} style={{ flex: 1 }} onPress={() => { haptic.tap(); setSettling(true); }} /> : null}
+              <Button title="Add" icon="add" kind="secondary" small={party} style={{ flex: 1 }} onPress={() => router.push({ pathname: "/entry", params: { kind: party ? "transfer" : "expense" } })} />
             </View>
             {age && view === "history" ? (
               <Card testID="debt-age" style={{ marginTop: space.l, gap: 8 }}>

@@ -23,8 +23,9 @@ import { Button, Card as Box, Chip, Empty, Field, IconButton, Press, Segmented, 
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
 import { Page } from "../ui/Page";
+import { SearchField } from "../ui/SearchField";
 import { radius, space, useTheme } from "../ui/theme";
-import { Fab } from "../ui/Screen";
+import { Fab, TopBar } from "../ui/Screen";
 
 type Item = Card & Record<string, any>;
 const titleOf = (c: Item) => c.site || c.bank || c.title || c.service || c.store || c.insurer || typeOf(c.cardType).label;
@@ -120,11 +121,7 @@ export default function Passwords() {
 
   return (
     <Page>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
-        <IconButton icon="back" label="Back" onPress={() => router.back()} />
-        <T v="headline" center style={{ flex: 1 }}>Passwords</T>
-        <IconButton testID="pw-more" icon="more" label="Import, export, recycle bin" onPress={more} />
-      </View>
+      <TopBar title="Passwords" right={<IconButton testID="pw-more" icon="more" label="Import, export, recycle bin" onPress={more} />} />
       <FlatList
         style={{ flex: 1 }}
         data={sections ? [] : list}
@@ -133,7 +130,7 @@ export default function Passwords() {
         contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: insets.bottom + 120, width: "100%", maxWidth: 760, alignSelf: "center" }}
         ListHeaderComponent={
           <View style={{ gap: space.m, marginBottom: space.m }}>
-            <Field testID="pw-search" placeholder="Search site, username, group" value={q} onChangeText={setQ} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" />
+            <SearchField testID="pw-search" placeholder="Site, username or group" value={q} onChange={setQ} />
             {secrets.length ? (
               <Box>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>

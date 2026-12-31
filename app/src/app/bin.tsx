@@ -1,15 +1,15 @@
 // Recycle bin: what was deleted in the last 30 days. Restore it, or wipe it for good.
-import { router } from "expo-router";
 import { useEffect, useMemo } from "react";
 import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BIN_DAYS, binTitle, type BinItem } from "../lib/bin";
 import { saveIpo } from "../lib/ipoStore";
 import { useVault } from "../lib/vault";
-import { Button, Card, Empty, IconButton, Press, T, haptic } from "../ui/kit";
+import { Button, Card, Empty, Press, T, haptic } from "../ui/kit";
 import { openMenu } from "../ui/menu";
 import { toast } from "../ui/toast";
 import { Page } from "../ui/Page";
+import { TopBar } from "../ui/Screen";
 import { radius, space, useTheme } from "../ui/theme";
 
 export default function Bin() {
@@ -34,11 +34,7 @@ export default function Bin() {
 
   return (
     <Page>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: insets.top + 8, paddingHorizontal: space.m, paddingBottom: 6 }}>
-        <IconButton icon="back" label="Back" onPress={() => router.back()} />
-        <T v="headline" center style={{ flex: 1 }}>Recycle bin</T>
-        <View style={{ width: 40 }} />
-      </View>
+      <TopBar title="Recycle bin" />
       <FlatList
         data={items}
         keyExtractor={(b) => b.id}
