@@ -13,21 +13,28 @@ flow() { # name, file
   fi
   echo "::endgroup::"
 }
+stop() { [ $bad = 0 ] || { echo "Stopped: $1"; exit 1; }; }
 adb shell settings put secure show_ime_with_hard_keyboard 0
+# A slow test machine makes the emulator's own home screen hang, and its "isn't responding" box covers Kozu. Those boxes
+# are switched off; a crash or hang of Kozu itself is read from the log at the end, and fails the run.
+adb shell settings put global hide_error_dialogs 1
+adb logcat -G 16M
+sleep 45; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
 adb shell settings put system screen_off_timeout 1800000
 
 git worktree add -q --detach old "${FROM:-v1.29.0}"
 adb install old.apk || exit 1
-for f in 01-setup-and-diary 02-khata-and-count 03-wallet 04-notes; do flow "old $f" "old/app/.maestro/$f.yaml"; done
+for f in 01-setup-and-diary 02-khata-and-count 03-wallet 04-notes; do flow "old $f" "old/app/.maestro/$f.yaml"; stop "the old version could not be filled with data"; done
 adb shell dumpsys package $APP | grep -E "versionName|versionCode" | head -2
 adb install -r new.apk || { echo "FAIL the update does not install"; exit 1; }
 adb shell dumpsys package $APP | grep -E "versionName|versionCode" | head -2
-flow "after the update everything is there" app/.maestro/20-after-update.yaml
+flow "after the update everything is there" app/.maestro/20-after-update.yaml; stop "the update lost something"
 
 for f in app/.maestro/[0-9]*.yaml; do
   case "$f" in *20-after-update*) continue;; esac
   flow "new $(basename "$f" .yaml)" "$f"
 done
-adb logcat -d | grep -E "FATAL EXCEPTION" -A6 | head -40
+crash=$(adb logcat -d | grep -E "ANR in $APP|Process: $APP" -B1 -A9 | head -60)
+[ -n "$crash" ] && { bad=1; echo "FAIL Kozu crashed or hung:"; echo "$crash"; }
 [ $bad = 0 ] && echo "ALL PHONE TESTS PASSED"
 exit $bad
