@@ -14,10 +14,10 @@
     "db:init:local": "wrangler d1 execute kozu --local --file=worker/schema.sql -y"
   },
   "dependencies": {
-    "hono": "^4.13.23"
+    "hono": "^5.0.6"
   },
   "devDependencies": {
-    "wrangler": "^4.170.0"
+    "wrangler": "^4.177.0"
   },
   "repository": {
     "type": "git",
